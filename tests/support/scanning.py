@@ -38,6 +38,8 @@ HOST_IPS = {
     "blog.example": "151.101.1.13",
     "api.search.brave.com": "151.101.2.1",
     "api.mojeek.com": "151.101.2.2",
+    "api.gravatar.com": "192.0.73.2",
+    "haveibeenpwned.com": "104.17.40.1",
 }
 
 

@@ -96,6 +96,8 @@ def print_scan_report(console: Console, report: Mapping[str, JsonValue]) -> None
             )
         console.print(table)
 
+    _print_email(console, _items(report, "findings"))
+
     kinds = Counter(
         (str(finding.get("source")), str(finding.get("kind")))
         for finding in _items(report, "findings")
@@ -148,3 +150,68 @@ def print_scan_report(console: Console, report: Mapping[str, JsonValue]) -> None
                 _STATUS_STYLE.get(str(message.get("outcome")), ""),
             )
         )
+
+
+def _print_email(console: Console, findings: list[dict[str, JsonValue]]) -> None:
+    """Mail setup, Gravatar, and breaches, when the scan target was an email address."""
+    by_kind: dict[str, list[dict[str, JsonValue]]] = {}
+    for finding in findings:
+        if finding.get("source") in ("email_dns", "gravatar", "hibp"):
+            by_kind.setdefault(str(finding.get("kind")), []).append(finding)
+    if not by_kind:
+        return
+
+    def data(finding: dict[str, JsonValue]) -> dict[str, JsonValue]:
+        value = finding.get("data")
+        return value if isinstance(value, dict) else {}
+
+    lines = []
+    for syntax in by_kind.get("email_syntax", []):
+        info = data(syntax)
+        flags = [
+            name
+            for name, on in (
+                ("role account", info.get("role_account")),
+                ("subaddress", info.get("subaddress")),
+            )
+            if on
+        ]
+        lines.append(
+            "Syntax: "
+            + ("valid" if info.get("valid") else "not valid")
+            + (f" ({', '.join(flags)})" if flags else "")
+        )
+    mx = [
+        str(data(f).get("exchange")) for f in by_kind.get("dns_mx", []) if data(f).get("exchange")
+    ]
+    lines.append("Mail servers: " + (", ".join(mx) if mx else "none found"))
+    spf = by_kind.get("spf", [])
+    lines.append("SPF: " + (f"present, all={data(spf[0]).get('all')}" if spf else "none found"))
+    dmarc = by_kind.get("dmarc", [])
+    lines.append("DMARC: " + (f"policy {data(dmarc[0]).get('policy')}" if dmarc else "none found"))
+    for profile in by_kind.get("gravatar_profile", []):
+        lines.append(f"Gravatar profile: {data(profile).get('profile_url')}")
+        accounts = data(profile).get("verified_accounts")
+        if isinstance(accounts, list):
+            for account in accounts:
+                if isinstance(account, dict):
+                    lines.append(
+                        f"  verified by Gravatar: {account.get('service')} {account.get('url')}"
+                    )
+    console.print(_text("Email\n  " + "\n  ".join(lines)))
+
+    breaches = by_kind.get("breach", [])
+    if breaches:
+        table = Table(title="Breaches (source: Have I Been Pwned, haveibeenpwned.com)")
+        for column in ("Breach", "Date", "Data types", "Confidence"):
+            table.add_column(column)
+        for breach in breaches:
+            info = data(breach)
+            classes = info.get("data_classes")
+            table.add_row(
+                _text(info.get("name")),
+                _text(info.get("breach_date")),
+                _text(", ".join(str(c) for c in classes) if isinstance(classes, list) else ""),
+                _text(breach.get("confidence")),
+            )
+        console.print(table)

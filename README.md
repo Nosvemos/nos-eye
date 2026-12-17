@@ -10,6 +10,8 @@ See [docs/PLAN.md](docs/PLAN.md) for scope, design, and the phase plan, and [AGE
 
 ## Status
 
+Phase 6 (email). `nos-eye scan email someone@example.com --case <id>` checks the address syntax, the domain's MX, SPF, and DMARC records, the public Gravatar profile, and, with `HIBP_API_KEY`, the names of known breaches from Have I Been Pwned. No mail is sent and no login, sign-up, or password-reset page is contacted.
+
 Phase 5 (dorks). `nos-eye dorks domain example.com --case <id>` prints search links for 37 dorks and sends nothing; `--out links.html` writes them as a page. `--mode api --provider brave|mojeek` runs them through a search API with your own key. Exposure dorks (open directories, config files, admin pages) run only for a domain marked authorized in the case scope. `nos-eye dorks list` shows every dork.
 
 Phase 4 (username scan). `nos-eye scan username sample --case <id>` checks GitHub and the verified sites in the username site list, and lists the accounts that use the name. Sites that blocked the check are listed separately and are never reported as "not found".

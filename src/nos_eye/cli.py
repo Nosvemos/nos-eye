@@ -26,6 +26,7 @@ from rich.text import Text
 from nos_eye import __version__, service
 from nos_eye.config import DB_ENV_VAR, default_db_path
 from nos_eye.connectors.base import Connector
+from nos_eye.connectors.email import syntax_problems
 from nos_eye.connectors.registry import builtin_connectors
 from nos_eye.dorks.providers import SearchProvider, builtin_providers
 from nos_eye.dorks.runner import NOT_AUTHORIZED, DorkResult
@@ -40,7 +41,7 @@ from nos_eye.engine import (
 from nos_eye.models import Case, EntityType, Outcome
 from nos_eye.net.clock import Clock, SystemClock
 from nos_eye.net.dns import DnsResolver, RecordLookup, Resolver
-from nos_eye.normalize import NormalizationError, strip_control_characters
+from nos_eye.normalize import NormalizationError, normalize, strip_control_characters
 from nos_eye.report.dorks import dork_report, dorks_html, print_dorks
 from nos_eye.report.scan import build_scan_report
 from nos_eye.report.terminal import print_scan_report
@@ -470,6 +471,45 @@ def scan_username(
         out=out,
         concurrency=concurrency,
         options={"sites": len(chosen), "all_sites": all_sites},
+    )
+
+
+@scan_app.command("email")
+def scan_email(
+    ctx: typer.Context,
+    value: Annotated[str, typer.Argument(help="The email address, e.g. me@example.com.")],
+    case_id: CaseOption,
+    max_requests: MaxRequests = DEFAULT_MAX_REQUESTS,
+    out: ReportOut = None,
+) -> None:
+    """Check an email address: syntax, the domain's MX, SPF, and DMARC, Gravatar, and HIBP.
+
+    No mail is sent and no site's login, sign-up, or password-reset page is
+    contacted. HIBP needs HIBP_API_KEY; without it the check is skipped.
+    Exit code 3 means some sources failed.
+    """
+    try:
+        address = normalize(EntityType.EMAIL, value)
+    except NormalizationError as exc:
+        raise typer.BadParameter(str(exc), param_hint="value") from None
+    problems = syntax_problems(address)
+    if problems:
+        raise typer.BadParameter("; ".join(problems), param_hint="value")
+    environment = scan_environment()
+    connectors = {
+        name: connector
+        for name, connector in environment.connectors.items()
+        if EntityType.EMAIL in connector.meta.accepts
+    }
+    _run_scan(
+        ctx,
+        kind=EntityType.EMAIL,
+        value=value,
+        case_id=case_id,
+        limits=ScanLimits(depth=1, max_requests=max_requests),
+        environment=environment,
+        connectors=connectors,
+        out=out,
     )
 
 

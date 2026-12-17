@@ -38,6 +38,7 @@ from nos_eye.net.clock import Clock
 from nos_eye.net.dns import RecordLookup
 from nos_eye.net.errors import GatewayError
 from nos_eye.net.gateway import AuditEntry, Gateway, MemoryAuditSink
+from nos_eye.normalize import NormalizationError, normalize_domain
 from nos_eye.store import db
 
 logger = logging.getLogger(__name__)
@@ -295,7 +296,7 @@ class Engine:
             entries = [
                 AuditEntry(
                     source=job.source,
-                    host=hosts[0] if hosts else job.entity.normalized,
+                    host=hosts[0] if hosts else _fallback_host(job.entity),
                     status=None,
                     outcome=result.outcome,
                     duration_ms=0,
@@ -370,3 +371,14 @@ def _worse(current: Outcome | None, new: Outcome) -> Outcome:
     result = worst_outcome([new] if current is None else [current, new])
     assert result is not None
     return result
+
+
+def _fallback_host(entity: Entity) -> str:
+    """A host name to record for a call that never reached a host."""
+    value = entity.normalized
+    if entity.type is EntityType.EMAIL:
+        value = value.rpartition("@")[2]
+    try:
+        return normalize_domain(value)
+    except NormalizationError:
+        return "local"

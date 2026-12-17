@@ -71,14 +71,14 @@ class DnsConnector(Connector):
         findings = [
             finding
             for record in records
-            if (finding := _finding(subject, kind, record, now)) is not None
+            if (finding := dns_finding(subject, kind, record, now)) is not None
         ]
         if not findings:
             return Result(Outcome.NOT_FOUND, message=f"{name} has no {rdtype} records.")
         return Result(Outcome.FOUND, tuple(findings))
 
 
-def _finding(subject: EntityRef, kind: str, record: str, now: datetime) -> NewFinding | None:
+def dns_finding(subject: EntityRef, kind: str, record: str, now: datetime) -> NewFinding | None:
     data: dict[str, JsonValue]
     links: list[Link] = []
     if kind in ("dns_a", "dns_aaaa"):

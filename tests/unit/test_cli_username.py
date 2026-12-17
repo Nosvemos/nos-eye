@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections.abc import AsyncIterator
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -68,7 +69,7 @@ class NeedsKey(Connector):
         storage="allowed",
         commercial_use="unverified",
         terms_url=None,
-        terms_checked_on=None,
+        terms_checked_on=date(2026, 12, 18),
     )
 
     async def run(self, entity: Entity, ctx: Context) -> AsyncIterator[SourceResult]:

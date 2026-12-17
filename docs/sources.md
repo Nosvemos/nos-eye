@@ -18,6 +18,9 @@ Rules were checked on 2026-12-17.
 | Shodan InternetDB | `internetdb` | 1 request per second | transient (unverified) | forbidden |
 | GitHub REST API | `github` | 1 request per second | allowed | allowed |
 | Username sites | `site:<id>` | 1 request per second per site | transient | unverified |
+| Email DNS | `email_dns` | Local resolver, no HTTP | not applicable | allowed |
+| Gravatar | `gravatar` | 1 request per 4 seconds | transient (unverified) | unverified |
+| Have I Been Pwned | `hibp` | 10 requests per minute | allowed (name, date, data types only) | allowed with a subscription; CC BY 4.0 attribution |
 | Brave Search API | `brave` (dorks) | 1 request per second | forbidden, never stored | allowed under the API terms |
 | Mojeek Search API | `mojeek` (dorks) | 1 request per second | only with storage rights (`--save`) | allowed under the API terms |
 
@@ -112,3 +115,30 @@ Dorks run in `links` mode by default: nos-eye builds search links for the user t
 - Storage: the [API terms](https://www.mojeek.com/about/legal/api-terms.html) allow storing results only on a plan with storage rights; without them a cache of at most one hour for the same user is allowed. nos-eye never writes Mojeek responses to the disk cache, and writes results to the case only with `--save`, which the user should use only on a plan with storage rights. Saved results are `weak` findings.
 - Operators: `site:`, `intitle:`, `inurl:`, `intext:`, `inanchor:`, `-`, and quotes ([source](https://docs.mojeek.com/search-operators)). No `OR`, no `filetype:`, no parentheses: dorks using them are `skipped`.
 - Commercial use: allowed under the API terms. Checked on 2026-12-18.
+
+## Email checks
+
+`nos-eye scan email` runs three sources. None of them sends mail or contacts a login, sign-up, or password-reset page; a unit test checks every request of a full email scan and every URL in the username site list for such paths.
+
+### Email DNS
+
+- The address syntax is checked locally (RFC 5322 dot-atom local part, a domain with a dot, at most 254 characters). Role accounts such as `support@` and subaddresses such as `name+tag@` are marked.
+- Then the domain's MX, SPF (`TXT`), and DMARC (`_dmarc` TXT) records are looked up through the local resolver, as the `dns` connector does. Findings are stored on the domain, which is recorded but scanned further only if it is in scope.
+- An existing MX record means the domain accepts mail, not that the mailbox exists. nos-eye never connects to the mail server to find out.
+
+### Gravatar
+
+- Endpoint: `GET https://api.gravatar.com/v3/profiles/<sha256>` ([documentation](https://docs.gravatar.com/rest/api-data-specifications/)). The hash is SHA-256 of the trimmed, lowercased address, as the documentation requires, so the address itself is not sent.
+- Key: optional, `GRAVATAR_API_KEY`, sent as `Authorization: Bearer`. With a key the documented limit is 1,000 profile requests per hour; nos-eye sends at most one request every 4 seconds. The limit without a key is not documented: `unverified`.
+- A 404 is `not_found`. A 429 is `blocked`.
+- Kept fields: the hash, profile URL, avatar URL, and the accounts Gravatar lists as verified (service name and URL, hidden ones left out). Display name, location, biography, job, company, and contact details are never stored.
+- Terms: use is governed by Gravatar's "Guidelines for Responsible Use", linked from the documentation. Storage and commercial use are not stated there: both `unverified`, so responses are `transient`. Checked on 2026-12-18.
+
+### Have I Been Pwned (HIBP)
+
+- Endpoint: `GET https://haveibeenpwned.com/api/v3/breachedaccount/<url-encoded address>?truncateResponse=false` with the `hibp-api-key` header and nos-eye's own user agent ([documentation](https://haveibeenpwned.com/API/v3)).
+- Key: required, `HIBP_API_KEY` (a paid subscription). Without it the source is `skipped` with the reason "Set HIBP_API_KEY to use hibp.", and the scan still exits 0.
+- A 404 is `not_found`, reported as "HIBP has no publicly disclosable breach for this address. That does not prove it was never in one.", because HIBP's documentation says a 404 does not prove that. A 401 (rejected key) and a 429 are `blocked`.
+- Rate: depends on the subscription and is returned by HIBP's subscription status API. nos-eye sends at most 10 requests per minute, the lowest plan's rate (`unverified` for other plans).
+- Stored fields: only the breach name, breach date, and data types, as PLAN.md section 7 requires. Breaches HIBP marks as unverified or fabricated are kept with `weak` confidence. No breached data is downloaded or searched.
+- License: breach data is CC BY 4.0 and must be attributed to Have I Been Pwned with a link. Every breach finding names haveibeenpwned.com as its evidence and in its confidence reason, and the terminal report titles the table with the source. The [acceptable use](https://haveibeenpwned.com/API/v3#AcceptableUse) rules forbid harming breach victims and impersonating user agents. Checked on 2026-12-18.
