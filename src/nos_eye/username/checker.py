@@ -1,0 +1,175 @@
+"""The decision rule and the connector that checks one site (PLAN.md section 9).
+
+1. A username the site cannot have is never sent: the result is `skipped`.
+2. 403, 429, and bot-protection pages are `blocked`.
+3. Only the found signal matches: `found`. Only the missing signal: `not_found`.
+4. Both or neither: `unknown`.
+
+The same username on two sites does not mean the same person. A found result
+says only that an account with this name exists on the site.
+"""
+
+from __future__ import annotations
+
+import secrets
+import string
+from collections.abc import AsyncIterator, Mapping
+from dataclasses import dataclass
+from datetime import date
+
+from nos_eye.connectors.base import (
+    ConnectorMeta,
+    Context,
+    EntityRef,
+    Link,
+    NewFinding,
+    Result,
+    ref,
+    username_of,
+)
+from nos_eye.models import Confidence, Entity, EntityType, Outcome
+from nos_eye.net.gateway import Response, SourceHttp
+from nos_eye.net.limiter import Rate
+from nos_eye.username.schema import Site
+
+SOURCE_PREFIX = "site:"
+TERMS_CHECKED_ON = date(2026, 12, 18)
+TIMEOUT = 15.0
+MAX_BYTES = 2 * 1024 * 1024
+BLOCKED_STATUSES = frozenset({403, 429})
+
+# Text that only bot-protection and challenge pages contain.
+BOT_PAGE_MARKERS = (
+    "<title>Just a moment...</title>",
+    "cf-browser-verification",
+    "challenge-platform/h/",
+    "Attention Required! | Cloudflare",
+    "_Incapsula_Resource",
+    "Incapsula incident ID",
+    "captcha-delivery.com",
+    "px-captcha",
+    "DDoS-Guard",
+    "ddos-guard.net/",
+    "/cdn-cgi/challenge-platform/",
+    "awswaf.com",
+)
+
+
+@dataclass(frozen=True)
+class Decision:
+    outcome: Outcome
+    reason: str
+
+
+def decide(site: Site, response: Response) -> Decision:
+    """The outcome of one probe response, by the rule in the module docstring."""
+    status = response.status
+    if status in BLOCKED_STATUSES:
+        return Decision(Outcome.BLOCKED, f"{site.name} refused the request ({status}).")
+    if response.headers.get("cf-mitigated", "").lower() == "challenge":
+        return Decision(Outcome.BLOCKED, f"{site.name} answered with a bot challenge.")
+    body = response.text()
+    if any(marker in body for marker in (*BOT_PAGE_MARKERS, *site.blocked_body_any)):
+        return Decision(Outcome.BLOCKED, f"{site.name} answered with a bot-protection page.")
+    found = site.found.matches(status, body)
+    missing = site.missing.matches(status, body)
+    if found and not missing:
+        return Decision(Outcome.FOUND, f"{site.name} answered with its found signal.")
+    if missing and not found:
+        return Decision(Outcome.NOT_FOUND, f"{site.name} answered with its missing signal.")
+    which = "both signals" if found else "neither signal"
+    return Decision(
+        Outcome.UNKNOWN, f"{site.name} answered with {which} (status {status}); cannot tell."
+    )
+
+
+async def probe(site: Site, username: str, http: SourceHttp) -> Decision:
+    """Send the site's probe for one username. Gateway errors are raised, not hidden."""
+    if not site.accepts(username):
+        return Decision(Outcome.SKIPPED, f"{site.name} does not allow this username.")
+    response = await http.get(
+        site.url_for(site.probe_url, username),
+        extra_hosts=site.hosts_for(username),
+        follow_redirects=site.follow_redirects,
+    )
+    return decide(site, response)
+
+
+def random_username(site: Site | None = None, *, length: int = 14) -> str:
+    """A name nobody uses: lowercase letters and digits, starting with a letter."""
+    alphabet = string.ascii_lowercase + string.digits
+    for _ in range(100):
+        name = secrets.choice(string.ascii_lowercase) + "".join(
+            secrets.choice(alphabet) for _ in range(length - 1)
+        )
+        if site is None or site.accepts(name):
+            return name
+    raise ValueError("No random username fits this site's rule.")
+
+
+class SiteConnector:
+    """Checks one site for an account with the scanned username."""
+
+    def __init__(self, site: Site) -> None:
+        self.site = site
+        self.meta = ConnectorMeta(
+            name=SOURCE_PREFIX + site.id,
+            accepts=frozenset({EntityType.USERNAME}),
+            produces=frozenset({EntityType.ACCOUNT}),
+            hosts=site.base_hosts,
+            rate=Rate(1, per_seconds=1),
+            api_key_env=None,
+            key_required=False,
+            storage="transient",
+            commercial_use="unverified",
+            terms_url=None,
+            terms_checked_on=TERMS_CHECKED_ON,
+            timeout=TIMEOUT,
+            max_bytes=MAX_BYTES,
+        )
+
+    async def run(self, entity: Entity, ctx: Context) -> AsyncIterator[Result]:
+        site = self.site
+        username = username_of(entity)
+        decision = await probe(site, username, ctx.require_http())
+        if decision.outcome is not Outcome.FOUND:
+            yield Result(decision.outcome, message=decision.reason)
+            return
+        url = site.url_for(site.profile_url, username)
+        account = EntityRef.maybe(EntityType.ACCOUNT, url)
+        links = () if account is None else (Link("has_account", account),)
+        verified = site.health.state == "verified"
+        yield Result(
+            Outcome.FOUND,
+            (
+                NewFinding(
+                    subject=ref(entity),
+                    kind="account",
+                    data={
+                        "site": site.id,
+                        "site_name": site.name,
+                        "category": site.category,
+                        "url": url,
+                        "site_verified": verified,
+                    },
+                    evidence_url=url,
+                    fetched_at=ctx.clock.now(),
+                    confidence=Confidence.LIKELY if verified else Confidence.WEAK,
+                    confidence_reason=(
+                        f"{decision.reason} The site check is "
+                        f"{'verified' if verified else 'not verified'}. The same name does "
+                        "not mean the same person."
+                    ),
+                    links=links,
+                ),
+            ),
+        )
+
+
+def site_connectors(sites: Mapping[str, Site] | None = None) -> dict[str, SiteConnector]:
+    """One connector per site, keyed by source name."""
+    if sites is None:
+        from nos_eye.username.schema import load_sites
+
+        sites = {site.id: site for site in load_sites().verified()}
+    return {SOURCE_PREFIX + site_id: SiteConnector(site) for site_id, site in sites.items()}

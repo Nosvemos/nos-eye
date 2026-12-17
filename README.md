@@ -10,6 +10,8 @@ See [docs/PLAN.md](docs/PLAN.md) for scope, design, and the phase plan, and [AGE
 
 ## Status
 
+Phase 4 (username scan). `nos-eye scan username sample --case <id>` checks GitHub and the verified sites in the username site list, and lists the accounts that use the name. Sites that blocked the check are listed separately and are never reported as "not found".
+
 Phase 3 (domain scan). `nos-eye scan domain example.com --case <id>` queries DNS, crt.sh, RDAP, the Wayback Machine, and Shodan InternetDB (Cert Spotter only when crt.sh fails), stores every finding with its source and time, and prints a summary. `--out report.json` writes the full JSON report. Exit code 3 means some sources failed or a budget limit was reached. Source rules are in [docs/sources.md](docs/sources.md).
 
 ## Requirements

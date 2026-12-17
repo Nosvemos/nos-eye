@@ -20,6 +20,8 @@ from nos_eye.service import ScanResult
 from nos_eye.store import db
 
 REPORT_VERSION = 1
+ACCOUNT_KINDS = frozenset({"account", "github_account"})
+NOT_CHECKED = frozenset({"blocked", "error", "unknown", "skipped"})
 
 
 def _time(moment: datetime | None) -> str | None:
@@ -61,6 +63,35 @@ def build_scan_report(
             }
         )
 
+    reasons: dict[str, list[str]] = {}
+    for message in result.stats.messages:
+        reasons.setdefault(message.source, []).append(message.message)
+    not_checked: list[JsonValue] = []
+    for source in sources:
+        assert isinstance(source, dict)
+        source_status = source["status"]
+        if source_status in NOT_CHECKED:
+            name = str(source["name"])
+            not_checked.append(
+                {
+                    "name": name,
+                    "status": source_status,
+                    "reasons": list[JsonValue](dict.fromkeys(reasons.get(name, []))),
+                }
+            )
+    accounts: list[JsonValue] = [
+        {
+            "source": finding.source,
+            "site": str(finding.data.get("site_name") or finding.data.get("site") or "GitHub"),
+            "url": finding.evidence_url,
+            "confidence": finding.confidence.value,
+            "confidence_reason": finding.confidence_reason,
+            "fetched_at": _time(finding.fetched_at),
+        }
+        for finding in findings
+        if finding.kind in ACCOUNT_KINDS
+    ]
+
     return {
         "version": REPORT_VERSION,
         "case": {"id": case.id, "name": case.name, "purpose": case.purpose},
@@ -83,6 +114,8 @@ def build_scan_report(
             "reached": list[JsonValue](result.limits_reached),
         },
         "sources": sources,
+        "not_checked": not_checked,
+        "accounts": accounts,
         "entities": [
             {
                 "id": entity.id,

@@ -9,8 +9,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from pydantic import JsonValue
+
 from nos_eye.connectors.base import Connector
-from nos_eye.engine import FAILED, Engine, ScanLimits, ScanStats
+from nos_eye.engine import DEFAULT_CONCURRENCY, FAILED, Engine, ScanLimits, ScanStats
 from nos_eye.models import Case, EntityType, Run, ScopeEntry
 from nos_eye.net.clock import Clock
 from nos_eye.net.dns import RecordLookup, Resolver
@@ -169,6 +171,9 @@ async def scan(
     clock: Clock,
     connectors: Mapping[str, Connector],
     limits: ScanLimits,
+    keys: Mapping[str, str] | None = None,
+    concurrency: int = DEFAULT_CONCURRENCY,
+    options: Mapping[str, JsonValue] | None = None,
 ) -> ScanResult:
     """Scan one target in a case.
 
@@ -198,6 +203,7 @@ async def scan(
                 "depth": limits.depth,
                 "max_entities": limits.max_entities,
                 "max_requests": limits.max_requests,
+                **(options or {}),
             },
             status=RunStatus.RUNNING,
         )
@@ -212,6 +218,8 @@ async def scan(
         connectors=connectors,
         scope=scope,
         limits=limits,
+        concurrency=concurrency,
+        keys=keys,
     )
     try:
         async with gateway:

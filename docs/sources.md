@@ -16,6 +16,8 @@ Rules were checked on 2026-12-17.
 | Wayback CDX | `wayback` | 15 requests per minute | transient (unverified) | unverified |
 | Cert Spotter | `certspotter` | 10 requests per hour | transient (unverified) | forbidden without an account |
 | Shodan InternetDB | `internetdb` | 1 request per second | transient (unverified) | forbidden |
+| GitHub REST API | `github` | 1 request per second | allowed | allowed |
+| Username sites | `site:<id>` | 1 request per second per site | transient | unverified |
 
 ## DNS
 
@@ -70,3 +72,19 @@ Rules were checked on 2026-12-17.
 - Commercial use: `forbidden`. "It's free for non-commercial use", and making money with it needs an enterprise license ([source](https://internetdb.shodan.io/)).
 - Attribution: Shodan's [terms of service](https://static.shodan.io/legal/terms.html), section 6.7, require attributing included data to Shodan. Reports name the source of every finding.
 - Storage: `unverified`.
+
+## GitHub REST API
+
+- Endpoint: `GET https://api.github.com/users/<login>` ([documentation](https://docs.github.com/en/rest/users/users#get-a-user)), with `Accept: application/vnd.github+json` and `X-GitHub-Api-Version: 2022-11-28`.
+- Key: optional, `GITHUB_TOKEN`. Without it the limit is 60 requests per hour per IP address; with a token it is 5,000 per hour ([source](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)). When the limit is used up, GitHub answers 403 or 429 with `x-ratelimit-remaining: 0`, and nos-eye reports `blocked` with a hint to set the token.
+- A 404 is `not_found`. A login that GitHub could not accept (see the [username rules](https://docs.github.com/en/enterprise-cloud@latest/admin/managing-iam/iam-configuration-reference/username-considerations-for-external-authentication)) is `skipped` without a request.
+- Kept fields: `login`, `id`, `type`, `html_url`, `created_at`, `updated_at`, and `public_repos`. Name, location, email, company, and bio are never stored.
+- Terms: the [GitHub Terms of Service](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service), section H, allow API use within the rate limits. Storage: `allowed`. Commercial use: `allowed`. Checked on 2026-12-18.
+
+## Username sites
+
+- Each site in `src/nos_eye/username/data/sites.json` is a connector named `site:<id>`. It sends one GET request to the public profile page (or the probe URL the site list gives) and applies the decision rule in PLAN.md section 9: 403, 429, a challenge header, or a bot-protection page is `blocked`; otherwise the site's `found` and `missing` signals decide, and anything else is `unknown`.
+- The list is imported from Sherlock and Maigret (MIT) by `tools/import_sites.py`. Entries are left out when they need custom headers, POST requests, a login, or a shared forum engine, when upstream marks them as disabled or protected, when they are adult, dating, health, religion, politics, or similar sensitive categories, when they are not https, or when they rank below 100,000 in Maigret. See [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md).
+- Only `verified` sites are checked by default; `--all-sites` adds unverified ones with weak confidence. `tools/check_sites.py` verifies a site when its known username is found and a random username is not, and fails it when a random username is ever found.
+- Rate: nos-eye sends at most one request per second to each site. Site terms differ and are not checked one by one, so storage is `transient` (no disk cache) and commercial use is `unverified`.
+- A found account means the name is taken on that site, not that it belongs to the same person. Findings say so in their confidence reason.

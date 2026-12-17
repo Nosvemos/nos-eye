@@ -12,6 +12,9 @@ from rich.text import Text
 
 from nos_eye.normalize import strip_control_characters
 
+SITE_PREFIX = "site:"
+SHOWN_SITES = 25
+
 _STATUS_STYLE = {
     "found": "green",
     "not_found": "dim",
@@ -49,7 +52,11 @@ def print_scan_report(console: Console, report: Mapping[str, JsonValue]) -> None
     sources = Table(title="Sources")
     for column in ("Source", "Status", "Calls", "Findings", "Outcomes"):
         sources.add_column(column)
-    for source in _items(report, "sources"):
+    all_sources = _items(report, "sources")
+    sites = [source for source in all_sources if str(source.get("name")).startswith(SITE_PREFIX)]
+    for source in all_sources:
+        if source in sites:
+            continue
         status = str(source.get("status"))
         outcomes = source.get("outcomes")
         summary = (
@@ -64,7 +71,30 @@ def print_scan_report(console: Console, report: Mapping[str, JsonValue]) -> None
             _text(source.get("findings")),
             _text(summary),
         )
-    console.print(sources)
+    if sources.row_count:
+        console.print(sources)
+    if sites:
+        counts = Counter(str(site.get("status")) for site in sites)
+        console.print(
+            _text(
+                f"Sites checked: {len(sites)} ("
+                + ", ".join(f"{name} {count}" for name, count in sorted(counts.items()))
+                + ")"
+            )
+        )
+
+    accounts = _items(report, "accounts")
+    if accounts:
+        table = Table(title="Accounts using this name (the same name is not the same person)")
+        for column in ("Site", "URL", "Confidence"):
+            table.add_column(column)
+        for account in accounts:
+            table.add_row(
+                _text(account.get("site")),
+                _text(account.get("url")),
+                _text(account.get("confidence")),
+            )
+        console.print(table)
 
     kinds = Counter(
         (str(finding.get("source")), str(finding.get("kind")))
@@ -95,7 +125,22 @@ def print_scan_report(console: Console, report: Mapping[str, JsonValue]) -> None
     reached = limits.get("reached")
     if isinstance(reached, list) and reached:
         console.print(_text("Limits reached: " + ", ".join(map(str, reached)), "yellow"))
+    not_checked = [
+        item
+        for item in _items(report, "not_checked")
+        if str(item.get("name")).startswith(SITE_PREFIX)
+    ]
+    if not_checked:
+        names = ", ".join(
+            f"{str(item.get('name')).removeprefix(SITE_PREFIX)} ({item.get('status')})"
+            for item in not_checked[:SHOWN_SITES]
+        )
+        more = len(not_checked) - SHOWN_SITES
+        suffix = f", and {more} more (see the JSON report)" if more > 0 else ""
+        console.print(_text(f"Sites that could not be checked: {names}{suffix}", "yellow"))
     for message in _items(report, "messages"):
+        if str(message.get("source")).startswith(SITE_PREFIX):
+            continue
         console.print(
             _text(
                 f"{message.get('source')} ({message.get('outcome')}) on "

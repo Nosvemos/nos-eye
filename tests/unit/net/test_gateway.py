@@ -250,6 +250,31 @@ def test_redirect_to_another_allowed_host_drops_caller_headers(tmp_path: Path) -
     assert "x-api-key" not in sent.headers
 
 
+def test_redirect_is_returned_when_not_followed(tmp_path: Path) -> None:
+    harness = Harness(tmp_path)
+
+    with respx.mock() as mock:
+        mock.get(PINNED).respond(302, headers={"Location": "https://elsewhere.example.net/"})
+        [response] = harness.get(follow_redirects=False)
+
+    assert response.status == 302
+    assert response.headers["location"] == "https://elsewhere.example.net/"
+
+
+def test_followed_and_unfollowed_requests_do_not_share_the_cache(tmp_path: Path) -> None:
+    harness = Harness(tmp_path)
+
+    with respx.mock() as mock:
+        mock.get(PINNED).respond(301, headers={"Location": "/v2/item"})
+        mock.get(f"https://{PUBLIC_IP}/v2/item").respond(200, text="moved")
+        [followed] = harness.get()
+        [unfollowed] = harness.get(follow_redirects=False)
+
+    assert followed.status == 200
+    assert unfollowed.status == 301
+    assert not unfollowed.from_cache
+
+
 def test_redirect_loop_is_stopped(tmp_path: Path) -> None:
     harness = Harness(tmp_path)
 

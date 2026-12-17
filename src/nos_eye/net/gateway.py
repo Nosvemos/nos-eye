@@ -324,11 +324,14 @@ class SourceHttp:
         params: Mapping[str, str] | None = None,
         headers: Mapping[str, str] | None = None,
         extra_hosts: Collection[str] = (),
+        follow_redirects: bool = True,
     ) -> Response:
         """Fetch a URL. Raises a GatewayError whose `outcome` says how the call ended.
 
         `extra_hosts` widens the source's host list for this call only, for
-        sources that redirect to a server named in a trusted registry.
+        sources that redirect to a server named in a trusted registry. With
+        `follow_redirects=False` a redirect is returned as it is, for sources
+        whose redirect itself is the answer.
         """
         request_headers = _request_headers(headers)
         hosts = self.policy.hosts
@@ -348,7 +351,9 @@ class SourceHttp:
             raise
 
         cache = self._gateway.cache
-        key = self._cache_key(target, request_headers) if self._uses_cache else None
+        key = (
+            self._cache_key(target, request_headers, follow_redirects) if self._uses_cache else None
+        )
         if cache is not None and key is not None:
             cached = cache.get(key, now=self._gateway.clock.now())
             if cached is not None:
@@ -361,7 +366,7 @@ class SourceHttp:
                     from_cache=True,
                 )
 
-        response = await self._follow(target, request_headers, hosts)
+        response = await self._follow(target, request_headers, hosts, follow_redirects)
         if (
             cache is not None
             and key is not None
@@ -381,12 +386,16 @@ class SourceHttp:
         return response
 
     async def _follow(
-        self, target: Target, headers: dict[str, str], hosts: frozenset[str]
+        self,
+        target: Target,
+        headers: dict[str, str],
+        hosts: frozenset[str],
+        follow_redirects: bool = True,
     ) -> Response:
         for _ in range(MAX_REDIRECTS + 1):
             exchange = await self._exchange(target, headers)
             location = exchange.headers.get("location")
-            if exchange.status not in REDIRECT_STATUSES or not location:
+            if exchange.status not in REDIRECT_STATUSES or not location or not follow_redirects:
                 return Response(
                     status=exchange.status,
                     headers=exchange.headers,
@@ -516,8 +525,14 @@ class SourceHttp:
             wait = DEFAULT_RETRY_WAIT * 2**attempt
         return wait if wait <= MAX_RETRY_WAIT else None
 
-    def _cache_key(self, target: Target, headers: Mapping[str, str]) -> str:
-        parts = [self.policy.name, "GET", redact(target.url)]
+    def _cache_key(
+        self, target: Target, headers: Mapping[str, str], follow_redirects: bool = True
+    ) -> str:
+        parts = [
+            self.policy.name,
+            "GET" if follow_redirects else "GET no-follow",
+            redact(target.url),
+        ]
         parts.extend(f"{name}:{redact(value)}" for name, value in sorted(headers.items()))
         return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()
 

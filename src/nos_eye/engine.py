@@ -11,8 +11,10 @@ of PLAN.md section 10 allow it:
 | host within scope   | dns                                                |
 | ip                  | rdap, internetdb                                   |
 
-Everything else is recorded but not scanned. Each result is written to the
-database as soon as it arrives, so an interrupted scan keeps what it found.
+A username or email address is scanned only as the scan target, by every
+connector that accepts its type. Everything else is recorded but not scanned.
+Each result is written to the database as soon as it arrives, so an
+interrupted scan keeps what it found.
 """
 
 from __future__ import annotations
@@ -50,6 +52,8 @@ HOST_SOURCES = ("dns",)
 IP_SOURCES = ("rdap", "internetdb")
 FALLBACKS = {"crtsh": "certspotter"}
 FAILED = frozenset({Outcome.ERROR, Outcome.BLOCKED, Outcome.UNKNOWN})
+# Types that are scanned only when they are the scan target (PLAN.md section 10).
+TARGET_ONLY = frozenset({EntityType.USERNAME, EntityType.EMAIL})
 
 
 @dataclass(frozen=True)
@@ -133,6 +137,7 @@ class Engine:
         scope: Sequence[ScopeEntry],
         limits: ScanLimits,
         concurrency: int = DEFAULT_CONCURRENCY,
+        keys: Mapping[str, str] | None = None,
     ) -> None:
         self._db = connection
         self._case_id = case_id
@@ -143,6 +148,7 @@ class Engine:
         self._connectors = connectors
         self._scope = tuple(scope)
         self._limits = limits
+        self._keys = dict(keys or {})
         self._slots = asyncio.Semaphore(concurrency)
         self._seen: dict[EntityRef, Entity] = {}
         self._next: list[tuple[Entity, int]] = []
@@ -153,17 +159,29 @@ class Engine:
         self._seen[ref(root)] = root
         self.stats.entities_seen = 1
         level: list[tuple[Entity, int]] = [(root, 0)]
+        first = True
         while level:
             self._next = []
-            jobs = [job for entity, depth in level for job in self._jobs(entity, depth)]
+            jobs = [job for entity, depth in level for job in self._jobs(entity, depth, root=first)]
+            first = False
             async with asyncio.TaskGroup() as group:
                 for job in jobs:
                     group.create_task(self._run_job(job))
             level = self._next
         return self.stats
 
-    def _jobs(self, entity: Entity, depth: int) -> list[_Job]:
-        names = self._sources_for(ref(entity))
+    def _jobs(self, entity: Entity, depth: int, *, root: bool = False) -> list[_Job]:
+        target = ref(entity)
+        if root and target.type in TARGET_ONLY:
+            names: tuple[str, ...] = tuple(
+                sorted(
+                    name
+                    for name, connector in self._connectors.items()
+                    if target.type in connector.meta.accepts
+                )
+            )
+        else:
+            names = self._sources_for(target)
         return [_Job(name, entity, depth) for name in names if name in self._connectors]
 
     def _sources_for(self, entity: EntityRef) -> tuple[str, ...]:
@@ -187,9 +205,18 @@ class Engine:
         """Run one connector on one entity. Returns its worst outcome."""
         connector = self._connectors[job.source]
         meta = connector.meta
+        api_key = self._keys.get(meta.api_key_env) if meta.api_key_env else None
+        if meta.key_required and not api_key:
+            result = Result(Outcome.SKIPPED, message=f"Set {meta.api_key_env} to use {meta.name}.")
+            self._store(job, result, [])
+            return result.outcome
         audit = MemoryAuditSink()
         policy = meta.policy()
-        http = None if policy is None else self._gateway.for_source(policy, audit=audit)
+        http = (
+            None
+            if policy is None
+            else self._gateway.for_source(policy, api_key=api_key, audit=audit)
+        )
         ctx = Context(
             http=http,
             dns=AuditedDns(self._lookup, source=meta.name, clock=self._clock, audit=audit),

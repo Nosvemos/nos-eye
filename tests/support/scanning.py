@@ -31,6 +31,11 @@ HOST_IPS = {
     "web.archive.org": "207.241.237.3",
     "api.certspotter.com": "104.18.20.1",
     "internetdb.shodan.io": "104.18.21.1",
+    "api.github.com": "140.82.112.5",
+    "social.example": "151.101.1.10",
+    "api.social.example": "151.101.1.11",
+    "sample.blog.example": "151.101.1.12",
+    "blog.example": "151.101.1.13",
 }
 
 
@@ -87,7 +92,8 @@ def source_resolver() -> FakeResolver:
 class ConnectorHarness:
     """Runs one connector on one entity, as the engine would, and keeps the audit."""
 
-    def __init__(self, lookup: FakeLookup | None = None) -> None:
+    def __init__(self, lookup: FakeLookup | None = None, *, api_key: str | None = None) -> None:
+        self.api_key = api_key
         self.clock = FakeClock()
         self.resolver = source_resolver()
         self.lookup = lookup or FakeLookup()
@@ -97,7 +103,11 @@ class ConnectorHarness:
         async def main() -> list[Result]:
             async with Gateway(resolver=self.resolver, clock=self.clock) as gateway:
                 policy = connector.meta.policy()
-                http = None if policy is None else gateway.for_source(policy, audit=self.audit)
+                http = (
+                    None
+                    if policy is None
+                    else gateway.for_source(policy, api_key=self.api_key, audit=self.audit)
+                )
                 dns = AuditedDns(
                     self.lookup, source=connector.meta.name, clock=self.clock, audit=self.audit
                 )

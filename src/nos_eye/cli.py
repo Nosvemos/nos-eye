@@ -7,15 +7,17 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import sqlite3
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, NoReturn
 
 import typer
+from pydantic import JsonValue
 from rich.console import Console
 from rich.table import Table
 from rich.text import Text
@@ -24,7 +26,13 @@ from nos_eye import __version__, service
 from nos_eye.config import DB_ENV_VAR, default_db_path
 from nos_eye.connectors.base import Connector
 from nos_eye.connectors.registry import builtin_connectors
-from nos_eye.engine import DEFAULT_DEPTH, DEFAULT_MAX_ENTITIES, DEFAULT_MAX_REQUESTS, ScanLimits
+from nos_eye.engine import (
+    DEFAULT_CONCURRENCY,
+    DEFAULT_DEPTH,
+    DEFAULT_MAX_ENTITIES,
+    DEFAULT_MAX_REQUESTS,
+    ScanLimits,
+)
 from nos_eye.models import Case, EntityType
 from nos_eye.net.clock import Clock, SystemClock
 from nos_eye.net.dns import DnsResolver, RecordLookup, Resolver
@@ -32,10 +40,13 @@ from nos_eye.normalize import NormalizationError, strip_control_characters
 from nos_eye.report.scan import build_scan_report
 from nos_eye.report.terminal import print_scan_report
 from nos_eye.store import db
+from nos_eye.username.checker import site_connectors
+from nos_eye.username.schema import SiteList, load_sites
 
 EXIT_ERROR = 1
 EXIT_PARTIAL = 3
 MAX_DEPTH = 5
+USERNAME_CONCURRENCY = 8
 
 app = typer.Typer(
     name="nos-eye",
@@ -276,41 +287,49 @@ class ScanEnvironment:
     lookup: RecordLookup
     clock: Clock
     connectors: Mapping[str, Connector]
+    keys: Mapping[str, str] = field(default_factory=dict)
+    sites: SiteList | None = None
+
+
+def api_keys(connectors: Mapping[str, Connector]) -> dict[str, str]:
+    """API keys from the environment, for the connectors that name one."""
+    names = {c.meta.api_key_env for c in connectors.values() if c.meta.api_key_env}
+    return {name: os.environ[name] for name in sorted(names) if os.environ.get(name)}
 
 
 def scan_environment() -> ScanEnvironment:
     resolver = DnsResolver()
+    connectors = builtin_connectors()
     return ScanEnvironment(
-        resolver=resolver, lookup=resolver, clock=SystemClock(), connectors=builtin_connectors()
+        resolver=resolver,
+        lookup=resolver,
+        clock=SystemClock(),
+        connectors=connectors,
+        keys=api_keys(connectors),
     )
 
 
-@scan_app.command("domain")
-def scan_domain(
-    ctx: typer.Context,
-    value: Annotated[str, typer.Argument(help="The domain, e.g. example.com.")],
-    case_id: Annotated[int, typer.Option("--case", help="Case ID. Required.")],
-    depth: Annotated[
-        int, typer.Option(help="How many steps to follow from the target.", min=0, max=MAX_DEPTH)
-    ] = DEFAULT_DEPTH,
-    max_entities: Annotated[
-        int, typer.Option(help="Stop recording new entities after this many.", min=1)
-    ] = DEFAULT_MAX_ENTITIES,
-    max_requests: Annotated[
-        int, typer.Option(help="Send at most this many HTTP requests.", min=0)
-    ] = DEFAULT_MAX_REQUESTS,
-    out: Annotated[
-        Path | None,
-        typer.Option("--out", help="Write the JSON report to this file.", dir_okay=False),
-    ] = None,
-) -> None:
-    """Scan a domain: DNS, certificates, registration data, and archived URLs.
+MaxRequests = Annotated[int, typer.Option(help="Send at most this many HTTP requests.", min=0)]
+ReportOut = Annotated[
+    Path | None,
+    typer.Option("--out", help="Write the JSON report to this file.", dir_okay=False),
+]
+CaseOption = Annotated[int, typer.Option("--case", help="Case ID. Required.")]
 
-    The domain is added to the case scope if it is not there yet. Exit code 3
-    means the scan finished, but some sources failed or a limit cut it short.
-    """
-    environment = scan_environment()
-    limits = ScanLimits(depth=depth, max_entities=max_entities, max_requests=max_requests)
+
+def _run_scan(
+    ctx: typer.Context,
+    *,
+    kind: EntityType,
+    value: str,
+    case_id: int,
+    limits: ScanLimits,
+    environment: ScanEnvironment,
+    connectors: Mapping[str, Connector],
+    out: Path | None,
+    concurrency: int = DEFAULT_CONCURRENCY,
+    options: Mapping[str, JsonValue] | None = None,
+) -> None:
     with _database(ctx) as connection:
         case = service.require_case(connection, case_id)
         try:
@@ -318,19 +337,22 @@ def scan_domain(
                 service.scan(
                     connection,
                     case_id=case.id,
-                    kind=EntityType.DOMAIN,
+                    kind=kind,
                     value=value,
                     resolver=environment.resolver,
                     lookup=environment.lookup,
                     clock=environment.clock,
-                    connectors=environment.connectors,
+                    connectors=connectors,
                     limits=limits,
+                    keys=environment.keys,
+                    concurrency=concurrency,
+                    options=options,
                 )
             )
         except KeyboardInterrupt:
             typer.echo("Scan interrupted. The findings collected so far are kept.", err=True)
             raise typer.Exit(EXIT_PARTIAL) from None
-        report = build_scan_report(connection, case, result, environment.connectors)
+        report = build_scan_report(connection, case, result, connectors)
     print_scan_report(_console(), report)
     if out is not None:
         try:
@@ -340,6 +362,108 @@ def scan_domain(
         typer.echo(f"Report written to {_clean(str(out))}")
     if result.run.status != service.RunStatus.COMPLETED:
         raise typer.Exit(EXIT_PARTIAL)
+
+
+@scan_app.command("domain")
+def scan_domain(
+    ctx: typer.Context,
+    value: Annotated[str, typer.Argument(help="The domain, e.g. example.com.")],
+    case_id: CaseOption,
+    depth: Annotated[
+        int, typer.Option(help="How many steps to follow from the target.", min=0, max=MAX_DEPTH)
+    ] = DEFAULT_DEPTH,
+    max_entities: Annotated[
+        int, typer.Option(help="Stop recording new entities after this many.", min=1)
+    ] = DEFAULT_MAX_ENTITIES,
+    max_requests: MaxRequests = DEFAULT_MAX_REQUESTS,
+    out: ReportOut = None,
+) -> None:
+    """Scan a domain: DNS, certificates, registration data, and archived URLs.
+
+    The domain is added to the case scope if it is not there yet. Exit code 3
+    means the scan finished, but some sources failed or a limit cut it short.
+    """
+    environment = scan_environment()
+    _run_scan(
+        ctx,
+        kind=EntityType.DOMAIN,
+        value=value,
+        case_id=case_id,
+        limits=ScanLimits(depth=depth, max_entities=max_entities, max_requests=max_requests),
+        environment=environment,
+        connectors=environment.connectors,
+        out=out,
+    )
+
+
+@scan_app.command("username")
+def scan_username(
+    ctx: typer.Context,
+    value: Annotated[str, typer.Argument(help="The username, e.g. sample.")],
+    case_id: CaseOption,
+    all_sites: Annotated[
+        bool,
+        typer.Option(
+            "--all-sites", help="Also check sites that are not verified (weak confidence)."
+        ),
+    ] = False,
+    only: Annotated[
+        str | None, typer.Option("--sites", help="Comma-separated site ids to check.")
+    ] = None,
+    max_requests: MaxRequests = DEFAULT_MAX_REQUESTS,
+    concurrency: Annotated[
+        int, typer.Option(help="How many sites to check at once.", min=1, max=32)
+    ] = USERNAME_CONCURRENCY,
+    out: ReportOut = None,
+) -> None:
+    """Check which sites have an account with this name.
+
+    Only public profile pages and the GitHub API are used. A found account
+    means the name is taken there, not that it belongs to the same person.
+    Exit code 3 means some sites could not be checked.
+    """
+    environment = scan_environment()
+    try:
+        site_list = environment.sites or load_sites()
+    except (OSError, ValueError) as exc:
+        _fail(f"cannot load the site list: {exc}")
+    states = {"verified", "unverified"} if all_sites else {"verified"}
+    wanted: set[str] | None = None
+    if only is not None:
+        wanted = {name.strip() for name in only.split(",") if name.strip()}
+        unknown = sorted(
+            wanted - {site.id for site in site_list.sites} - set(environment.connectors)
+        )
+        if unknown:
+            raise typer.BadParameter(
+                f"unknown site ids: {', '.join(unknown)}", param_hint="--sites"
+            )
+        states = {"verified", "unverified"}
+    chosen = {
+        site.id: site
+        for site in site_list.sites
+        if site.health.state in states and (wanted is None or site.id in wanted)
+    }
+    connectors: dict[str, Connector] = {
+        name: connector
+        for name, connector in environment.connectors.items()
+        if EntityType.USERNAME in connector.meta.accepts and (wanted is None or name in wanted)
+    }
+    connectors.update(site_connectors(chosen))
+    if not connectors:
+        _fail("no site to check; run tools/check_sites.py or pass --all-sites.")
+    _run_scan(
+        ctx,
+        kind=EntityType.USERNAME,
+        value=value,
+        case_id=case_id,
+        limits=ScanLimits(depth=1, max_requests=max_requests),
+        environment=environment,
+        connectors=connectors,
+        out=out,
+        concurrency=concurrency,
+        options={"sites": len(chosen), "all_sites": all_sites},
+    )
 
 
 # --- purge ------------------------------------------------------------------------------

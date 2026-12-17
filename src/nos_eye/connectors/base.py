@@ -189,6 +189,14 @@ def ref(entity: Entity) -> EntityRef:
     return EntityRef(entity.type, entity.normalized)
 
 
+def username_of(entity: Entity) -> str:
+    """A username as the user typed it, without a leading @ or spaces.
+
+    Sites differ in letter case rules, so the original spelling is kept.
+    """
+    return entity.value.strip().removeprefix("@")
+
+
 def check_status(response: Response, *, allowed: frozenset[int] = frozenset({200})) -> None:
     """Raise the right GatewayError for a status the connector does not handle."""
     if response.status in allowed:
