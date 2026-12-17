@@ -10,6 +10,8 @@ See [docs/PLAN.md](docs/PLAN.md) for scope, design, and the phase plan, and [AGE
 
 ## Status
 
+Phase 8 (web UI). `nos-eye web` opens a local web UI on http://127.0.0.1:8000 (`--port` to change it): the case list, a case page to start a scan and follow its progress, a findings table with filters, the relation graph, and report downloads (HTML, CSV, JSON). It listens only on 127.0.0.1, refuses any other `Host` header, and every form carries a CSRF token. Pages run no script, so the UI works offline and with the keyboard alone. One scan runs at a time; stopping the server marks a running scan interrupted and keeps what it found.
+
 Phase 7 (reports). `nos-eye report <case> --format html --out report.html` writes one HTML file that opens offline: a summary, every finding with its evidence, stored and inferred relations, a relation graph, the sources that could not be checked and why, and the method. `--format csv` (with `--table findings|relations|not-checked`) and `--format json` export the same data. Correlation rules link hosts that share an IP, domains named on one certificate, and domains with the same name server, and flag hosts seen only in old records; CDN, shared-hosting, and large DNS-provider infrastructure is never counted as evidence, and the rejected candidates are listed with the reason.
 
 Phase 6 (email). `nos-eye scan email someone@example.com --case <id>` checks the address syntax, the domain's MX, SPF, and DMARC records, the public Gravatar profile, and, with `HIBP_API_KEY`, the names of known breaches from Have I Been Pwned. No mail is sent and no login, sign-up, or password-reset page is contacted.
@@ -53,6 +55,12 @@ nos-eye scope add 1 domain example.com --authorized
 nos-eye scope list 1
 nos-eye case delete 1
 nos-eye purge --expired
+```
+
+The web UI shows the same cases as the command line:
+
+```sh
+nos-eye web --port 8000
 ```
 
 Every case needs a purpose and expires after 90 days unless `--expires` says otherwise. Each time it starts, nos-eye warns about expired cases; `purge --expired` deletes them. Deleting a case deletes everything collected for it.

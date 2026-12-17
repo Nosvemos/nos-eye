@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+{% block head %}{% endblock %}
+<title>{% block title %}nos-eye{% endblock %} - nos-eye</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+<nav aria-label="Main">
+<a class="brand" href="/">nos-eye</a>
+<ul>
+<li><a href="/">Cases</a></li>
+{% block nav %}{% endblock %}
+</ul>
+{% if busy %}<a class="busy" href="/cases/{{ busy[0] }}/runs/{{ busy[1] }}">A scan is running (case {{ busy[0] }}, run {{ busy[1] }})</a>{% endif %}
+</nav>
+</header>
+<main id="main" tabindex="-1">
+{% block main %}{% endblock %}
+</main>
+<footer class="muted">nos-eye {{ version }}. Local only: this page is served on 127.0.0.1 and sends nothing elsewhere.</footer>
+</body>
+</html>

@@ -822,6 +822,38 @@ def report(
     )
 
 
+# --- web --------------------------------------------------------------------------------
+
+DEFAULT_WEB_PORT = 8000
+
+
+@app.command("web")
+def web(
+    ctx: typer.Context,
+    port: Annotated[
+        int, typer.Option(help="Port on 127.0.0.1 to listen on.", min=1024, max=65535)
+    ] = DEFAULT_WEB_PORT,
+) -> None:
+    """Open the local web UI on http://127.0.0.1:PORT.
+
+    It listens only on 127.0.0.1, so other machines cannot reach it. There is
+    no option to change that. Press Ctrl+C to stop; a running scan is then
+    marked interrupted and its findings are kept.
+    """
+    from nos_eye.web.app import LOCALHOST, create_app, serve
+
+    state: State = ctx.obj
+    try:
+        application = create_app(state.db_path, port=port, environment=lambda: scan_environment())
+    except (sqlite3.Error, db.SchemaError, OSError) as exc:
+        _fail(f"cannot open the database {state.db_path}: {exc}")
+    typer.echo(f"nos-eye web UI: http://{LOCALHOST}:{port}/  (Ctrl+C to stop)")
+    try:
+        serve(application, port)
+    except OSError as exc:
+        _fail(f"cannot listen on {LOCALHOST}:{port}: {exc}")
+
+
 # --- purge ------------------------------------------------------------------------------
 
 

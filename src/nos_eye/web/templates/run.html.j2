@@ -1,0 +1,47 @@
+{% extends "base.html.j2" %}
+{% from "macros.html.j2" import badge, case_nav with context %}
+{% block head %}{% if refresh %}<meta http-equiv="refresh" content="{{ refresh }}">{% endif %}{% endblock %}
+{% block title %}Run {{ run.id }}{% endblock %}
+{% block nav %}{{ case_nav(case) }}{% endblock %}
+{% block main %}
+<h1>Run {{ run.id }}: {{ run.options.get("kind", "") }} {{ run.options.get("target", "") }}</h1>
+<p class="muted">Case <a href="/cases/{{ case.id }}">{{ case.name }}</a> &middot; started {{ run.started_at | date }}{% if run.finished_at %} &middot; finished {{ run.finished_at | date }}{% endif %}</p>
+<div role="status" aria-live="polite" aria-atomic="true">
+<p class="status">Status: {{ badge(run.status) }}
+{% if running %} &middot; {{ calls }} source calls so far, {{ finding_count }} findings.{% else %} &middot; {{ calls }} source calls, {{ finding_count }} findings.{% endif %}</p>
+</div>
+{% if running %}
+{% if refresh %}<p class="muted">This page refreshes every {{ refresh }} seconds while the scan runs. <a href="?refresh=0">Stop refreshing</a></p>
+{% else %}<p class="muted">Automatic refresh is off. <a href="?refresh=1">Refresh automatically</a> or reload the page.</p>{% endif %}
+{% elif run.status != "completed" %}
+<p class="warn">The run is {{ run.status }}: some sources failed or a limit was reached. The findings below are what was collected.</p>
+{% endif %}
+
+<h2>Outcomes</h2>
+{% if outcomes %}
+<ul class="cards">{% for outcome, count in outcomes.items() %}<li class="card"><b>{{ count }}</b>{{ badge(outcome) }}</li>{% endfor %}</ul>
+<p class="muted">{{ sources }} sources called.</p>
+{% else %}<p>No source has answered yet.</p>{% endif %}
+
+{% if messages %}
+<h2>Source messages</h2>
+<table>
+<thead><tr><th scope="col">Source</th><th scope="col">Entity</th><th scope="col">Outcome</th><th scope="col">Message</th></tr></thead>
+<tbody>{% for m in messages %}<tr><td>{{ m.source }}</td><td>{{ m.entity }}</td><td>{{ badge(m.outcome.value) }}</td><td>{{ m.message }}</td></tr>{% endfor %}</tbody>
+</table>
+{% endif %}
+
+<h2>Latest findings</h2>
+{% if findings %}
+<table>
+<thead><tr><th scope="col">Entity</th><th scope="col">Source</th><th scope="col">Kind</th><th scope="col">Confidence</th></tr></thead>
+<tbody>
+{% for f in findings %}
+{% set entity = entities.get(f.entity_id) %}
+<tr><td>{{ entity.type.value ~ ": " ~ entity.value if entity else f.entity_id }}</td><td>{{ f.source }}</td><td>{{ f.kind }}</td><td>{{ badge(f.confidence.value) }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+<p><a href="/cases/{{ case.id }}/findings">All findings of the case</a></p>
+{% else %}<p>No findings yet.</p>{% endif %}
+{% endblock %}

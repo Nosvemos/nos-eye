@@ -1,0 +1,42 @@
+{% extends "base.html.j2" %}
+{% from "macros.html.j2" import csrf_field with context %}
+{% block title %}Cases{% endblock %}
+{% block main %}
+<h1>Cases</h1>
+{% if cases %}
+<table>
+<caption>{{ cases | length }} case{{ "" if cases | length == 1 else "s" }}</caption>
+<thead><tr><th scope="col">ID</th><th scope="col">Name</th><th scope="col">Purpose</th><th scope="col">Findings</th><th scope="col">Created</th><th scope="col">Expires</th></tr></thead>
+<tbody>
+{% for case in cases %}
+<tr>
+<td>{{ case.id }}</td>
+<td><a href="/cases/{{ case.id }}">{{ case.name }}</a></td>
+<td>{{ case.purpose }}</td>
+<td>{{ counts.get(case.id, 0) }}</td>
+<td>{{ case.created_at | date }}</td>
+<td>{{ case.expires_at | date }}{% if case.is_expired(now) %} <span class="badge error">expired</span>{% endif %}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+{% else %}
+<p>No cases yet. Create one below or with <code>nos-eye case create</code>.</p>
+{% endif %}
+
+<section aria-labelledby="new-case">
+<h2 id="new-case">New case</h2>
+<form method="post" action="/cases" class="stack">
+{{ csrf_field() }}
+<label for="case-name">Name</label>
+<input id="case-name" name="name" required maxlength="500" autocomplete="off">
+<label for="case-purpose">Purpose <span class="muted">(why the data is collected, e.g. self-audit)</span></label>
+<input id="case-purpose" name="purpose" required maxlength="500" autocomplete="off">
+<label for="case-days">Keep the data for this many days</label>
+<input id="case-days" name="days" type="number" min="1" max="3650" value="90">
+<label for="case-note">Authorization note <span class="muted">(optional)</span></label>
+<input id="case-note" name="authorization_note" maxlength="500" autocomplete="off">
+<button type="submit">Create case</button>
+</form>
+</section>
+{% endblock %}

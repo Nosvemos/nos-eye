@@ -1,0 +1,7 @@
+{% macro csrf_field() %}<input type="hidden" name="csrf" value="{{ csrf }}">{% endmacro %}
+{% macro badge(value) %}<span class="badge {{ value }}">{{ value }}</span>{% endmacro %}
+{% macro case_nav(case) %}
+<li><a href="/cases/{{ case.id }}">Case {{ case.id }}</a></li>
+<li><a href="/cases/{{ case.id }}/findings">Findings</a></li>
+<li><a href="/cases/{{ case.id }}/graph">Graph</a></li>
+{% endmacro %}

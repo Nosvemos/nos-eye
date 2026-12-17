@@ -1,0 +1,121 @@
+{% extends "base.html.j2" %}
+{% from "macros.html.j2" import csrf_field, badge, case_nav with context %}
+{% block title %}{{ case.name }}{% endblock %}
+{% block nav %}{{ case_nav(case) }}{% endblock %}
+{% block main %}
+<h1>{{ case.name }}</h1>
+<p class="muted">Case {{ case.id }} &middot; purpose: {{ case.purpose }} &middot; expires {{ case.expires_at | date }}{% if case.authorization_note %} &middot; authorization: {{ case.authorization_note }}{% endif %}</p>
+
+<section aria-labelledby="summary">
+<h2 id="summary">Summary</h2>
+<ul class="cards">
+<li class="card"><b>{{ r.summary.findings }}</b><a href="/cases/{{ case.id }}/findings">findings</a></li>
+<li class="card"><b>{{ r.summary.entities }}</b>entities</li>
+<li class="card"><b>{{ r.summary.relations }}</b>relations</li>
+<li class="card"><b>{{ r.summary.inferred_relations }}</b><a href="/cases/{{ case.id }}/graph">inferred</a></li>
+<li class="card"><b>{{ r.summary.runs }}</b>runs</li>
+<li class="card"><b>{{ r.summary.sources_not_checked }}</b><a href="#not-checked">sources not checked</a></li>
+</ul>
+{% if r.summary.incomplete_runs %}<p class="warn">Some runs did not complete. Missing data is listed under <a href="#not-checked">Sources not checked</a>.</p>{% endif %}
+</section>
+
+<section aria-labelledby="scan">
+<h2 id="scan">Start a scan</h2>
+<form method="post" action="/cases/{{ case.id }}/scans" class="stack">
+{{ csrf_field() }}
+<fieldset>
+<legend>Target type</legend>
+<label class="inline"><input type="radio" name="kind" value="domain" checked> Domain</label>
+<label class="inline"><input type="radio" name="kind" value="username"> Username</label>
+<label class="inline"><input type="radio" name="kind" value="email"> Email</label>
+</fieldset>
+<label for="scan-value">Value <span class="muted">(e.g. example.com)</span></label>
+<input id="scan-value" name="value" required maxlength="500" autocomplete="off">
+<details>
+<summary>Limits</summary>
+<label for="scan-depth">Depth <span class="muted">(domain scans only)</span></label>
+<input id="scan-depth" name="depth" type="number" min="0" max="{{ max_depth }}" value="{{ default_depth }}">
+<label for="scan-requests">Maximum HTTP requests</label>
+<input id="scan-requests" name="max_requests" type="number" min="0" value="{{ default_requests }}">
+<label class="inline"><input type="checkbox" name="all_sites"> Username scans: also check sites that are not verified (weak confidence)</label>
+</details>
+<p class="muted">The target is added to the case scope. Only public sources are used; see the method notes in the report.</p>
+<button type="submit"{% if busy %} disabled aria-describedby="busy-note"{% endif %}>Start scan</button>
+{% if busy %}<p id="busy-note" class="muted">Wait for the running scan to finish first.</p>{% endif %}
+</form>
+</section>
+
+<section aria-labelledby="runs">
+<h2 id="runs">Runs</h2>
+{% if r.runs %}
+<table>
+<thead><tr><th scope="col">Run</th><th scope="col">Target</th><th scope="col">Status</th><th scope="col">Started</th><th scope="col">Finished</th></tr></thead>
+<tbody>
+{% for run in r.runs | reverse %}
+<tr>
+<td><a href="/cases/{{ case.id }}/runs/{{ run.id }}">{{ run.id }}</a></td>
+<td>{{ run.options.get("kind", "") }} {{ run.options.get("target", "") }}</td>
+<td>{{ badge(run.status) }}</td>
+<td>{{ run.started_at }}</td>
+<td>{{ run.finished_at or "" }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+{% else %}<p>No runs yet.</p>{% endif %}
+</section>
+
+<section aria-labelledby="not-checked">
+<h2 id="not-checked">Sources not checked</h2>
+{% if r.not_checked %}
+<table>
+<thead><tr><th scope="col">Source</th><th scope="col">Outcomes</th><th scope="col">Reasons</th></tr></thead>
+<tbody>
+{% for item in r.not_checked %}
+<tr>
+<td>{{ item.name }}</td>
+<td>{% for status, count in item.statuses.items() %}{{ badge(status) }} {{ count }} {% endfor %}</td>
+<td>{% for reason in item.reasons %}{{ reason }}{% if not loop.last %}<br>{% endif %}{% else %}<span class="muted">No reason recorded.</span>{% endfor %}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+{% else %}<p>Every source that was called answered.</p>{% endif %}
+</section>
+
+<section aria-labelledby="scope">
+<h2 id="scope">Scope</h2>
+{% if r.scope %}
+<ul>{% for entry in r.scope %}<li>{{ entry.kind }}: {{ entry.value }}{% if entry.authorized %} {{ badge("authorized") }}{% endif %}</li>{% endfor %}</ul>
+{% else %}<p>The scope is empty.</p>{% endif %}
+<form method="post" action="/cases/{{ case.id }}/scope" class="row">
+{{ csrf_field() }}
+<label for="scope-kind">Kind</label>
+<select id="scope-kind" name="kind">{% for kind in scope_kinds %}<option value="{{ kind }}">{{ kind }}</option>{% endfor %}</select>
+<label for="scope-value">Value</label>
+<input id="scope-value" name="value" required maxlength="500" autocomplete="off">
+<label class="inline"><input type="checkbox" name="authorized"> I am authorized to assess this</label>
+<button type="submit">Add to scope</button>
+</form>
+</section>
+
+<section aria-labelledby="download">
+<h2 id="download">Download the report</h2>
+<ul>
+<li><a href="/cases/{{ case.id }}/report?format=html" download>HTML report</a> (one file, works offline)</li>
+<li><a href="/cases/{{ case.id }}/report?format=json" download>JSON</a></li>
+<li>CSV: <a href="/cases/{{ case.id }}/report?format=csv&amp;table=findings" download>findings</a>,
+<a href="/cases/{{ case.id }}/report?format=csv&amp;table=relations" download>relations</a>,
+<a href="/cases/{{ case.id }}/report?format=csv&amp;table=not-checked" download>sources not checked</a></li>
+</ul>
+</section>
+
+<section aria-labelledby="delete">
+<h2 id="delete">Delete the case</h2>
+<form method="post" action="/cases/{{ case.id }}/delete" class="row">
+{{ csrf_field() }}
+<label class="inline"><input type="checkbox" name="confirm" required> Delete this case and all of its data. This cannot be undone.</label>
+<button type="submit" class="danger">Delete case</button>
+</form>
+</section>
+{% endblock %}

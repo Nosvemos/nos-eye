@@ -1,0 +1,49 @@
+{% extends "base.html.j2" %}
+{% from "macros.html.j2" import badge, case_nav with context %}
+{% block title %}Findings: {{ case.name }}{% endblock %}
+{% block nav %}{{ case_nav(case) }}{% endblock %}
+{% block main %}
+<h1>Findings: {{ case.name }}</h1>
+<form method="get" action="/cases/{{ case.id }}/findings" class="filters" role="search" aria-label="Filter findings">
+{% for name, label in [("source", "Source"), ("kind", "Kind"), ("confidence", "Confidence"), ("entity_type", "Entity type")] %}
+<div>
+<label for="filter-{{ name }}">{{ label }}</label>
+<select id="filter-{{ name }}" name="{{ name }}">
+<option value="">Any</option>
+{% for value in choices[name] %}<option value="{{ value }}"{% if wanted[name] == value %} selected{% endif %}>{{ value }}</option>{% endfor %}
+</select>
+</div>
+{% endfor %}
+<div>
+<label for="filter-q">Text</label>
+<input id="filter-q" name="q" type="search" value="{{ wanted.q }}" maxlength="200">
+</div>
+<div class="actions"><button type="submit">Filter</button> <a href="/cases/{{ case.id }}/findings">Clear</a></div>
+</form>
+<p role="status">{{ matched }} of {{ total }} findings{% if pages > 1 %}, page {{ page }} of {{ pages }}{% endif %}.</p>
+{% if findings %}
+<table>
+<thead><tr><th scope="col">ID</th><th scope="col">Entity</th><th scope="col">Source</th><th scope="col">Kind</th><th scope="col">Confidence</th><th scope="col">Data</th><th scope="col">Evidence</th><th scope="col">Fetched</th></tr></thead>
+<tbody>
+{% for f in findings %}
+<tr id="finding-{{ f.id }}">
+<td>{{ f.id }}</td>
+<td>{{ f.entity }}</td>
+<td>{{ f.source }}</td>
+<td>{{ f.kind }}</td>
+<td>{{ badge(f.confidence) }}<br><span class="muted">{{ f.confidence_reason }}</span></td>
+<td><code>{{ f.data | compact }}</code></td>
+<td>{% if f.evidence_url %}{{ f.evidence_url | link }}{% endif %}</td>
+<td>{{ f.fetched_at }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+{% endif %}
+{% if pages > 1 %}
+<nav aria-label="Pages" class="pager">
+{% if page > 1 %}<a href="{{ query(page - 1) }}" rel="prev">Previous page</a>{% endif %}
+{% if page < pages %}<a href="{{ query(page + 1) }}" rel="next">Next page</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

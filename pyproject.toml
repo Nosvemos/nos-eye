@@ -17,6 +17,8 @@ dependencies = [
     "httpx>=0.28",
     "dnspython>=2.6",
     "jinja2>=3.1",
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
 ]
 
 [project.optional-dependencies]
@@ -38,7 +40,7 @@ version = { attr = "nos_eye.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-nos_eye = ["py.typed", "store/migrations/*.sql", "username/data/*.json", "dorks/data/*.yaml", "report/templates/*.j2"]
+nos_eye = ["py.typed", "store/migrations/*.sql", "username/data/*.json", "dorks/data/*.yaml", "report/templates/*.j2", "web/templates/*.j2", "web/static/*"]
 
 [tool.ruff]
 line-length = 100
@@ -62,4 +64,8 @@ pythonpath = ["tests/support"]
 addopts = "-ra --strict-markers -m 'not live'"
 markers = [
     "live: sends real network requests; run manually with `pytest -m live`",
+]
+filterwarnings = [
+    # The test client still uses httpx, which the project depends on anyway.
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated",
 ]

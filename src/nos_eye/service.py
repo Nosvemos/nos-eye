@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import re
 import sqlite3
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -178,12 +178,14 @@ async def scan(
     keys: Mapping[str, str] | None = None,
     concurrency: int = DEFAULT_CONCURRENCY,
     options: Mapping[str, JsonValue] | None = None,
+    on_start: Callable[[Run], None] | None = None,
 ) -> ScanResult:
     """Scan one target in a case.
 
     The target is added to the case scope if it is not there yet, without
     marking it authorized. Results are stored as they arrive. If the scan is
     cancelled, the run is marked interrupted and the cancellation goes on.
+    ``on_start`` is called with the new run before any source is contacted.
     """
     require_case(connection, case_id)
     try:
@@ -211,6 +213,8 @@ async def scan(
             },
             status=RunStatus.RUNNING,
         )
+    if on_start is not None:
+        on_start(run)
     gateway = Gateway(resolver=resolver, clock=clock, max_requests=limits.max_requests)
     engine = Engine(
         connection,
