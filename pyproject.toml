@@ -11,6 +11,8 @@ requires-python = ">=3.12"
 dependencies = [
     "typer>=0.12",
     "rich>=13",
+    "pydantic>=2.7",
+    "idna>=3.7",
 ]
 
 [project.optional-dependencies]
@@ -30,7 +32,7 @@ version = { attr = "nos_eye.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-nos_eye = ["py.typed"]
+nos_eye = ["py.typed", "store/migrations/*.sql"]
 
 [tool.ruff]
 line-length = 100

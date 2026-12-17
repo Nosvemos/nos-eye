@@ -10,7 +10,7 @@ See [docs/PLAN.md](docs/PLAN.md) for scope, design, and the phase plan, and [AGE
 
 ## Status
 
-Phase 0 (project skeleton). The command line only prints its version so far.
+Phase 1 (model and store). Cases and their scope can be created, listed, and deleted. Scanning comes in later phases.
 
 ## Requirements
 
@@ -39,7 +39,17 @@ pip install -e ".[dev]"
 
 ```sh
 nos-eye --version
+nos-eye case create "My own domain" --purpose self-audit --expires 90d
+nos-eye case list
+nos-eye scope add 1 domain example.com --authorized
+nos-eye scope list 1
+nos-eye case delete 1
+nos-eye purge --expired
 ```
+
+Every case needs a purpose and expires after 90 days unless `--expires` says otherwise. Each time it starts, nos-eye warns about expired cases; `purge --expired` deletes them. Deleting a case deletes everything collected for it.
+
+Data is stored in a SQLite file. By default it is `nos-eye.db` in the per-user app folder (`%LOCALAPPDATA%\nos-eye` on Windows, `~/.config/nos-eye` on Linux). Use `--db PATH` or the `NOS_EYE_DB` environment variable to choose another file.
 
 ## Checks
 

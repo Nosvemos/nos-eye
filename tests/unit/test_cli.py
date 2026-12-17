@@ -5,6 +5,7 @@ from __future__ import annotations
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 from typer.testing import CliRunner
 
@@ -33,7 +34,9 @@ def test_unknown_option_is_usage_error() -> None:
 
 def test_installed_console_script_prints_version() -> None:
     """The `nos-eye` command installed by `pip install -e .` prints the version."""
-    executable = shutil.which("nos-eye")
+    # Look next to the running interpreter first, so an unactivated venv works.
+    scripts_dir = str(Path(sys.executable).parent)
+    executable = shutil.which("nos-eye", path=scripts_dir) or shutil.which("nos-eye")
     assert executable is not None, "nos-eye is not on PATH; run pip install -e '.[dev]'"
     completed = subprocess.run(
         [executable, "--version"], capture_output=True, text=True, check=False
