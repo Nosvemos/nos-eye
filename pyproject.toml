@@ -13,11 +13,14 @@ dependencies = [
     "rich>=13",
     "pydantic>=2.7",
     "idna>=3.7",
+    "httpx>=0.28",
+    "dnspython>=2.6",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=8",
+    "respx>=0.22",
     "ruff>=0.6",
     "mypy>=1.11",
 ]

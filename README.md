@@ -10,7 +10,7 @@ See [docs/PLAN.md](docs/PLAN.md) for scope, design, and the phase plan, and [AGE
 
 ## Status
 
-Phase 1 (model and store). Cases and their scope can be created, listed, and deleted. Scanning comes in later phases.
+Phase 2 (network gateway). Cases and their scope can be created, listed, and deleted. The network gateway that sources will use is in place, with SSRF checks, rate limits, retries, a response cache, and an audit log. No source uses it yet; scanning comes in later phases.
 
 ## Requirements
 
