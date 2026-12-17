@@ -5,15 +5,19 @@ from __future__ import annotations
 import asyncio
 import re
 import sqlite3
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from pydantic import JsonValue
 
 from nos_eye.connectors.base import Connector
+from nos_eye.dorks.providers.base import SearchProvider
+from nos_eye.dorks.render import VariableError, check_value
+from nos_eye.dorks.runner import DorkResult, plan, run_api
+from nos_eye.dorks.schema import Dork
 from nos_eye.engine import DEFAULT_CONCURRENCY, FAILED, Engine, ScanLimits, ScanStats
-from nos_eye.models import Case, EntityType, Run, ScopeEntry
+from nos_eye.models import Case, Confidence, EntityType, Outcome, Run, ScopeEntry
 from nos_eye.net.clock import Clock
 from nos_eye.net.dns import RecordLookup, Resolver
 from nos_eye.net.gateway import Gateway
@@ -248,3 +252,134 @@ async def scan(
 def _finish(connection: sqlite3.Connection, run_id: int, clock: Clock, status: str) -> Run:
     with db.transaction(connection):
         return db.finish_run(connection, run_id, finished_at=clock.now(), status=status)
+
+
+# --- dorks ------------------------------------------------------------------------------
+
+DORK_KINDS = {
+    "domain": EntityType.DOMAIN,
+    "username": EntityType.USERNAME,
+    "email": EntityType.EMAIL,
+    "organization": EntityType.ORGANIZATION,
+}
+
+
+@dataclass(frozen=True)
+class DorkRun:
+    results: list[DorkResult]
+    run: Run | None
+    saved: int
+
+
+def plan_dorks(
+    connection: sqlite3.Connection,
+    *,
+    case_id: int,
+    values: Mapping[str, str],
+    dorks: Sequence[Dork],
+    categories: Sequence[str] | None = None,
+) -> list[DorkResult]:
+    """Render the dorks for a target. Sends nothing."""
+    require_case(connection, case_id)
+    for kind, value in values.items():
+        try:
+            check_value(kind, value)
+        except VariableError as error:
+            raise InputError(str(error)) from None
+    return plan(dorks, values, db.list_scope(connection, case_id), categories=categories)
+
+
+async def run_dorks_api(
+    connection: sqlite3.Connection,
+    *,
+    case_id: int,
+    target_kind: str,
+    values: Mapping[str, str],
+    dorks: Sequence[Dork],
+    provider: SearchProvider,
+    api_key: str | None,
+    resolver: Resolver,
+    clock: Clock,
+    max_requests: int,
+    categories: Sequence[str] | None = None,
+    save: bool = False,
+) -> DorkRun:
+    """Run dorks through a search API.
+
+    Source calls are recorded without URLs. Results are written to the case
+    only when `save` is set and the provider's terms allow storing them.
+    """
+    if save and not provider.results_storable:
+        raise InputError(f"{provider.meta.name} results may not be stored: {provider.storage_note}")
+    planned = plan_dorks(
+        connection, case_id=case_id, values=values, dorks=dorks, categories=categories
+    )
+    target = values[target_kind]
+    now = clock.now()
+    with db.transaction(connection):
+        root = db.upsert_entity(connection, case_id, DORK_KINDS[target_kind], target, now)
+        run = db.insert_run(
+            connection,
+            case_id,
+            started_at=now,
+            options={
+                "kind": "dorks",
+                "target_kind": target_kind,
+                "target": target,
+                "provider": provider.meta.name,
+                "max_requests": max_requests,
+                "save": save,
+            },
+            status=RunStatus.RUNNING,
+        )
+    gateway = Gateway(resolver=resolver, clock=clock, max_requests=max_requests)
+    try:
+        async with gateway:
+            results = await run_api(planned, provider, gateway, api_key)
+    except BaseException:
+        _finish(connection, run.id, clock, RunStatus.FAILED)
+        raise
+    saved = 0
+    with db.transaction(connection):
+        for result in results:
+            for entry in result.audit:
+                db.insert_source_call(
+                    connection,
+                    run_id=run.id,
+                    source=provider.meta.name,
+                    host=entry.host,
+                    status=entry.status,
+                    outcome=entry.outcome or result.outcome or Outcome.ERROR,
+                    duration_ms=entry.duration_ms,
+                    from_cache=entry.from_cache,
+                    at=entry.at,
+                )
+            if not (save and provider.results_storable):
+                continue
+            for hit in result.hits:
+                db.insert_finding(
+                    connection,
+                    case_id=case_id,
+                    entity_id=root.id,
+                    run_id=run.id,
+                    source=provider.meta.name,
+                    kind="search_result",
+                    data={
+                        "dork": result.dork.id,
+                        "query": result.query,
+                        "title": hit.title,
+                        "url": hit.url,
+                        "snippet": hit.snippet,
+                    },
+                    evidence_url=hit.url,
+                    fetched_at=clock.now(),
+                    confidence=Confidence.WEAK,
+                    confidence_reason=(
+                        "A search engine listed this page for the query; "
+                        "the page itself was not checked."
+                    ),
+                )
+                saved += 1
+    failed = any(result.outcome in FAILED for result in results)
+    status = RunStatus.PARTIAL if failed or gateway.request_limit_reached else RunStatus.COMPLETED
+    return DorkRun(results, _finish(connection, run.id, clock, status), saved)

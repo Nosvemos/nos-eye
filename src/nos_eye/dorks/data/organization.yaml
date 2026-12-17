@@ -1,0 +1,29 @@
+# Dorks for an organization name. Give it with --org.
+
+- id: organization-mentions
+  title: Mentions of the organization
+  category: organization
+  requires: [organization]
+  query: '"{organization}"'
+  why: Pages that name the organization.
+
+- id: organization-documents
+  title: Documents that name the organization
+  category: organization
+  requires: [organization]
+  query: '"{organization}" (filetype:pdf OR filetype:docx)'
+  why: Reports, filings, and presentations that mention the organization.
+
+- id: organization-code
+  title: The organization in public code
+  category: organization
+  requires: [organization]
+  query: '"{organization}" site:github.com'
+  why: Repositories and comments that name the organization.
+
+- id: organization-other-sites
+  title: The organization outside its own domain
+  category: organization
+  requires: [organization, domain]
+  query: '"{organization}" -site:{domain}'
+  why: What others publish about the organization.

@@ -18,6 +18,8 @@ Rules were checked on 2026-12-17.
 | Shodan InternetDB | `internetdb` | 1 request per second | transient (unverified) | forbidden |
 | GitHub REST API | `github` | 1 request per second | allowed | allowed |
 | Username sites | `site:<id>` | 1 request per second per site | transient | unverified |
+| Brave Search API | `brave` (dorks) | 1 request per second | forbidden, never stored | allowed under the API terms |
+| Mojeek Search API | `mojeek` (dorks) | 1 request per second | only with storage rights (`--save`) | allowed under the API terms |
 
 ## DNS
 
@@ -88,3 +90,25 @@ Rules were checked on 2026-12-17.
 - Only `verified` sites are checked by default; `--all-sites` adds unverified ones with weak confidence. `tools/check_sites.py` verifies a site when its known username is found and a random username is not, and fails it when a random username is ever found.
 - Rate: nos-eye sends at most one request per second to each site. Site terms differ and are not checked one by one, so storage is `transient` (no disk cache) and commercial use is `unverified`.
 - A found account means the name is taken on that site, not that it belongs to the same person. Findings say so in their confidence reason.
+
+## Search APIs for dorks
+
+Dorks run in `links` mode by default: nos-eye builds search links for the user to open and sends nothing. `--mode api` sends the queries to one search API. nos-eye never requests a search engine's result pages, as AGENTS.md forbids.
+
+### Brave Search API
+
+- Endpoint: `GET https://api.search.brave.com/res/v1/web/search` with `q`, `count=20`, and `text_decorations=false`, and the key in the `X-Subscription-Token` header.
+- Key: required, `BRAVE_API_KEY`. Without it every dork is `skipped` with the reason.
+- Rate: nos-eye sends at most 1 request per second, the lowest plan limit. Monthly quotas depend on the plan and are `unverified` here.
+- Storage: the [terms of service](https://api-dashboard.search.brave.com/terms-of-service) do not allow storing search results except where a storage-rights plan says so. nos-eye treats Brave results as `transient`: they are printed and may be written to `--out`, but never go into the case database or the disk cache. `--save` is refused.
+- Operators: `site:`, `filetype:`/`ext:`, `intitle:`, `inbody:`, `inpage:`, `-`, quotes, and `OR` ([source](https://search.brave.com/help/operators)). Parentheses are not documented, so dorks that group with parentheses are `skipped` for Brave.
+- Commercial use: allowed under the API terms on a paid plan. Checked on 2026-12-18.
+
+### Mojeek Search API
+
+- Endpoint: `GET https://api.mojeek.com/search` with `q`, `api_key`, `fmt=json`, and `t=20`. An `ERROR: ... limit ...` status is `blocked`; any other error status is `error`.
+- Key: required, `MOJEEK_API_KEY`.
+- Rate: nos-eye sends at most 1 request per second. Plan quotas are `unverified` here.
+- Storage: the [API terms](https://www.mojeek.com/about/legal/api-terms.html) allow storing results only on a plan with storage rights; without them a cache of at most one hour for the same user is allowed. nos-eye never writes Mojeek responses to the disk cache, and writes results to the case only with `--save`, which the user should use only on a plan with storage rights. Saved results are `weak` findings.
+- Operators: `site:`, `intitle:`, `inurl:`, `intext:`, `inanchor:`, `-`, and quotes ([source](https://docs.mojeek.com/search-operators)). No `OR`, no `filetype:`, no parentheses: dorks using them are `skipped`.
+- Commercial use: allowed under the API terms. Checked on 2026-12-18.

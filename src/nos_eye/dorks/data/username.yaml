@@ -1,0 +1,36 @@
+# Dorks for a username. A match means the name appears, not that it is the same person.
+
+- id: username-exact
+  title: The exact name
+  category: username
+  requires: [username]
+  query: '"{username}"'
+  why: Pages where the name appears as written.
+
+- id: username-profiles
+  title: Profile pages
+  category: username
+  requires: [username]
+  query: '"{username}" (inurl:user OR inurl:profile OR inurl:u)'
+  why: Many sites put the user name into the address of a profile page.
+
+- id: username-code
+  title: Code hosting
+  category: username
+  requires: [username]
+  query: '"{username}" (site:github.com OR site:gitlab.com OR site:bitbucket.org)'
+  why: Shows code projects or comments under the name.
+
+- id: username-forums
+  title: Forum posts
+  category: username
+  requires: [username]
+  query: '"{username}" (forum OR thread OR posted)'
+  why: Forum posts are a common place for a user name to appear.
+
+- id: username-pastes
+  title: Paste sites
+  category: username
+  requires: [username]
+  query: '"{username}" (site:pastebin.com OR site:gist.github.com)'
+  why: Shows snippets published under or about the name.

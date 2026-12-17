@@ -36,6 +36,8 @@ HOST_IPS = {
     "api.social.example": "151.101.1.11",
     "sample.blog.example": "151.101.1.12",
     "blog.example": "151.101.1.13",
+    "api.search.brave.com": "151.101.2.1",
+    "api.mojeek.com": "151.101.2.2",
 }
 
 

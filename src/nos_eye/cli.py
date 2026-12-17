@@ -13,6 +13,7 @@ from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, NoReturn
 
@@ -26,6 +27,9 @@ from nos_eye import __version__, service
 from nos_eye.config import DB_ENV_VAR, default_db_path
 from nos_eye.connectors.base import Connector
 from nos_eye.connectors.registry import builtin_connectors
+from nos_eye.dorks.providers import SearchProvider, builtin_providers
+from nos_eye.dorks.runner import NOT_AUTHORIZED, DorkResult
+from nos_eye.dorks.schema import DorkFileError, DorkSet, load_dorks
 from nos_eye.engine import (
     DEFAULT_CONCURRENCY,
     DEFAULT_DEPTH,
@@ -33,10 +37,11 @@ from nos_eye.engine import (
     DEFAULT_MAX_REQUESTS,
     ScanLimits,
 )
-from nos_eye.models import Case, EntityType
+from nos_eye.models import Case, EntityType, Outcome
 from nos_eye.net.clock import Clock, SystemClock
 from nos_eye.net.dns import DnsResolver, RecordLookup, Resolver
 from nos_eye.normalize import NormalizationError, strip_control_characters
+from nos_eye.report.dorks import dork_report, dorks_html, print_dorks
 from nos_eye.report.scan import build_scan_report
 from nos_eye.report.terminal import print_scan_report
 from nos_eye.store import db
@@ -57,9 +62,11 @@ app = typer.Typer(
 case_app = typer.Typer(help="Create, list, and delete cases.", no_args_is_help=True)
 scope_app = typer.Typer(help="Manage what a case may scan.", no_args_is_help=True)
 scan_app = typer.Typer(help="Scan a target within a case.", no_args_is_help=True)
+dorks_app = typer.Typer(help="Search dorks: links or a search API.", no_args_is_help=True)
 app.add_typer(case_app, name="case")
 app.add_typer(scope_app, name="scope")
 app.add_typer(scan_app, name="scan")
+app.add_typer(dorks_app, name="dorks")
 
 
 @dataclass(frozen=True)
@@ -464,6 +471,252 @@ def scan_username(
         concurrency=concurrency,
         options={"sites": len(chosen), "all_sites": all_sites},
     )
+
+
+# --- dorks ------------------------------------------------------------------------------
+
+
+class DorkMode(StrEnum):
+    links = "links"
+    api = "api"
+
+
+DORK_MAX_REQUESTS = 50
+
+
+@dataclass(frozen=True)
+class DorkEnvironment:
+    """What `dorks --mode api` talks to. Tests replace `dork_environment`."""
+
+    resolver: Resolver
+    clock: Clock
+    providers: Mapping[str, SearchProvider]
+    keys: Mapping[str, str]
+
+
+def dork_environment() -> DorkEnvironment:
+    providers = builtin_providers()
+    names = {p.meta.api_key_env for p in providers.values() if p.meta.api_key_env}
+    keys = {name: os.environ[name] for name in names if os.environ.get(name)}
+    return DorkEnvironment(
+        resolver=DnsResolver(), clock=SystemClock(), providers=providers, keys=keys
+    )
+
+
+def _load_dork_set() -> DorkSet:
+    try:
+        return load_dorks()
+    except DorkFileError as exc:
+        _fail(str(exc))
+
+
+def _write_dork_output(out: Path, results: list[DorkResult], report: dict[str, JsonValue]) -> None:
+    try:
+        if out.suffix.lower() in (".html", ".htm"):
+            out.write_text(dorks_html(results, target=str(report["target"])), encoding="utf-8")
+        else:
+            out.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    except OSError as exc:
+        _fail(f"cannot write {out}: {exc}")
+    typer.echo(f"Written to {_clean(str(out))}")
+
+
+def _run_dorks(
+    ctx: typer.Context,
+    *,
+    target_kind: str,
+    values: dict[str, str],
+    case_id: int,
+    mode: DorkMode,
+    provider_name: str | None,
+    categories: list[str] | None,
+    max_requests: int,
+    save: bool,
+    out: Path | None,
+) -> None:
+    dork_set = _load_dork_set()
+    if categories:
+        unknown = sorted(set(categories) - set(dork_set.categories()))
+        if unknown:
+            raise typer.BadParameter(
+                f"unknown categories: {', '.join(unknown)}", param_hint="--category"
+            )
+    if mode is DorkMode.links and (provider_name or save):
+        raise typer.BadParameter("--provider and --save need --mode api", param_hint="--mode")
+    with _database(ctx) as connection:
+        if mode is DorkMode.links:
+            results = service.plan_dorks(
+                connection,
+                case_id=case_id,
+                values=values,
+                dorks=dork_set.dorks,
+                categories=categories,
+            )
+            provider = None
+        else:
+            environment = dork_environment()
+            name = provider_name or "brave"
+            provider = environment.providers.get(name)
+            if provider is None:
+                raise typer.BadParameter(
+                    f"unknown provider {name}; choose {', '.join(environment.providers)}",
+                    param_hint="--provider",
+                )
+            env = provider.meta.api_key_env
+            dork_run = asyncio.run(
+                service.run_dorks_api(
+                    connection,
+                    case_id=case_id,
+                    target_kind=target_kind,
+                    values=values,
+                    dorks=dork_set.dorks,
+                    provider=provider,
+                    api_key=environment.keys.get(env) if env else None,
+                    resolver=environment.resolver,
+                    clock=environment.clock,
+                    max_requests=max_requests,
+                    categories=categories,
+                    save=save,
+                )
+            )
+            results = dork_run.results
+    if not results:
+        typer.echo("No dork applies to this target.")
+        return
+    print_dorks(_console(), results)
+    skipped = [result for result in results if result.query is None]
+    runnable = len(results) - len(skipped)
+    summary = f"{len(results)} dorks: {runnable} ready, {len(skipped)} skipped"
+    if mode is DorkMode.links:
+        summary += ". No search requests were sent."
+    typer.echo(summary)
+    if any(result.reason == NOT_AUTHORIZED for result in skipped):
+        typer.echo(
+            f"To run the skipped exposure dorks on your own domain: "
+            f"nos-eye scope add {case_id} domain <domain> --authorized"
+        )
+    if provider is not None:
+        typer.echo(provider.storage_note)
+        if save:
+            typer.echo(f"Saved {dork_run.saved} results to case {case_id}.")
+    if out is not None:
+        report = dork_report(
+            results,
+            mode=mode.value,
+            target=values[target_kind],
+            provider=None if provider is None else provider.meta.name,
+        )
+        _write_dork_output(out, results, report)
+    if mode is DorkMode.api and any(
+        result.query is not None and result.outcome not in (Outcome.FOUND, Outcome.NOT_FOUND)
+        for result in results
+    ):
+        raise typer.Exit(EXIT_PARTIAL)
+
+
+ModeOption = Annotated[
+    DorkMode,
+    typer.Option(help="links: build search links and send nothing. api: use a search API."),
+]
+ProviderOption = Annotated[
+    str | None, typer.Option("--provider", help="Search API for --mode api: brave or mojeek.")
+]
+CategoryOption = Annotated[
+    list[str] | None, typer.Option("--category", help="Only this category. Repeatable.")
+]
+DorkRequests = Annotated[int, typer.Option(help="Send at most this many API requests.", min=0)]
+SaveOption = Annotated[
+    bool,
+    typer.Option("--save", help="Store API results in the case (Mojeek with storage rights only)."),
+]
+DorkOut = Annotated[
+    Path | None,
+    typer.Option("--out", help="Write .html (clickable links) or .json.", dir_okay=False),
+]
+
+
+@dorks_app.command("domain")
+def dorks_domain(
+    ctx: typer.Context,
+    value: Annotated[str, typer.Argument(help="The domain, e.g. example.com.")],
+    case_id: CaseOption,
+    org: Annotated[
+        str | None, typer.Option("--org", help="Organization name for organization dorks.")
+    ] = None,
+    mode: ModeOption = DorkMode.links,
+    provider: ProviderOption = None,
+    category: CategoryOption = None,
+    max_requests: DorkRequests = DORK_MAX_REQUESTS,
+    save: SaveOption = False,
+    out: DorkOut = None,
+) -> None:
+    """Search dorks for a domain. Exposure dorks need an authorized scope entry."""
+    values = {"domain": value}
+    if org is not None:
+        values["organization"] = org
+    _run_dorks(
+        ctx,
+        target_kind="domain",
+        values=values,
+        case_id=case_id,
+        mode=mode,
+        provider_name=provider,
+        categories=category,
+        max_requests=max_requests,
+        save=save,
+        out=out,
+    )
+
+
+def _single_dorks(kind: str, help_text: str) -> None:
+    @dorks_app.command(kind, help=help_text)
+    def command(
+        ctx: typer.Context,
+        value: Annotated[str, typer.Argument(help="The value to search for.")],
+        case_id: CaseOption,
+        mode: ModeOption = DorkMode.links,
+        provider: ProviderOption = None,
+        category: CategoryOption = None,
+        max_requests: DorkRequests = DORK_MAX_REQUESTS,
+        save: SaveOption = False,
+        out: DorkOut = None,
+    ) -> None:
+        _run_dorks(
+            ctx,
+            target_kind=kind,
+            values={kind: value},
+            case_id=case_id,
+            mode=mode,
+            provider_name=provider,
+            categories=category,
+            max_requests=max_requests,
+            save=save,
+            out=out,
+        )
+
+
+_single_dorks("username", "Search dorks for a username.")
+_single_dorks("email", "Search dorks for an email address.")
+_single_dorks("organization", "Search dorks for an organization name.")
+
+
+@dorks_app.command("list")
+def dorks_list() -> None:
+    """List every dork."""
+    dork_set = _load_dork_set()
+    console = _console()
+    for category in dork_set.categories():
+        console.print(Text(category, style="bold underline"))
+        for dork in dork_set.dorks:
+            if dork.category != category:
+                continue
+            line = Text(f"  {dork.id}", style="bold")
+            line.append(f"  needs {', '.join(dork.requires)}", style="dim")
+            if dork.scope == "authorized":
+                line.append("  authorized only", style="yellow")
+            console.print(line)
+            console.print(Text(f"    {dork.query}"))
+    typer.echo(f"{len(dork_set.dorks)} dorks in {len(dork_set.categories())} categories.")
 
 
 # --- purge ------------------------------------------------------------------------------

@@ -1,0 +1,22 @@
+# Dorks for an email address. They search public pages only.
+
+- id: email-exact
+  title: The exact address
+  category: email
+  requires: [email]
+  query: '"{email}"'
+  why: Pages where the address appears.
+
+- id: email-code
+  title: The address in public code
+  category: email
+  requires: [email]
+  query: '"{email}" (site:github.com OR site:gitlab.com)'
+  why: Commit metadata and configuration files often contain addresses.
+
+- id: email-documents
+  title: The address in documents
+  category: email
+  requires: [email]
+  query: '"{email}" (filetype:pdf OR filetype:docx OR filetype:xlsx)'
+  why: Published documents that list the address.

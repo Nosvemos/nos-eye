@@ -1,0 +1,188 @@
+# Dorks for a domain. Written for nos-eye; not copied from any dork database.
+# `authorized` dorks only run for domains marked authorized in the case scope.
+
+- id: subdomains
+  title: Subdomains other than www
+  category: subdomains
+  requires: [domain]
+  query: 'site:{domain} -site:www.{domain}'
+  why: Lists host names under the domain that a search engine has indexed.
+
+- id: subdomains-without-main
+  title: Indexed pages outside the main site
+  category: subdomains
+  requires: [domain]
+  query: 'site:*.{domain} -site:{domain}'
+  why: Some engines match only sub-hosts with a wildcard; this catches names the first query misses.
+
+- id: documents-pdf
+  title: PDF documents
+  category: documents
+  requires: [domain]
+  query: 'site:{domain} filetype:pdf'
+  why: Published reports and forms often carry author names and internal paths in their metadata.
+
+- id: documents-office
+  title: Office documents
+  category: documents
+  requires: [domain]
+  query: 'site:{domain} (filetype:docx OR filetype:xlsx OR filetype:pptx)'
+  why: Word, Excel, and PowerPoint files are sometimes published by accident.
+
+- id: documents-legacy-office
+  title: Older Office formats
+  category: documents
+  requires: [domain]
+  query: 'site:{domain} (filetype:doc OR filetype:xls OR filetype:ppt)'
+  why: Old file formats tend to stay online long after the page that linked them is gone.
+
+- id: documents-text
+  title: Plain text and CSV files
+  category: documents
+  requires: [domain]
+  query: 'site:{domain} (filetype:txt OR filetype:csv)'
+  why: Exports and notes in plain text are easy to publish without noticing.
+
+- id: mentions-elsewhere
+  title: Mentions on other sites
+  category: mentions
+  requires: [domain]
+  query: '"{domain}" -site:{domain}'
+  why: Shows where other sites talk about or link to the domain.
+
+- id: code-github
+  title: The domain in public GitHub code
+  category: code
+  requires: [domain]
+  query: 'site:github.com "{domain}"'
+  why: Configuration and scripts in public repositories may name internal hosts.
+
+- id: code-gitlab
+  title: The domain in public GitLab code
+  category: code
+  requires: [domain]
+  query: 'site:gitlab.com "{domain}"'
+  why: The same check as GitHub, for projects hosted on GitLab.
+
+- id: code-pastes
+  title: The domain on paste sites
+  category: code
+  requires: [domain]
+  query: '"{domain}" (site:pastebin.com OR site:gist.github.com)'
+  why: Snippets shared on paste sites sometimes contain host names or settings.
+
+- id: questions-stackoverflow
+  title: Developer questions that name the domain
+  category: mentions
+  requires: [domain]
+  query: 'site:stackoverflow.com "{domain}"'
+  why: Developers sometimes paste real host names and errors into public questions.
+
+- id: jobs
+  title: Job postings
+  category: mentions
+  requires: [domain]
+  query: '"{domain}" (jobs OR careers OR hiring)'
+  why: Job ads often name the technologies an organization uses.
+
+- id: cloud-storage
+  title: Public cloud storage that names the domain
+  category: cloud
+  requires: [domain]
+  query: '"{domain}" (site:s3.amazonaws.com OR site:blob.core.windows.net OR site:storage.googleapis.com)'
+  why: Files in public buckets are often indexed by search engines.
+
+- id: archived-pages
+  title: Archived copies of the site
+  category: history
+  requires: [domain]
+  query: 'site:web.archive.org "{domain}"'
+  why: Old versions of pages can show content that was later removed.
+
+- id: directory-listings
+  title: Directory listings
+  category: exposure
+  requires: [domain]
+  scope: authorized
+  query: 'site:{domain} intitle:"index of"'
+  why: A web server that lists folder contents can expose files that were never meant to be linked.
+
+- id: config-files
+  title: Configuration files
+  category: exposure
+  requires: [domain]
+  scope: authorized
+  query: 'site:{domain} (ext:env OR ext:ini OR ext:conf OR ext:cfg)'
+  why: Configuration files can contain passwords or keys and should never be reachable.
+
+- id: backup-files
+  title: Backups and dumps
+  category: exposure
+  requires: [domain]
+  scope: authorized
+  query: 'site:{domain} (ext:bak OR ext:old OR ext:sql OR ext:zip)'
+  why: Backup copies and database dumps left in the web root are a common leak.
+
+- id: log-files
+  title: Log files
+  category: exposure
+  requires: [domain]
+  scope: authorized
+  query: 'site:{domain} ext:log'
+  why: Logs can record user names, internal addresses, and errors.
+
+- id: login-pages
+  title: Login pages
+  category: exposure
+  requires: [domain]
+  scope: authorized
+  query: 'site:{domain} (inurl:login OR inurl:signin)'
+  why: Knowing which sign-in pages are public helps review what is exposed. nos-eye never submits them.
+
+- id: admin-pages
+  title: Administration pages
+  category: exposure
+  requires: [domain]
+  scope: authorized
+  query: 'site:{domain} (inurl:admin OR intitle:admin)'
+  why: Administration interfaces should usually not be indexed.
+
+- id: error-pages
+  title: Error messages
+  category: exposure
+  requires: [domain]
+  scope: authorized
+  query: 'site:{domain} ("stack trace" OR "syntax error" OR "warning:")'
+  why: Error pages can reveal software versions and file paths.
+
+- id: server-info
+  title: Server information pages
+  category: exposure
+  requires: [domain]
+  scope: authorized
+  query: 'site:{domain} (intitle:phpinfo OR intitle:"server status")'
+  why: Diagnostic pages describe the server in detail and should not be public.
+
+- id: version-control
+  title: Version control folders
+  category: exposure
+  requires: [domain]
+  scope: authorized
+  query: 'site:{domain} (inurl:".git" OR inurl:".svn")'
+  why: An exposed repository folder can let anyone download the source code.
+
+- id: internal-documents
+  title: Documents marked internal
+  category: exposure
+  requires: [domain]
+  scope: authorized
+  query: 'site:{domain} ("internal use only" OR "confidential")'
+  why: Finds documents that say they should not be public.
+
+- id: api-docs
+  title: API documentation
+  category: exposure
+  requires: [domain]
+  scope: authorized
+  query: 'site:{domain} (inurl:swagger OR inurl:api-docs OR intitle:"api reference")'
+  why: Published API descriptions show which endpoints exist.
