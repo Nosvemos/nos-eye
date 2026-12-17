@@ -12,7 +12,7 @@ import sqlite3
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, NoReturn
@@ -23,7 +23,7 @@ from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
-from nos_eye import __version__, service
+from nos_eye import __version__, service, sources
 from nos_eye.config import DB_ENV_VAR, default_db_path
 from nos_eye.connectors.base import Connector
 from nos_eye.connectors.email import syntax_problems
@@ -819,6 +819,95 @@ def report(
         f"{summary['findings']} findings, {summary['relations']} relations, "
         f"{summary['inferred_relations']} inferred, "
         f"{summary['sources_not_checked']} sources not checked."
+    )
+
+
+# --- sources ----------------------------------------------------------------------------
+
+DEFAULT_RECENT_DAYS = 7
+
+
+def _outcome_text(counts: Mapping[str, JsonValue]) -> str:
+    return ", ".join(f"{count} {outcome}" for outcome, count in counts.items()) or "-"
+
+
+@app.command("sources")
+def sources_command(
+    ctx: typer.Context,
+    as_json: Annotated[bool, typer.Option("--json", help="Print JSON instead of a table.")] = False,
+    days: Annotated[
+        int, typer.Option(help="Count the outcomes of the last DAYS days.", min=1, max=3650)
+    ] = DEFAULT_RECENT_DAYS,
+) -> None:
+    """List every source: status, API key (set or not), rate limit, and terms.
+
+    Key values are never shown. Recent outcomes are counted over all cases in
+    the database; nothing is sent to any source.
+    """
+    state = ctx.find_object(State)
+    path = state.db_path if state is not None else default_db_path()
+    recent: dict[str, dict[str, int]] = {}
+    if path.exists():
+        with _database(ctx) as connection:
+            recent = sources.recent_outcomes(connection, _now() - timedelta(days=days))
+    environ = dict(os.environ)
+    rows = [
+        sources.source_row(connector.meta, kind="scan", environ=environ, recent=recent)
+        for connector in builtin_connectors().values()
+    ] + [
+        sources.source_row(provider.meta, kind="search", environ=environ, recent=recent)
+        for provider in builtin_providers().values()
+    ]
+    try:
+        sites = sources.site_summary(load_sites(), recent)
+    except (OSError, ValueError) as exc:
+        _fail(f"cannot load the site list: {exc}")
+    if as_json:
+        report = {"days": days, "sources": rows, "username_sites": sites}
+        typer.echo(json.dumps(report, indent=2, ensure_ascii=False))
+        return
+    table = Table(title=f"Sources (outcomes of the last {days} days)", show_lines=False)
+    table.add_column("Source", no_wrap=True)
+    for column in ("Used for", "Status", "API key", "Rate", "Storage", "Commercial", "Recent"):
+        table.add_column(column, overflow="fold")
+    for row in rows:
+        key = row["key"]
+        assert isinstance(key, dict)
+        if key["env"] is None:
+            key_text = "-"
+        else:
+            setting = "set" if key["set"] else "not set"
+            need = "required" if key["required"] else "optional"
+            key_text = f"{key['env']} ({setting}, {need})"
+        accepts = row["accepts"]
+        assert isinstance(accepts, list)
+        recent_counts = row["recent"]
+        assert isinstance(recent_counts, dict)
+        status_text = Text(str(row["status"]))
+        status_text.stylize("green" if row["status"] == sources.READY else "yellow")
+        table.add_row(
+            str(row["name"]),
+            ", ".join(str(item) for item in accepts) or str(row["kind"]),
+            status_text,
+            key_text,
+            str(row["rate"]),
+            str(row["storage"]),
+            str(row["commercial_use"]),
+            _outcome_text(recent_counts),
+        )
+    console = _console()
+    console.print(table)
+    site_recent = sites["recent"]
+    assert isinstance(site_recent, dict)
+    console.print(
+        f"Username site list: {sites['total']} sites, {sites['verified']} verified, "
+        f"{sites['unverified']} unverified, {sites['failed']} failed. "
+        f"Recent: {_outcome_text(site_recent)}.",
+        markup=False,
+        highlight=False,
+    )
+    console.print(
+        "Terms and limits for each source: docs/sources.md.", markup=False, highlight=False
     )
 
 

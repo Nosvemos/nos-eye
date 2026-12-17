@@ -475,3 +475,19 @@ def test_the_stylesheet_shows_focus(client: TestClient) -> None:
     assert css.headers["content-type"].startswith("text/css")
     assert ":focus-visible" in css.text
     assert ".skip:focus" in css.text
+
+
+def test_sources_page_shows_status_but_never_a_key(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    secret = "never-show-this-key-42"
+    monkeypatch.setenv("HIBP_API_KEY", secret)
+    monkeypatch.delenv("BRAVE_API_KEY", raising=False)
+    page = client.get("/sources")
+    assert page.status_code == 200
+    assert secret not in page.text
+    assert "<code>HIBP_API_KEY</code> set (required)" in page.text
+    assert "<code>BRAVE_API_KEY</code> not set (required)" in page.text
+    for name in builtin_connectors():
+        assert f"<td>{name}</td>" in page.text
+    check_keyboard(page.text)

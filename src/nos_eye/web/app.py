@@ -20,13 +20,14 @@ import asyncio
 import hmac
 import json
 import logging
+import os
 import secrets
 import sqlite3
 from collections import Counter
 from collections.abc import AsyncIterator, Callable, Iterator, Mapping
 from contextlib import asynccontextmanager, contextmanager, suppress
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from importlib import resources
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -38,10 +39,11 @@ from jinja2 import Environment, PackageLoader, StrictUndefined, select_autoescap
 from markupsafe import Markup
 from pydantic import JsonValue
 
-from nos_eye import __version__, service
+from nos_eye import __version__, service, sources
 from nos_eye.connectors.base import Connector
 from nos_eye.connectors.email import syntax_problems
 from nos_eye.connectors.registry import builtin_connectors
+from nos_eye.dorks.providers import builtin_providers
 from nos_eye.engine import DEFAULT_CONCURRENCY, DEFAULT_DEPTH, DEFAULT_MAX_REQUESTS, ScanLimits
 from nos_eye.models import EntityType, Outcome
 from nos_eye.normalize import NormalizationError, normalize, strip_control_characters
@@ -403,6 +405,25 @@ def create_app(
                 conn.execute("SELECT case_id, COUNT(*) FROM findings GROUP BY case_id").fetchall()
             )
         return render("index.html.j2", cases=cases, counts=counts, now=now)
+
+    @app.get("/sources", response_class=HTMLResponse)
+    async def sources_page(days: int = 7) -> HTMLResponse:
+        days = min(max(days, 1), 3650)
+        with connection() as conn:
+            recent = sources.recent_outcomes(conn, _now() - timedelta(days=days))
+        environ = dict(os.environ)
+        rows = [
+            sources.source_row(c.meta, kind="scan", environ=environ, recent=recent)
+            for c in builtin_connectors().values()
+        ] + [
+            sources.source_row(p.meta, kind="search", environ=environ, recent=recent)
+            for p in builtin_providers().values()
+        ]
+        try:
+            sites = sources.site_summary(load_sites(), recent)
+        except (OSError, ValueError) as exc:
+            raise service.InputError(f"Cannot load the site list: {exc}") from None
+        return render("sources.html.j2", rows=rows, sites=sites, days=days)
 
     @app.post("/cases")
     async def create_case(request: Request) -> Response:

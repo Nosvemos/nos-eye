@@ -57,6 +57,8 @@ nos-eye case delete 1
 nos-eye purge --expired
 ```
 
+`nos-eye sources` lists every source with its status, whether its API key is set (never the key itself), its rate limit, storage rule, commercial-use rule, and the outcomes of the last 7 days (`--days`, `--json`). The web UI has the same list under Sources.
+
 The web UI shows the same cases as the command line:
 
 ```sh
