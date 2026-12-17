@@ -39,7 +39,7 @@ from jinja2 import Environment, PackageLoader, StrictUndefined, select_autoescap
 from markupsafe import Markup
 from pydantic import JsonValue
 
-from nos_eye import __version__, service, sources
+from nos_eye import __version__, changes, service, sources
 from nos_eye.connectors.base import Connector
 from nos_eye.connectors.email import syntax_problems
 from nos_eye.connectors.registry import builtin_connectors
@@ -520,6 +520,16 @@ def create_app(
             refresh=REFRESH_SECONDS if running and refresh else 0,
             running=running,
         )
+
+    @app.get("/cases/{case_id}/changes", response_class=HTMLResponse)
+    async def changes_page(
+        case_id: int, from_run: int | None = None, to_run: int | None = None
+    ) -> HTMLResponse:
+        with connection() as conn:
+            case = service.require_case(conn, case_id)
+            old, new = changes.pick_runs(conn, case_id, from_run=from_run, to_run=to_run)
+            report = changes.run_changes(conn, case_id, old, new)
+        return render("changes.html.j2", case=case, c=report)
 
     @app.get("/cases/{case_id}/findings", response_class=HTMLResponse)
     async def findings_page(

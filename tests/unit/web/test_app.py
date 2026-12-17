@@ -26,7 +26,7 @@ from typer.testing import CliRunner
 
 from nos_eye import cli, service
 from nos_eye.connectors.registry import builtin_connectors
-from nos_eye.models import Confidence, EntityType
+from nos_eye.models import Confidence, EntityType, Outcome
 from nos_eye.store import db
 from nos_eye.web import app as web
 
@@ -491,3 +491,50 @@ def test_sources_page_shows_status_but_never_a_key(
     for name in builtin_connectors():
         assert f"<td>{name}</td>" in page.text
     check_keyboard(page.text)
+
+
+def test_changes_page(client: TestClient, db_path: Path) -> None:
+    post(client, "/cases", {"csrf": token(client), "name": "Web", "purpose": "t"})
+    with closing(db.open_database(db_path)) as connection:
+        entity = db.upsert_entity(connection, 1, EntityType.DOMAIN, "example.com", web._now())
+        for number, address in ((1, "192.0.2.1"), (2, "192.0.2.2")):
+            run = db.insert_run(
+                connection,
+                1,
+                started_at=web._now(),
+                options={"kind": "domain", "target": "example.com"},
+                status="completed",
+            )
+            db.insert_source_call(
+                connection,
+                run_id=run.id,
+                source="dns",
+                host="dns",
+                status=None,
+                outcome=Outcome.FOUND,
+                duration_ms=1,
+                from_cache=False,
+                at=web._now(),
+            )
+            db.insert_finding(
+                connection,
+                case_id=1,
+                entity_id=entity.id,
+                run_id=run.id,
+                source="dns",
+                kind="dns_a",
+                data={"address": address, "n": number},
+                evidence_url=None,
+                fetched_at=web._now(),
+                confidence=Confidence.CONFIRMED,
+                confidence_reason="test",
+            )
+    run_page = client.get("/cases/1/runs/2")
+    assert 'href="/cases/1/changes?to_run=2"' in run_page.text
+    page = client.get("/cases/1/changes?to_run=2")
+    assert page.status_code == 200
+    assert "192.0.2.2" in page.text.split('id="added"')[1].split('id="gone"')[0]
+    assert "192.0.2.1" in page.text.split('id="gone"')[1].split('id="not-rechecked"')[0]
+    check_keyboard(page.text)
+    alone = client.get("/cases/1/changes?to_run=1")
+    assert alone.status_code == 400

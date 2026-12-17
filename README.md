@@ -59,6 +59,8 @@ nos-eye purge --expired
 
 `nos-eye sources` lists every source with its status, whether its API key is set (never the key itself), its rate limit, storage rule, commercial-use rule, and the outcomes of the last 7 days (`--days`, `--json`). The web UI has the same list under Sources.
 
+`nos-eye changes <case>` compares the newest run with the previous run of the same target (`--from` and `--to` choose runs, `--json` prints JSON): findings added, gone, not rechecked, and with a new confidence. A finding counts as gone only if its source answered in the newer run; if the source was blocked or skipped, or the entity was not reached, it is listed as not rechecked with the reason. Each run page in the web UI links to the same comparison.
+
 The web UI shows the same cases as the command line:
 
 ```sh

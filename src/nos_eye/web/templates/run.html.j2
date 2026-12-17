@@ -17,6 +17,7 @@
 <p class="warn">The run is {{ run.status }}: some sources failed or a limit was reached. The findings below are what was collected.</p>
 {% endif %}
 
+{% if not running %}<p><a href="/cases/{{ case.id }}/changes?to_run={{ run.id }}">Compare with the previous run of this target</a></p>{% endif %}
 <h2>Outcomes</h2>
 {% if outcomes %}
 <ul class="cards">{% for outcome, count in outcomes.items() %}<li class="card"><b>{{ count }}</b>{{ badge(outcome) }}</li>{% endfor %}</ul>

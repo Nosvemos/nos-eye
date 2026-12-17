@@ -23,7 +23,7 @@ from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
-from nos_eye import __version__, service, sources
+from nos_eye import __version__, changes, service, sources
 from nos_eye.config import DB_ENV_VAR, default_db_path
 from nos_eye.connectors.base import Connector
 from nos_eye.connectors.email import syntax_problems
@@ -820,6 +820,101 @@ def report(
         f"{summary['inferred_relations']} inferred, "
         f"{summary['sources_not_checked']} sources not checked."
     )
+
+
+# --- changes ----------------------------------------------------------------------------
+
+
+def _changes_table(title: str, rows: list[JsonValue], extra: str | None = None) -> Table:
+    table = Table(title=title, title_justify="left")
+    table.add_column("Entity", overflow="fold")
+    table.add_column("Source", no_wrap=True)
+    table.add_column("Kind", no_wrap=True)
+    table.add_column("Data", overflow="fold")
+    if extra is not None:
+        table.add_column(extra, overflow="fold")
+    for row in rows:
+        assert isinstance(row, dict)
+        cells = [
+            str(row["entity"]),
+            str(row["source"]),
+            str(row["kind"]),
+            json.dumps(row["data"], ensure_ascii=False, sort_keys=True),
+        ]
+        if extra is not None:
+            cells.append(str(row["why"]))
+        table.add_row(*(Text(_clean(cell)) for cell in cells))
+    return table
+
+
+@app.command("changes")
+def changes_command(
+    ctx: typer.Context,
+    case_id: Annotated[int, typer.Argument(help="Case ID.")],
+    from_run: Annotated[
+        int | None, typer.Option("--from", help="The older run. Default: the run before --to.")
+    ] = None,
+    to_run: Annotated[
+        int | None, typer.Option("--to", help="The newer run. Default: the newest run.")
+    ] = None,
+    as_json: Annotated[bool, typer.Option("--json", help="Print JSON instead of tables.")] = False,
+) -> None:
+    """Show what changed between two runs of the same target.
+
+    By default the newest finished run is compared with the run of the same
+    target before it. A finding the newer run did not produce again is "gone"
+    only if its source answered without failures; otherwise it is listed as
+    not rechecked, with the reason.
+    """
+    with _database(ctx) as connection:
+        old, new = changes.pick_runs(connection, case_id, from_run=from_run, to_run=to_run)
+        report = changes.run_changes(connection, case_id, old, new)
+    if as_json:
+        typer.echo(json.dumps(report, indent=2, ensure_ascii=False))
+        return
+    summary = report["summary"]
+    assert isinstance(summary, dict)
+    console = _console()
+    console.print(
+        Text(
+            _clean(
+                f"Changes in case {case_id}: run {old.id} -> run {new.id} "
+                f"({new.options.get('kind', '')} {new.options.get('target', '')})"
+            ),
+            style="bold",
+        )
+    )
+    console.print(
+        f"{summary['added']} added, {summary['gone']} gone, "
+        f"{summary['not_rechecked']} not rechecked, {summary['unchanged']} unchanged, "
+        f"{summary['confidence_changed']} with a new confidence.",
+        markup=False,
+    )
+    for title, key, extra in (
+        ("Added", "added", None),
+        ("Gone (the source answered and did not report it again)", "gone", None),
+        (
+            "Not rechecked (the newer run could not confirm or rule these out)",
+            "not_rechecked",
+            "Why",
+        ),
+    ):
+        rows = report[key]
+        assert isinstance(rows, list)
+        if rows:
+            console.print(_changes_table(title, rows, extra))
+    moved = report["confidence_changed"]
+    assert isinstance(moved, list)
+    if moved:
+        table = Table(title="Confidence changed", title_justify="left")
+        for column in ("Entity", "Source", "Kind", "From", "To"):
+            table.add_column(column, overflow="fold")
+        for row in moved:
+            assert isinstance(row, dict)
+            table.add_row(
+                *(Text(_clean(str(row[k]))) for k in ("entity", "source", "kind", "from", "to"))
+            )
+        console.print(table)
 
 
 # --- sources ----------------------------------------------------------------------------
