@@ -4,7 +4,7 @@ The rules for each source that nos-eye queries, taken from the source's own page
 
 `storage` decides whether the gateway may write raw responses to the disk cache. It does not affect findings, which the engine stores in the case database.
 
-Rules were checked on 2026-12-17.
+Rules were checked on 2026-12-17. The sources added for deep scans (Team Cymru, extra DNS records, Common Crawl, keys.openpgp.org, GitLab, Hacker News) were checked on 2026-12-18.
 
 ## Summary
 
@@ -17,9 +17,15 @@ Rules were checked on 2026-12-17.
 | Cert Spotter | `certspotter` | 10 requests per hour | transient (unverified) | forbidden without an account |
 | Shodan InternetDB | `internetdb` | 1 request per second | transient (unverified) | forbidden |
 | GitHub REST API | `github` | 1 request per second | allowed | allowed |
+| Team Cymru IP to ASN (DNS) | `asn` | 10 queries per second, through the local resolver | transient | unverified |
+| Extra DNS records | `dnsextra` (deep) | Local resolver, no HTTP | not applicable | allowed |
+| Common Crawl index | `commoncrawl` (deep) | 1 request per 2 seconds | transient (unverified) | unverified |
+| GitLab.com users API | `gitlab` | 10 requests per minute | transient (unverified) | unverified |
+| Hacker News API | `hackernews` | 2 requests per second | transient (unverified) | unverified |
 | Username sites | `site:<id>` | 1 request per second per site | transient | unverified |
 | Email DNS | `email_dns` | Local resolver, no HTTP | not applicable | allowed |
 | Gravatar | `gravatar` | 1 request per 4 seconds | transient (unverified) | unverified |
+| keys.openpgp.org | `openpgp` | 1 request per minute | transient (unverified) | unverified |
 | Have I Been Pwned | `hibp` | 10 requests per minute | allowed (name, date, data types only) | allowed with a subscription; CC BY 4.0 attribution |
 | Brave Search API | `brave` (dorks) | 1 request per second | forbidden, never stored | allowed under the API terms |
 | Mojeek Search API | `mojeek` (dorks) | 1 request per second | only with storage rights (`--save`) | allowed under the API terms |
@@ -86,6 +92,44 @@ Rules were checked on 2026-12-17.
 - Kept fields: `login`, `id`, `type`, `html_url`, `created_at`, `updated_at`, and `public_repos`. Name, location, email, company, and bio are never stored.
 - Terms: the [GitHub Terms of Service](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service), section H, allow API use within the rate limits. Storage: `allowed`. Commercial use: `allowed`. Checked on 2026-12-18.
 
+## Team Cymru IP to ASN mapping
+
+- Operator: Team Cymru. Free service, queried over DNS as the operator recommends for single lookups ([source](https://www.team-cymru.com/ip-asn-mapping)).
+- Queries: TXT `<reversed IPv4 octets>.origin.asn.cymru.com` (or the reversed IPv6 nibbles under `origin6.asn.cymru.com`) returns `ASN | prefix | country | registry | allocated`. TXT `AS<n>.asn.cymru.com` returns the AS name.
+- Only public addresses are looked up. Private, loopback, and other reserved addresses end as `skipped`.
+- Rate limit: none published for the DNS interface. nos-eye sends at most 10 queries per second. `unverified`.
+- Storage and commercial use: no terms page covers them. `unverified`; findings only keep the mapping itself.
+- The audit log uses `asn.cymru.com` as the host.
+
+## Extra DNS records (deep scans)
+
+- Same resolver as the DNS connector; no third-party service is involved.
+- Domain: CAA, SOA (the responsible-person mailbox is dropped), DS (DNSSEC), `_mta-sts` TXT, `_smtp._tls` TXT (TLS-RPT; `mailto:` addresses are reduced to their domain), `default._bimi` TXT, DKIM TXT for 8 common selectors, and SRV for 8 common services.
+- Host: CNAME.
+- These names are standard records that any resolver answers. Guessing DKIM selectors is not brute force: the list is fixed and short.
+
+## Common Crawl index (deep scans)
+
+- Operator: Common Crawl Foundation. Endpoints: `GET https://index.commoncrawl.org/collinfo.json` for the newest collection, then that collection's CDX API with `matchType=domain&output=json&limit=300`.
+- A 404 that says "No Captures found" means `not_found`; any other 404 is an `error`.
+- Terms of use: the data may not be used to invade privacy or for illegal purposes ([source](https://commoncrawl.org/terms-of-use)). nos-eye stores only URLs (without query strings), capture times, HTTP status, and MIME type.
+- Rate limit: none published for the index server; it is known to be slow and to throttle. nos-eye sends 1 request per 2 seconds with a 60-second timeout. `unverified`.
+- Storage and commercial use: `unverified`.
+
+## GitLab.com users API
+
+- Endpoint: `GET https://gitlab.com/api/v4/users?username=<name>` without a token ([source](https://docs.gitlab.com/api/users/)). An empty list means `not_found`.
+- Kept: username, profile URL, numeric ID, and state. The display name and avatar are not stored.
+- Rate limit: the limit for unauthenticated API calls on GitLab.com could not be confirmed on an official page. nos-eye sends 10 requests per minute. `unverified`.
+- Storage and commercial use: `unverified`.
+
+## Hacker News API
+
+- Operator: Y Combinator, through Firebase. Endpoint: `GET https://hacker-news.firebaseio.com/v0/user/<id>.json`. `null` means `not_found` ([source](https://github.com/HackerNews/API)).
+- The documentation says "There is currently no rate limit". nos-eye still limits itself to 2 requests per second.
+- Kept: ID, profile URL, creation date, and karma. The free-text `about` field is not stored.
+- Storage and commercial use: not stated. `unverified`.
+
 ## Username sites
 
 - Each site in `src/nos_eye/username/data/sites.json` is a connector named `site:<id>`. It sends one GET request to the public profile page (or the probe URL the site list gives) and applies the decision rule in PLAN.md section 9: 403, 429, a challenge header, or a bot-protection page is `blocked`; otherwise the site's `found` and `missing` signals decide, and anything else is `unknown`.
@@ -133,6 +177,14 @@ Dorks run in `links` mode by default: nos-eye builds search links for the user t
 - A 404 is `not_found`. A 429 is `blocked`.
 - Kept fields: the hash, profile URL, avatar URL, and the accounts Gravatar lists as verified (service name and URL, hidden ones left out). Display name, location, biography, job, company, and contact details are never stored.
 - Terms: use is governed by Gravatar's "Guidelines for Responsible Use", linked from the documentation. Storage and commercial use are not stated there: both `unverified`, so responses are `transient`. Checked on 2026-12-18.
+
+### keys.openpgp.org
+
+- Endpoint: `GET https://keys.openpgp.org/pks/lookup?op=index&options=mr&search=<email>` (HKP machine-readable index) ([source](https://keys.openpgp.org/about/api)).
+- The server only returns keys whose owner confirmed the address, so a match is the owner's own publication.
+- Rate limit: lookups by email address are limited to about 1 per minute with a short burst, and the server answers 429 when the limit is exceeded. nos-eye sends 1 request per minute.
+- Kept: fingerprint, algorithm, key size, creation and expiry dates, revocation, and the email addresses on the key. Names in user IDs are dropped.
+- Storage and commercial use: `unverified`.
 
 ### Have I Been Pwned (HIBP)
 

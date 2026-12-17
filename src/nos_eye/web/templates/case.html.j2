@@ -26,6 +26,7 @@
 <fieldset>
 <legend>Target type</legend>
 <label class="inline"><input type="radio" name="kind" value="domain" checked> Domain</label>
+<label class="inline"><input type="radio" name="kind" value="ip"> IP address</label>
 <label class="inline"><input type="radio" name="kind" value="username"> Username</label>
 <label class="inline"><input type="radio" name="kind" value="email"> Email</label>
 </fieldset>
@@ -37,6 +38,7 @@
 <input id="scan-depth" name="depth" type="number" min="0" max="{{ max_depth }}" value="{{ default_depth }}">
 <label for="scan-requests">Maximum HTTP requests</label>
 <input id="scan-requests" name="max_requests" type="number" min="0" value="{{ default_requests }}">
+<label class="inline"><input type="checkbox" name="deep"> Deep scan: extra DNS records, the Common Crawl index, depth 3, a larger budget, and every username site</label>
 <label class="inline"><input type="checkbox" name="all_sites"> Username scans: also check sites that are not verified (weak confidence)</label>
 </details>
 <p class="muted">The target is added to the case scope. Only public sources are used; see the method notes in the report.</p>

@@ -123,7 +123,17 @@ def routes(mock: respx.MockRouter, owner: str = "sample") -> dict[str, Any]:
     github = mock.get(scheme="https", host=pinned("api.github.com")).respond(
         404, json={"message": "Not Found"}
     )
-    return {"taken": taken, "social": social_other, "github": github}
+    gitlab = mock.get(scheme="https", host=pinned("gitlab.com")).respond(json=[])
+    hackernews = mock.get(scheme="https", host=pinned("hacker-news.firebaseio.com")).respond(
+        content=b"null", headers={"Content-Type": "application/json"}
+    )
+    return {
+        "taken": taken,
+        "social": social_other,
+        "github": github,
+        "gitlab": gitlab,
+        "hackernews": hackernews,
+    }
 
 
 def scan(
@@ -153,6 +163,8 @@ def test_found_accounts_have_evidence_and_blocked_is_not_not_found(db_path: Path
     assert found["site:blog"] == "found"
     assert found["site:guarded"] == "blocked"
     assert found["github"] == "not_found"
+    assert found["gitlab"] == "not_found"
+    assert found["hackernews"] == "not_found"
     assert found["keyed"] == "skipped"
     assert "site:draft" not in found and "site:broken" not in found
 
@@ -237,3 +249,29 @@ def test_api_keys_are_read_from_named_variables(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.delenv("KEYED_TOKEN", raising=False)
     connectors: dict[str, Connector] = {**builtin_connectors(), "keyed": NeedsKey()}
     assert cli.api_keys(connectors) == {"GITHUB_TOKEN": "test-token-not-real"}
+
+
+def test_gitlab_and_hacker_news_accounts_are_listed(db_path: Path) -> None:
+    case_id = create_case(db_path)
+    out = db_path.with_name("api.json")
+    args = ["--db", str(db_path), "scan", "username", "sample", "--case", str(case_id)]
+    args += ["--sites", "gitlab,hackernews", "--out", str(out)]
+    with respx.mock(assert_all_called=False) as mock:
+        mock.get(scheme="https", host=pinned("gitlab.com")).respond(
+            json=[
+                {
+                    "id": 7,
+                    "username": "sample",
+                    "web_url": "https://gitlab.com/sample",
+                    "state": "active",
+                }
+            ]
+        )
+        mock.get(scheme="https", host=pinned("hacker-news.firebaseio.com")).respond(
+            json={"id": "sample", "created": 1700000000, "karma": 3}
+        )
+        result = runner.invoke(cli.app, args)
+    assert result.exit_code == 0, result.output
+    report = json.loads(out.read_text(encoding="utf-8"))
+    sites = {account["site"] for account in report["accounts"]}
+    assert sites == {"GitLab", "Hacker News"}

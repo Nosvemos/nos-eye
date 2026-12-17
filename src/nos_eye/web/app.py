@@ -44,7 +44,16 @@ from nos_eye.connectors.base import Connector
 from nos_eye.connectors.email import syntax_problems
 from nos_eye.connectors.registry import builtin_connectors
 from nos_eye.dorks.providers import builtin_providers
-from nos_eye.engine import DEFAULT_CONCURRENCY, DEFAULT_DEPTH, DEFAULT_MAX_REQUESTS, ScanLimits
+from nos_eye.engine import (
+    DEEP_DEPTH,
+    DEEP_MAX_ENTITIES,
+    DEEP_MAX_REQUESTS,
+    DEFAULT_CONCURRENCY,
+    DEFAULT_DEPTH,
+    DEFAULT_MAX_REQUESTS,
+    ScanLimits,
+    SourcePlan,
+)
 from nos_eye.models import EntityType, Outcome
 from nos_eye.normalize import NormalizationError, normalize, strip_control_characters
 from nos_eye.report.case import build_case_report
@@ -68,6 +77,7 @@ MAX_DEPTH = 5
 USERNAME_CONCURRENCY = 8
 SCAN_KINDS = {
     "domain": EntityType.DOMAIN,
+    "ip": EntityType.IP,
     "username": EntityType.USERNAME,
     "email": EntityType.EMAIL,
 }
@@ -107,6 +117,7 @@ class ScanPlan:
     limits: ScanLimits
     concurrency: int
     options: dict[str, JsonValue]
+    sources: SourcePlan = field(default_factory=SourcePlan)
 
 
 @dataclass
@@ -208,23 +219,46 @@ def plan_scan(
     depth: int,
     max_requests: int,
     all_sites: bool,
+    deep: bool = False,
 ) -> ScanPlan:
-    """Which connectors and limits a scan uses; the same choices as the CLI makes."""
+    """Which connectors and limits a scan uses; the same choices as the CLI makes.
+
+    A deep scan raises the depth and request budget to at least the deep
+    defaults, adds the deep sources, and checks every username site.
+    """
     entity_type = SCAN_KINDS.get(kind)
     if entity_type is None:
-        raise service.InputError("Choose domain, username, or email.")
+        raise service.InputError("Choose domain, IP address, username, or email.")
     if not value.strip():
         raise service.InputError("Enter a value to scan.")
     options: dict[str, JsonValue] = {"started_from": "web"}
-    if entity_type is EntityType.DOMAIN:
+    if deep:
+        options["deep"] = True
+    if entity_type in (EntityType.DOMAIN, EntityType.IP):
+        if entity_type is EntityType.IP:
+            try:
+                normalize(EntityType.IP, value)
+            except NormalizationError as exc:
+                raise service.InputError(str(exc)) from None
+        limits = (
+            ScanLimits(
+                depth=max(depth, DEEP_DEPTH),
+                max_entities=DEEP_MAX_ENTITIES,
+                max_requests=max(max_requests, DEEP_MAX_REQUESTS),
+            )
+            if deep
+            else ScanLimits(depth=depth, max_requests=max_requests)
+        )
         return ScanPlan(
             entity_type,
             value,
             environment.connectors,
-            ScanLimits(depth=depth, max_requests=max_requests),
+            limits,
             DEFAULT_CONCURRENCY,
             options,
+            SourcePlan.of(deep=deep),
         )
+    all_sites = all_sites or deep
     if entity_type is EntityType.EMAIL:
         problems = syntax_problems(normalize(EntityType.EMAIL, value))
         if problems:
@@ -296,6 +330,7 @@ async def start_scan(state: WebState, case_id: int, plan: ScanPlan) -> int:
                 concurrency=plan.concurrency,
                 options=plan.options,
                 on_start=on_start,
+                sources=plan.sources,
             )
         except asyncio.CancelledError:
             raise
@@ -488,6 +523,7 @@ def create_app(
             depth=_int(form, "depth", DEFAULT_DEPTH, 0, MAX_DEPTH),
             max_requests=_int(form, "max_requests", DEFAULT_MAX_REQUESTS, 0, 100_000),
             all_sites=form.get("all_sites") == "on",
+            deep=form.get("deep") == "on",
         )
         run_id = await start_scan(state, case_id, plan)
         return RedirectResponse(f"/cases/{case_id}/runs/{run_id}", status_code=303)

@@ -20,7 +20,13 @@ from nos_eye.service import ScanResult
 from nos_eye.store import db
 
 REPORT_VERSION = 1
-ACCOUNT_KINDS = frozenset({"account", "github_account"})
+# Account findings from dedicated connectors, with the site name the report shows.
+API_ACCOUNT_SITES = {
+    "github_account": "GitHub",
+    "gitlab_account": "GitLab",
+    "hackernews_account": "Hacker News",
+}
+ACCOUNT_KINDS = frozenset({"account", *API_ACCOUNT_SITES})
 NOT_CHECKED = frozenset({"blocked", "error", "unknown", "skipped"})
 
 
@@ -82,7 +88,11 @@ def build_scan_report(
     accounts: list[JsonValue] = [
         {
             "source": finding.source,
-            "site": str(finding.data.get("site_name") or finding.data.get("site") or "GitHub"),
+            "site": str(
+                finding.data.get("site_name")
+                or finding.data.get("site")
+                or API_ACCOUNT_SITES.get(finding.kind, finding.source)
+            ),
             "url": finding.evidence_url,
             "confidence": finding.confidence.value,
             "confidence_reason": finding.confidence_reason,

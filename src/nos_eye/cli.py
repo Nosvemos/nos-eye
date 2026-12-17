@@ -32,11 +32,15 @@ from nos_eye.dorks.providers import SearchProvider, builtin_providers
 from nos_eye.dorks.runner import NOT_AUTHORIZED, DorkResult
 from nos_eye.dorks.schema import DorkFileError, DorkSet, load_dorks
 from nos_eye.engine import (
+    DEEP_DEPTH,
+    DEEP_MAX_ENTITIES,
+    DEEP_MAX_REQUESTS,
     DEFAULT_CONCURRENCY,
     DEFAULT_DEPTH,
     DEFAULT_MAX_ENTITIES,
     DEFAULT_MAX_REQUESTS,
     ScanLimits,
+    SourcePlan,
 )
 from nos_eye.models import Case, EntityType, Outcome
 from nos_eye.net.clock import Clock, SystemClock
@@ -340,6 +344,7 @@ def _run_scan(
     out: Path | None,
     concurrency: int = DEFAULT_CONCURRENCY,
     options: Mapping[str, JsonValue] | None = None,
+    sources: SourcePlan | None = None,
 ) -> None:
     with _database(ctx) as connection:
         case = service.require_case(connection, case_id)
@@ -358,6 +363,7 @@ def _run_scan(
                     keys=environment.keys,
                     concurrency=concurrency,
                     options=options,
+                    sources=sources,
                 )
             )
         except KeyboardInterrupt:
@@ -375,18 +381,70 @@ def _run_scan(
         raise typer.Exit(EXIT_PARTIAL)
 
 
+DeepOption = Annotated[
+    bool,
+    typer.Option(
+        "--deep",
+        help=(
+            "Deep scan: extra DNS records (CAA, SOA, DNSSEC, MTA-STS, TLS-RPT, BIMI, DKIM, "
+            "SRV, CNAME) and the Common Crawl index, depth 3, and a larger budget."
+        ),
+    ),
+]
+DepthOption = Annotated[
+    int | None,
+    typer.Option(
+        help=f"How many steps to follow from the target. [default: {DEFAULT_DEPTH}, "
+        f"{DEEP_DEPTH} with --deep]",
+        min=0,
+        max=MAX_DEPTH,
+        show_default=False,
+    ),
+]
+MaxEntitiesOption = Annotated[
+    int | None,
+    typer.Option(
+        help=f"Stop recording new entities after this many. [default: {DEFAULT_MAX_ENTITIES}, "
+        f"{DEEP_MAX_ENTITIES} with --deep]",
+        min=1,
+        show_default=False,
+    ),
+]
+NetworkMaxRequests = Annotated[
+    int | None,
+    typer.Option(
+        help=f"Send at most this many HTTP requests. [default: {DEFAULT_MAX_REQUESTS}, "
+        f"{DEEP_MAX_REQUESTS} with --deep]",
+        min=0,
+        show_default=False,
+    ),
+]
+
+
+def network_limits(
+    *, deep: bool, depth: int | None, max_entities: int | None, max_requests: int | None
+) -> ScanLimits:
+    """Scan limits for a domain or IP scan; values given on the command line win."""
+    return ScanLimits(
+        depth=depth if depth is not None else (DEEP_DEPTH if deep else DEFAULT_DEPTH),
+        max_entities=max_entities
+        if max_entities is not None
+        else (DEEP_MAX_ENTITIES if deep else DEFAULT_MAX_ENTITIES),
+        max_requests=max_requests
+        if max_requests is not None
+        else (DEEP_MAX_REQUESTS if deep else DEFAULT_MAX_REQUESTS),
+    )
+
+
 @scan_app.command("domain")
 def scan_domain(
     ctx: typer.Context,
     value: Annotated[str, typer.Argument(help="The domain, e.g. example.com.")],
     case_id: CaseOption,
-    depth: Annotated[
-        int, typer.Option(help="How many steps to follow from the target.", min=0, max=MAX_DEPTH)
-    ] = DEFAULT_DEPTH,
-    max_entities: Annotated[
-        int, typer.Option(help="Stop recording new entities after this many.", min=1)
-    ] = DEFAULT_MAX_ENTITIES,
-    max_requests: MaxRequests = DEFAULT_MAX_REQUESTS,
+    deep: DeepOption = False,
+    depth: DepthOption = None,
+    max_entities: MaxEntitiesOption = None,
+    max_requests: NetworkMaxRequests = None,
     out: ReportOut = None,
 ) -> None:
     """Scan a domain: DNS, certificates, registration data, and archived URLs.
@@ -400,10 +458,53 @@ def scan_domain(
         kind=EntityType.DOMAIN,
         value=value,
         case_id=case_id,
-        limits=ScanLimits(depth=depth, max_entities=max_entities, max_requests=max_requests),
+        limits=network_limits(
+            deep=deep, depth=depth, max_entities=max_entities, max_requests=max_requests
+        ),
         environment=environment,
         connectors=environment.connectors,
         out=out,
+        options={"deep": True} if deep else None,
+        sources=SourcePlan.of(deep=deep),
+    )
+
+
+@scan_app.command("ip")
+def scan_ip(
+    ctx: typer.Context,
+    value: Annotated[str, typer.Argument(help="The IPv4 or IPv6 address, e.g. 93.184.216.34.")],
+    case_id: CaseOption,
+    deep: DeepOption = False,
+    depth: DepthOption = None,
+    max_entities: MaxEntitiesOption = None,
+    max_requests: NetworkMaxRequests = None,
+    out: ReportOut = None,
+) -> None:
+    """Scan an IP address: registration data (RDAP), the announcing network (ASN), and
+    Shodan InternetDB.
+
+    Nothing is sent to the address itself. Host names found for it are
+    recorded; they are scanned only if they are in the case scope. Exit code 3
+    means some sources failed or a limit cut the scan short.
+    """
+    try:
+        normalize(EntityType.IP, value)
+    except NormalizationError as exc:
+        raise typer.BadParameter(str(exc), param_hint="value") from None
+    environment = scan_environment()
+    _run_scan(
+        ctx,
+        kind=EntityType.IP,
+        value=value,
+        case_id=case_id,
+        limits=network_limits(
+            deep=deep, depth=depth, max_entities=max_entities, max_requests=max_requests
+        ),
+        environment=environment,
+        connectors=environment.connectors,
+        out=out,
+        options={"deep": True} if deep else None,
+        sources=SourcePlan.of(deep=deep),
     )
 
 
@@ -421,6 +522,9 @@ def scan_username(
     only: Annotated[
         str | None, typer.Option("--sites", help="Comma-separated site ids to check.")
     ] = None,
+    deep: Annotated[
+        bool, typer.Option("--deep", help="Deep scan: the same as --all-sites.")
+    ] = False,
     max_requests: MaxRequests = DEFAULT_MAX_REQUESTS,
     concurrency: Annotated[
         int, typer.Option(help="How many sites to check at once.", min=1, max=32)
@@ -434,6 +538,7 @@ def scan_username(
     Exit code 3 means some sites could not be checked.
     """
     environment = scan_environment()
+    all_sites = all_sites or deep
     try:
         site_list = environment.sites or load_sites()
     except (OSError, ValueError) as exc:

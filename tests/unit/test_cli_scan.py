@@ -81,6 +81,7 @@ def test_scan_returns_results_with_source_and_time(db_path: Path, tmp_path: Path
         assert finding["entity"]
     statuses = {source["name"]: source["status"] for source in report["sources"]}
     assert statuses == {
+        "asn": "found",
         "crtsh": "found",
         "dns": "found",
         "internetdb": "found",
@@ -146,3 +147,51 @@ def test_depth_is_bounded(db_path: Path) -> None:
     case_id = create_case(db_path)
     result = run(db_path, ["scan", "domain", "example.com", "--case", str(case_id), "--depth", "9"])
     assert result.exit_code == 2
+
+
+def test_scan_ip(db_path: Path, tmp_path: Path) -> None:
+    case_id = create_case(db_path)
+    out = tmp_path / "ip.json"
+    result = run(
+        db_path, ["scan", "ip", "93.184.216.34", "--case", str(case_id), "--out", str(out)]
+    )
+    assert result.exit_code == 0, result.output
+    report = json.loads(out.read_text(encoding="utf-8"))
+    statuses = {source["name"]: source["status"] for source in report["sources"]}
+    assert statuses == {"asn": "found", "internetdb": "found", "rdap": "found"}
+    kinds = {finding["kind"] for finding in report["findings"]}
+    assert "asn" in kinds
+
+
+def test_scan_ip_rejects_a_name(db_path: Path) -> None:
+    case_id = create_case(db_path)
+    result = run(db_path, ["scan", "ip", "example.com", "--case", str(case_id)])
+    assert result.exit_code == 2
+
+
+def test_deep_domain_scan_records_the_mode_and_limits(db_path: Path, tmp_path: Path) -> None:
+    case_id = create_case(db_path)
+    out = tmp_path / "deep.json"
+    result = run(
+        db_path,
+        ["scan", "domain", "example.com", "--case", str(case_id), "--deep", "--out", str(out)],
+    )
+    assert result.exit_code in (0, 3), result.output
+    report = json.loads(out.read_text(encoding="utf-8"))
+    names = {source["name"] for source in report["sources"]}
+    assert {"dnsextra", "commoncrawl"} <= names
+    with sqlite3.connect(db_path) as raw:
+        options = json.loads(raw.execute("SELECT options_json FROM runs").fetchone()[0])
+    assert options["deep"] is True
+    assert options["depth"] == 3
+    assert options["max_requests"] == 3000
+
+
+def test_explicit_limits_win_over_deep_defaults(db_path: Path) -> None:
+    case_id = create_case(db_path)
+    run(
+        db_path, ["scan", "domain", "example.com", "--case", str(case_id), "--deep", "--depth", "1"]
+    )
+    with sqlite3.connect(db_path) as raw:
+        options = json.loads(raw.execute("SELECT options_json FROM runs").fetchone()[0])
+    assert options["depth"] == 1

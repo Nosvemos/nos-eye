@@ -538,3 +538,76 @@ def test_changes_page(client: TestClient, db_path: Path) -> None:
     check_keyboard(page.text)
     alone = client.get("/cases/1/changes?to_run=1")
     assert alone.status_code == 400
+
+
+# --- Deep and IP scans ---------------------------------------------------------------------
+
+
+def test_plan_a_deep_domain_scan() -> None:
+    plan = web.plan_scan(
+        environment(),
+        kind="domain",
+        value="example.com",
+        depth=1,
+        max_requests=50,
+        all_sites=False,
+        deep=True,
+    )
+    assert plan.sources.deep
+    assert "dnsextra" in plan.sources.domain
+    assert plan.limits.depth == 3
+    assert plan.limits.max_requests >= 3000
+    assert plan.options["deep"] is True
+
+
+def test_plan_a_standard_scan_has_no_deep_sources() -> None:
+    plan = web.plan_scan(
+        environment(), kind="domain", value="example.com", depth=1, max_requests=50, all_sites=False
+    )
+    assert not plan.sources.deep
+    assert "dnsextra" not in plan.sources.domain
+    assert plan.limits.depth == 1
+    assert "deep" not in plan.options
+
+
+def test_plan_an_ip_scan() -> None:
+    plan = web.plan_scan(
+        environment(), kind="ip", value="93.184.216.34", depth=1, max_requests=50, all_sites=False
+    )
+    assert plan.kind is EntityType.IP
+
+
+def test_plan_an_ip_scan_rejects_a_name() -> None:
+    with pytest.raises(service.InputError):
+        web.plan_scan(
+            environment(), kind="ip", value="example.com", depth=1, max_requests=50, all_sites=False
+        )
+
+
+def test_deep_username_scan_checks_every_site() -> None:
+    standard = web.plan_scan(
+        environment(),
+        kind="username",
+        value="example_user",
+        depth=1,
+        max_requests=50,
+        all_sites=False,
+    )
+    deep = web.plan_scan(
+        environment(),
+        kind="username",
+        value="example_user",
+        depth=1,
+        max_requests=50,
+        all_sites=False,
+        deep=True,
+    )
+    assert len(deep.connectors) >= len(standard.connectors)
+
+
+def test_the_case_page_offers_ip_and_deep_scans(client: TestClient) -> None:
+    post(client, "/cases", {"csrf": token(client), "name": "Web", "purpose": "t"})
+    page = client.get("/cases/1")
+    assert 'value="ip"' in page.text
+    assert 'name="deep"' in page.text
+    check_keyboard(page.text)

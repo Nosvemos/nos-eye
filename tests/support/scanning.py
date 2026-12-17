@@ -40,6 +40,10 @@ HOST_IPS = {
     "api.mojeek.com": "151.101.2.2",
     "api.gravatar.com": "192.0.73.2",
     "haveibeenpwned.com": "104.17.40.1",
+    "index.commoncrawl.org": "104.17.41.1",
+    "keys.openpgp.org": "104.17.42.1",
+    "gitlab.com": "104.17.43.1",
+    "hacker-news.firebaseio.com": "104.17.44.1",
 }
 
 
@@ -132,6 +136,9 @@ SCAN_RECORDS = {
     ("example.com", "TXT"): ["v=spf1 -all"],
     ("www.example.com", "A"): [TARGET_IP],
     ("mail.example.com", "A"): [TARGET_IP],
+    ("34.216.184.93.origin.asn.cymru.com", "TXT"): [
+        "15133 | 93.184.216.0/24 | EU | ripencc | 2008-06-02"
+    ],
 }
 
 
@@ -178,4 +185,11 @@ def scan_routes(mock: Any, *, crtsh: dict[str, Any] | Exception | None = None) -
     )
     get(scheme="https", host=pinned("internetdb.shodan.io"), path=f"/{TARGET_IP}").respond(
         json=fixture("internetdb_example.json")
+    )
+    # Deep scans only.
+    get(scheme="https", host=pinned("index.commoncrawl.org"), path="/collinfo.json").respond(
+        json=[{"id": "CC-MAIN-2026-49", "cdx-api": "https://index.commoncrawl.org/cc-index"}]
+    )
+    get(scheme="https", host=pinned("index.commoncrawl.org"), path="/cc-index").respond(
+        content=b'{"url": "https://www.example.com/start", "timestamp": "20261201000000"}'
     )

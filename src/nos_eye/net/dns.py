@@ -17,7 +17,7 @@ type IPAddress = ipaddress.IPv4Address | ipaddress.IPv6Address
 DEFAULT_LIFETIME = 5.0
 
 
-RECORD_TYPES = frozenset({"A", "AAAA", "MX", "NS", "TXT", "CNAME"})
+RECORD_TYPES = frozenset({"A", "AAAA", "MX", "NS", "TXT", "CNAME", "CAA", "SOA", "SRV", "DS"})
 
 
 class DnsError(GatewayError):

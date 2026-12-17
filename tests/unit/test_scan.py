@@ -16,10 +16,17 @@ from fakes import FakeClock
 from scanning import FakeLookup, scan_lookup, scan_routes, source_resolver
 
 from nos_eye import service
-from nos_eye.connectors.base import Connector, ConnectorMeta, Context, EntityRef, Result
+from nos_eye.connectors.base import (
+    Connector,
+    ConnectorMeta,
+    Context,
+    EntityRef,
+    NewFinding,
+    Result,
+)
 from nos_eye.connectors.registry import builtin_connectors
-from nos_eye.engine import ScanLimits, in_scope
-from nos_eye.models import Entity, EntityType, Outcome, ScopeEntry
+from nos_eye.engine import ScanLimits, SourcePlan, in_scope
+from nos_eye.models import Confidence, Entity, EntityType, Outcome, ScopeEntry
 from nos_eye.net.limiter import Rate
 from nos_eye.store import db
 
@@ -91,6 +98,7 @@ def test_full_scan_stores_every_finding_with_source_and_time(
         "rdap",
         "wayback",
         "internetdb",
+        "asn",
     }
     for finding in findings:
         assert finding.source
@@ -305,3 +313,66 @@ def test_scope_rules(kind: EntityType, value: str, expected: bool) -> None:
         ScopeEntry(case_id=1, kind=EntityType.HOST, value="exact.example.net", authorized=False),
     ]
     assert in_scope(EntityRef(kind, value), scope) is expected
+
+
+@dataclass
+class OtherSubject:
+    """Reports a finding about another entity, as some sources may."""
+
+    meta: ConnectorMeta = field(default_factory=lambda: _meta("wayback"))
+
+    async def run(self, entity: Entity, ctx: Context) -> AsyncIterator[Result]:
+        finding = NewFinding(
+            subject=EntityRef(EntityType.HOST, "elsewhere.example.com"),
+            kind="test",
+            data={},
+            evidence_url=None,
+            fetched_at=ctx.clock.now(),
+            confidence=Confidence.WEAK,
+            confidence_reason="test",
+        )
+        yield Result(Outcome.FOUND, (finding,))
+
+
+def test_a_dropped_subject_does_not_crash_the_scan(
+    connection: sqlite3.Connection, case_id: int
+) -> None:
+    connectors = builtin_connectors()
+    connectors["wayback"] = OtherSubject()
+    result = scan(connection, case_id, connectors=connectors, limits=ScanLimits(max_entities=1))
+    assert result.run.status == "partial"
+    assert result.stats.dropped_entities > 0
+    assert "test" not in {f.kind for f in db.list_run_findings(connection, result.run.id)}
+
+
+def test_deep_plan_adds_sources_for_domains_and_hosts(
+    connection: sqlite3.Connection, case_id: int
+) -> None:
+    lookup = scan_lookup()
+    with respx.mock(assert_all_called=False) as mock:
+        scan_routes(mock)
+        result = asyncio.run(
+            service.scan(
+                connection,
+                case_id=case_id,
+                kind=EntityType.DOMAIN,
+                value="example.com",
+                resolver=source_resolver(),
+                lookup=lookup,
+                clock=FakeClock(),
+                connectors=builtin_connectors(),
+                limits=ScanLimits(),
+                sources=SourcePlan.of(deep=True),
+            )
+        )
+    called = sources_called(connection, result.run.id)
+    assert {"dnsextra", "commoncrawl", "asn"} <= set(called)
+    assert ("www.example.com", "CNAME") in lookup.queries
+    assert ("selector1._domainkey.example.com", "TXT") in lookup.queries
+    kinds = {f.kind for f in db.list_run_findings(connection, result.run.id)}
+    assert "crawled_url" in kinds
+
+
+def test_standard_plan_has_no_deep_sources(connection: sqlite3.Connection, case_id: int) -> None:
+    result = scan(connection, case_id)
+    assert not {"dnsextra", "commoncrawl"} & set(sources_called(connection, result.run.id))

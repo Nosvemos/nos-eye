@@ -9,7 +9,10 @@ of PLAN.md section 10 allow it:
 |---------------------|----------------------------------------------------|
 | domain within scope | dns, crtsh, rdap, wayback (certspotter if crtsh fails) |
 | host within scope   | dns                                                |
-| ip                  | rdap, internetdb                                   |
+| ip                  | rdap, internetdb, asn                              |
+
+A deep scan (`SourcePlan.of(deep=True)`) adds dnsextra and commoncrawl for domains
+and dnsextra for hosts.
 
 A username or email address is scanned only as the scan target, by every
 connector that accepts its type. Everything else is recorded but not scanned.
@@ -47,10 +50,16 @@ DEFAULT_DEPTH = 2
 DEFAULT_MAX_ENTITIES = 500
 DEFAULT_MAX_REQUESTS = 1000
 DEFAULT_CONCURRENCY = 4
+# A deep scan follows one more step and allows a larger budget.
+DEEP_DEPTH = 3
+DEEP_MAX_ENTITIES = 2000
+DEEP_MAX_REQUESTS = 3000
 
 DOMAIN_SOURCES = ("dns", "crtsh", "rdap", "wayback")
 HOST_SOURCES = ("dns",)
-IP_SOURCES = ("rdap", "internetdb")
+IP_SOURCES = ("rdap", "internetdb", "asn")
+DEEP_DOMAIN_SOURCES = ("dnsextra", "commoncrawl")
+DEEP_HOST_SOURCES = ("dnsextra",)
 FALLBACKS = {"crtsh": "certspotter"}
 FAILED = frozenset({Outcome.ERROR, Outcome.BLOCKED, Outcome.UNKNOWN})
 # Types that are scanned only when they are the scan target (PLAN.md section 10).
@@ -66,6 +75,27 @@ class ScanLimits:
     def __post_init__(self) -> None:
         if self.depth < 0 or self.max_entities < 1 or self.max_requests < 0:
             raise ValueError("Scan limits must not be negative, and one entity must be allowed.")
+
+
+@dataclass(frozen=True)
+class SourcePlan:
+    """Which connectors run on an in-scope domain, an in-scope host, and an IP."""
+
+    domain: tuple[str, ...] = DOMAIN_SOURCES
+    host: tuple[str, ...] = HOST_SOURCES
+    ip: tuple[str, ...] = IP_SOURCES
+    deep: bool = False
+
+    @classmethod
+    def of(cls, *, deep: bool) -> SourcePlan:
+        """The standard plan, or the deep one with the extra sources."""
+        if not deep:
+            return cls()
+        return cls(
+            domain=DOMAIN_SOURCES + DEEP_DOMAIN_SOURCES,
+            host=HOST_SOURCES + DEEP_HOST_SOURCES,
+            deep=True,
+        )
 
 
 @dataclass(frozen=True)
@@ -139,6 +169,7 @@ class Engine:
         limits: ScanLimits,
         concurrency: int = DEFAULT_CONCURRENCY,
         keys: Mapping[str, str] | None = None,
+        sources: SourcePlan | None = None,
     ) -> None:
         self._db = connection
         self._case_id = case_id
@@ -150,6 +181,7 @@ class Engine:
         self._scope = tuple(scope)
         self._limits = limits
         self._keys = dict(keys or {})
+        self._sources = sources or SourcePlan()
         self._slots = asyncio.Semaphore(concurrency)
         self._seen: dict[EntityRef, Entity] = {}
         self._next: list[tuple[Entity, int]] = []
@@ -187,11 +219,11 @@ class Engine:
 
     def _sources_for(self, entity: EntityRef) -> tuple[str, ...]:
         if entity.type is EntityType.IP:
-            return IP_SOURCES
+            return self._sources.ip
         if entity.type is EntityType.DOMAIN and in_scope(entity, self._scope):
-            return DOMAIN_SOURCES
+            return self._sources.domain
         if entity.type is EntityType.HOST and in_scope(entity, self._scope):
-            return HOST_SOURCES
+            return self._sources.host
         return ()
 
     async def _run_job(self, job: _Job) -> None:
@@ -262,6 +294,9 @@ class Engine:
         with db.transaction(self._db):
             for finding in result.findings:
                 subject = self._subject(job, finding.subject)
+                if subject is None:
+                    # The entity limit dropped the subject; the drop is counted.
+                    continue
                 row = db.insert_finding(
                     self._db,
                     case_id=self._case_id,
@@ -327,13 +362,10 @@ class Engine:
                 at=entry.at,
             )
 
-    def _subject(self, job: _Job, subject: EntityRef) -> Entity:
+    def _subject(self, job: _Job, subject: EntityRef) -> Entity | None:
         if subject == ref(job.entity):
             return job.entity
-        entity = self._discover(subject, job.depth)
-        if entity is None:
-            raise RuntimeError("The entity limit dropped the subject of a finding.")
-        return entity
+        return self._discover(subject, job.depth)
 
     def _discover(self, target: EntityRef, depth: int) -> Entity | None:
         """The stored entity for a reference, queued for scanning if the rules allow."""

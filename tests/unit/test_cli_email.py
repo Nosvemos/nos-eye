@@ -69,6 +69,7 @@ def scan(tmp_path: Path, address: str) -> tuple[Result, dict[str, Any], list[Any
     with respx.mock(assert_all_called=False) as mock:
         mock.get(scheme="https", host=pinned("api.gravatar.com")).respond(json=GRAVATAR)
         mock.get(scheme="https", host=pinned("haveibeenpwned.com")).respond(json=BREACHES)
+        mock.get(scheme="https", host=pinned("keys.openpgp.org")).respond(404)
         result = runner.invoke(
             cli.app, ["--db", str(db), "scan", "email", address, "--case", "1", "--out", str(out)]
         )
@@ -81,7 +82,11 @@ def test_email_scan_uses_only_api_hosts_and_no_account_pages(tmp_path: Path) -> 
     result, report, calls = scan(tmp_path, "someone@example.com")
     assert result.exit_code == 0, result.output
     hosts = {call.request.url.host for call in calls}
-    assert hosts == {pinned("api.gravatar.com"), pinned("haveibeenpwned.com")}
+    assert hosts == {
+        pinned("api.gravatar.com"),
+        pinned("haveibeenpwned.com"),
+        pinned("keys.openpgp.org"),
+    }
     for call in calls:
         assert not ACCOUNT_PAGES.search(call.request.url.path), call.request.url
     kinds = {finding["kind"] for finding in report["findings"]}

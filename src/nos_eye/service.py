@@ -16,7 +16,14 @@ from nos_eye.dorks.providers.base import SearchProvider
 from nos_eye.dorks.render import VariableError, check_value
 from nos_eye.dorks.runner import DorkResult, plan, run_api
 from nos_eye.dorks.schema import Dork
-from nos_eye.engine import DEFAULT_CONCURRENCY, FAILED, Engine, ScanLimits, ScanStats
+from nos_eye.engine import (
+    DEFAULT_CONCURRENCY,
+    FAILED,
+    Engine,
+    ScanLimits,
+    ScanStats,
+    SourcePlan,
+)
 from nos_eye.models import Case, Confidence, EntityType, Outcome, Run, ScopeEntry
 from nos_eye.net.clock import Clock
 from nos_eye.net.dns import RecordLookup, Resolver
@@ -179,6 +186,7 @@ async def scan(
     concurrency: int = DEFAULT_CONCURRENCY,
     options: Mapping[str, JsonValue] | None = None,
     on_start: Callable[[Run], None] | None = None,
+    sources: SourcePlan | None = None,
 ) -> ScanResult:
     """Scan one target in a case.
 
@@ -228,6 +236,7 @@ async def scan(
         limits=limits,
         concurrency=concurrency,
         keys=keys,
+        sources=sources,
     )
     try:
         async with gateway:
