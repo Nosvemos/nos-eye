@@ -10,6 +10,8 @@ See [docs/PLAN.md](docs/PLAN.md) for scope, design, and the phase plan, and [AGE
 
 ## Status
 
+Phase 7 (reports). `nos-eye report <case> --format html --out report.html` writes one HTML file that opens offline: a summary, every finding with its evidence, stored and inferred relations, a relation graph, the sources that could not be checked and why, and the method. `--format csv` (with `--table findings|relations|not-checked`) and `--format json` export the same data. Correlation rules link hosts that share an IP, domains named on one certificate, and domains with the same name server, and flag hosts seen only in old records; CDN, shared-hosting, and large DNS-provider infrastructure is never counted as evidence, and the rejected candidates are listed with the reason.
+
 Phase 6 (email). `nos-eye scan email someone@example.com --case <id>` checks the address syntax, the domain's MX, SPF, and DMARC records, the public Gravatar profile, and, with `HIBP_API_KEY`, the names of known breaches from Have I Been Pwned. No mail is sent and no login, sign-up, or password-reset page is contacted.
 
 Phase 5 (dorks). `nos-eye dorks domain example.com --case <id>` prints search links for 37 dorks and sends nothing; `--out links.html` writes them as a page. `--mode api --provider brave|mojeek` runs them through a search API with your own key. Exposure dorks (open directories, config files, admin pages) run only for a domain marked authorized in the case scope. `nos-eye dorks list` shows every dork.

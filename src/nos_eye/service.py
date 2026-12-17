@@ -354,6 +354,16 @@ async def run_dorks_api(
                     from_cache=entry.from_cache,
                     at=entry.at,
                 )
+            if result.reason and result.outcome not in (None, Outcome.FOUND, Outcome.NOT_FOUND):
+                db.insert_source_message(
+                    connection,
+                    run_id=run.id,
+                    source=provider.meta.name,
+                    entity=target,
+                    outcome=result.outcome,
+                    message=f"{result.dork.id}: {result.reason}",
+                    at=clock.now(),
+                )
             if not (save and provider.results_storable):
                 continue
             for hit in result.hits:

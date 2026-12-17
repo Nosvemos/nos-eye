@@ -29,6 +29,7 @@ from nos_eye.models import (
     Run,
     ScopeEntry,
     SourceCall,
+    SourceMessage,
 )
 from nos_eye.normalize import normalize, normalize_domain, normalize_ip
 
@@ -244,6 +245,18 @@ def _source_call(row: sqlite3.Row) -> SourceCall:
         outcome=Outcome(row["outcome"]),
         duration_ms=row["duration_ms"],
         from_cache=bool(row["from_cache"]),
+        at=from_db_time(row["at"]),
+    )
+
+
+def _source_message(row: sqlite3.Row) -> SourceMessage:
+    return SourceMessage(
+        id=row["id"],
+        run_id=row["run_id"],
+        source=row["source"],
+        entity=row["entity"],
+        outcome=Outcome(row["outcome"]),
+        message=row["message"],
         at=from_db_time(row["at"]),
     )
 
@@ -478,6 +491,26 @@ def insert_source_call(
     return _source_call(row)
 
 
+def insert_source_message(
+    connection: sqlite3.Connection,
+    *,
+    run_id: int,
+    source: str,
+    entity: str,
+    outcome: Outcome,
+    message: str,
+    at: datetime,
+) -> SourceMessage:
+    """Record why a source ended the way it did, for example a missing API key."""
+    row = _one(
+        connection,
+        "INSERT INTO source_messages (run_id, source, entity, outcome, message, at)"
+        " VALUES (?, ?, ?, ?, ?, ?) RETURNING *",
+        (run_id, source, entity, outcome.value, message, to_db_time(at)),
+    )
+    return _source_message(row)
+
+
 # --- Reading a run back -----------------------------------------------------------------
 
 
@@ -530,3 +563,52 @@ def list_run_relations(connection: sqlite3.Connection, run_id: int) -> list[Rela
 def list_run_source_calls(connection: sqlite3.Connection, run_id: int) -> list[SourceCall]:
     rows = connection.execute("SELECT * FROM source_calls WHERE run_id = ? ORDER BY id", (run_id,))
     return [_source_call(row) for row in rows]
+
+
+def list_run_source_messages(connection: sqlite3.Connection, run_id: int) -> list[SourceMessage]:
+    rows = connection.execute(
+        "SELECT * FROM source_messages WHERE run_id = ? ORDER BY id", (run_id,)
+    )
+    return [_source_message(row) for row in rows]
+
+
+# --- Reading a whole case back ----------------------------------------------------------
+
+
+def list_case_runs(connection: sqlite3.Connection, case_id: int) -> list[Run]:
+    rows = connection.execute("SELECT * FROM runs WHERE case_id = ? ORDER BY id", (case_id,))
+    return [_run(row) for row in rows]
+
+
+def list_case_entities(connection: sqlite3.Connection, case_id: int) -> list[Entity]:
+    rows = connection.execute("SELECT * FROM entities WHERE case_id = ? ORDER BY id", (case_id,))
+    return [_entity(row) for row in rows]
+
+
+def list_case_findings(connection: sqlite3.Connection, case_id: int) -> list[Finding]:
+    rows = connection.execute("SELECT * FROM findings WHERE case_id = ? ORDER BY id", (case_id,))
+    return [_finding(row) for row in rows]
+
+
+def list_case_relations(connection: sqlite3.Connection, case_id: int) -> list[Relation]:
+    rows = connection.execute("SELECT * FROM relations WHERE case_id = ? ORDER BY id", (case_id,))
+    return [_relation(row) for row in rows]
+
+
+def list_case_source_calls(connection: sqlite3.Connection, case_id: int) -> list[SourceCall]:
+    rows = connection.execute(
+        "SELECT source_calls.* FROM source_calls JOIN runs ON runs.id = source_calls.run_id"
+        " WHERE runs.case_id = ? ORDER BY source_calls.id",
+        (case_id,),
+    )
+    return [_source_call(row) for row in rows]
+
+
+def list_case_source_messages(connection: sqlite3.Connection, case_id: int) -> list[SourceMessage]:
+    rows = connection.execute(
+        "SELECT source_messages.* FROM source_messages"
+        " JOIN runs ON runs.id = source_messages.run_id"
+        " WHERE runs.case_id = ? ORDER BY source_messages.id",
+        (case_id,),
+    )
+    return [_source_message(row) for row in rows]

@@ -42,8 +42,11 @@ from nos_eye.models import Case, EntityType, Outcome
 from nos_eye.net.clock import Clock, SystemClock
 from nos_eye.net.dns import DnsResolver, RecordLookup, Resolver
 from nos_eye.normalize import NormalizationError, normalize, strip_control_characters
+from nos_eye.report.case import build_case_report
 from nos_eye.report.dorks import dork_report, dorks_html, print_dorks
+from nos_eye.report.html import case_html
 from nos_eye.report.scan import build_scan_report
+from nos_eye.report.tables import CsvTable, case_csv
 from nos_eye.report.terminal import print_scan_report
 from nos_eye.store import db
 from nos_eye.username.checker import site_connectors
@@ -757,6 +760,66 @@ def dorks_list() -> None:
             console.print(line)
             console.print(Text(f"    {dork.query}"))
     typer.echo(f"{len(dork_set.dorks)} dorks in {len(dork_set.categories())} categories.")
+
+
+# --- report -----------------------------------------------------------------------------
+
+
+class ReportFormat(StrEnum):
+    HTML = "html"
+    CSV = "csv"
+    JSON = "json"
+
+
+def write_text(out: Path, text: str) -> None:
+    try:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text, encoding="utf-8", newline="")
+    except OSError as exc:
+        _fail(f"cannot write {out}: {exc}")
+
+
+@app.command("report")
+def report(
+    ctx: typer.Context,
+    case_id: Annotated[int, typer.Argument(help="Case ID.")],
+    format_: Annotated[
+        ReportFormat, typer.Option("--format", help="html, csv, or json.")
+    ] = ReportFormat.HTML,
+    out: Annotated[
+        Path | None,
+        typer.Option(
+            "--out",
+            help="Write the report to this file instead of standard output.",
+            dir_okay=False,
+        ),
+    ] = None,
+    table: Annotated[
+        CsvTable, typer.Option("--table", help="For CSV: findings, relations, or not-checked.")
+    ] = CsvTable.FINDINGS,
+) -> None:
+    """Report everything a case holds: findings, relations, unchecked sources, and method."""
+    with _database(ctx) as connection:
+        case = service.require_case(connection, case_id)
+        data = build_case_report(connection, case, builtin_connectors(), _now())
+    if format_ is ReportFormat.HTML:
+        text = case_html(data)
+    elif format_ is ReportFormat.CSV:
+        text = case_csv(data, table)
+    else:
+        text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    if out is None:
+        typer.echo(text, nl=False)
+        return
+    write_text(out, text)
+    summary = data["summary"]
+    assert isinstance(summary, dict)
+    typer.echo(
+        f"Wrote the {format_.value} report of case {case.id} to {out}: "
+        f"{summary['findings']} findings, {summary['relations']} relations, "
+        f"{summary['inferred_relations']} inferred, "
+        f"{summary['sources_not_checked']} sources not checked."
+    )
 
 
 # --- purge ------------------------------------------------------------------------------

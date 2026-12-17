@@ -16,6 +16,7 @@ NOW = datetime(2026, 12, 17, 12, 0, tzinfo=UTC)
 
 EXPECTED_TABLES = {
     "cases",
+    "source_messages",
     "case_scope",
     "entities",
     "findings",
@@ -95,9 +96,31 @@ def _populate(connection: sqlite3.Connection, case_id: int) -> None:
         from_cache=False,
         at=NOW,
     )
+    db.insert_source_message(
+        connection,
+        run_id=run.id,
+        source="crtsh",
+        entity="example.com",
+        outcome=Outcome.BLOCKED,
+        message="crt.sh answered 429.",
+        at=NOW,
+    )
 
 
 # --- Migrations ---------------------------------------------------------------
+
+
+def test_upgrades_a_version_1_database_and_keeps_its_data(tmp_path: Path) -> None:
+    path = tmp_path / "v1.db"
+    connection = db.connect(path)
+    [first] = [m for m in db.load_migrations() if m.version == 1]
+    connection.executescript(f"BEGIN;\n{first.sql}\nPRAGMA user_version = 1;\nCOMMIT;")
+    case_id = _new_case(connection)
+
+    assert db.migrate(connection) == db.latest_version()
+
+    assert db.get_case(connection, case_id) is not None
+    assert "source_messages" in _user_tables(connection)
 
 
 def test_migrates_empty_database_to_latest_schema(tmp_path: Path) -> None:

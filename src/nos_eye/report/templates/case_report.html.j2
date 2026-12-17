@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="{{ csp }}">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nos-eye report: {{ r.case.name }}</title>
+<style>
+:root { color-scheme: light dark; --line: #8884; --muted: #6b7280; --accent: #0072B2; }
+* { box-sizing: border-box; }
+body { font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; margin: 0; }
+header, main, footer { max-width: 1200px; margin: 0 auto; padding: 0 1.25rem; }
+header { padding-top: 1.5rem; }
+h1 { font-size: 1.6rem; margin: 0 0 .25rem; }
+h2 { font-size: 1.25rem; margin: 2.5rem 0 .75rem; padding-bottom: .25rem; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.05rem; margin: 1.5rem 0 .5rem; }
+nav ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
+a { color: var(--accent); }
+a:focus, summary:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+.muted { color: var(--muted); }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .75rem; }
+.card { border: 1px solid var(--line); border-radius: 8px; padding: .6rem .8rem; }
+.card b { display: block; font-size: 1.5rem; }
+.warn { border-left: 4px solid #D55E00; padding: .5rem .9rem; background: #D55E0014; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+caption { text-align: left; font-weight: 600; padding: .25rem 0; }
+th, td { border-bottom: 1px solid var(--line); padding: .35rem .5rem; text-align: left; vertical-align: top; }
+th { position: sticky; top: 0; background: Canvas; }
+td { overflow-wrap: anywhere; }
+code { font: .85em ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.badge { display: inline-block; padding: 0 .45rem; border-radius: 999px; font-size: .8rem; border: 1px solid var(--line); }
+.confirmed { background: #009E7322; } .likely { background: #56B4E922; } .weak { background: #E69F0022; }
+.blocked, .error, .unknown { background: #D55E0022; } .skipped { background: #99999922; }
+.graph { width: 100%; height: auto; max-height: 80vh; border: 1px solid var(--line); border-radius: 8px; }
+.graph line { stroke: #888; stroke-width: 1.2; }
+.graph line.inferred { stroke: #D55E00; stroke-width: 1.6; }
+.graph text { font-size: 11px; fill: currentColor; }
+.legend { display: flex; flex-wrap: wrap; gap: .25rem 1rem; padding: 0; list-style: none; }
+.dot { display: inline-block; width: .8rem; height: .8rem; border-radius: 50%; vertical-align: middle; margin-right: .3rem; }
+footer { padding: 2rem 1.25rem 3rem; }
+@media print { nav, .graph { display: none; } th { position: static; } }
+</style>
+</head>
+<body>
+<header>
+<h1>{{ r.case.name }}</h1>
+<p class="muted">Case {{ r.case.id }} &middot; purpose: {{ r.case.purpose }} &middot; generated {{ r.generated_at }} by {{ r.tool }}</p>
+<nav aria-label="Report sections">
+<ul>
+<li><a href="#summary">Summary</a></li>
+<li><a href="#findings">Findings ({{ r.findings | length }})</a></li>
+<li><a href="#relations">Relations</a></li>
+<li><a href="#graph">Graph</a></li>
+<li><a href="#not-checked">Sources not checked ({{ r.not_checked | length }})</a></li>
+<li><a href="#method">Method</a></li>
+</ul>
+</nav>
+</header>
+<main>
+
+<section id="summary" aria-labelledby="summary-title">
+<h2 id="summary-title">Summary</h2>
+<div class="cards">
+<div class="card"><b>{{ r.summary.findings }}</b>findings</div>
+<div class="card"><b>{{ r.summary.entities }}</b>entities</div>
+<div class="card"><b>{{ r.summary.relations }}</b>stored relations</div>
+<div class="card"><b>{{ r.summary.inferred_relations }}</b>inferred relations</div>
+<div class="card"><b>{{ r.summary.runs }}</b>runs</div>
+<div class="card"><b>{{ r.summary.sources_not_checked }}</b>sources not checked</div>
+</div>
+{% if r.not_checked %}
+<p class="warn">{{ r.not_checked | length }} source(s) could not be checked. Their missing findings say nothing about the target. See <a href="#not-checked">Sources not checked</a>.</p>
+{% endif %}
+{% if r.summary.incomplete_runs %}
+<p class="warn">At least one run did not finish completely. See the runs below.</p>
+{% endif %}
+<h3>Findings by confidence</h3>
+<ul>
+{% for level, count in r.summary.findings_by_confidence.items() %}
+<li><span class="badge {{ level }}">{{ level }}</span> {{ count }}: {{ r.method.confidence[level] }}</li>
+{% else %}
+<li>No findings.</li>
+{% endfor %}
+</ul>
+<h3>Entities by type</h3>
+<p>{% for type, count in r.summary.entities_by_type.items() %}{{ type }}: {{ count }}{% if not loop.last %} &middot; {% endif %}{% else %}None.{% endfor %}</p>
+<table>
+<caption>Runs</caption>
+<thead><tr><th scope="col">Run</th><th scope="col">Target</th><th scope="col">Status</th><th scope="col">Started</th><th scope="col">Finished</th></tr></thead>
+<tbody>
+{% for run in r.runs %}
+<tr><td>{{ run.id }}</td><td>{{ run.options.get("kind", "scan") }} {{ run.options.get("target", "") }}</td><td>{{ run.status }}</td><td>{{ run.started_at }}</td><td>{{ run.finished_at or "" }}</td></tr>
+{% else %}
+<tr><td colspan="5">No runs yet.</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</section>
+
+<section id="findings" aria-labelledby="findings-title">
+<h2 id="findings-title">Findings</h2>
+<table>
+<thead><tr><th scope="col">#</th><th scope="col">Entity</th><th scope="col">Source</th><th scope="col">Kind</th><th scope="col">Confidence</th><th scope="col">Data</th><th scope="col">Evidence</th><th scope="col">Fetched</th></tr></thead>
+<tbody>
+{% for f in r.findings %}
+{% set data = f.data | compact %}
+<tr id="finding-{{ f.id }}">
+<td>{{ f.id }}</td>
+<td>{{ f.entity }}</td>
+<td>{{ f.source }}</td>
+<td>{{ f.kind }}</td>
+<td><span class="badge {{ f.confidence }}">{{ f.confidence }}</span><br><span class="muted">{{ f.confidence_reason }}</span></td>
+<td>{% if data | length > preview %}<details><summary><code>{{ data[:preview] }}&hellip;</code></summary><code>{{ data }}</code></details>{% else %}<code>{{ data }}</code>{% endif %}</td>
+<td>{{ f.evidence_url | link("evidence") }}</td>
+<td>{{ f.fetched_at }}</td>
+</tr>
+{% else %}
+<tr><td colspan="8">No findings.</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</section>
+
+<section id="relations" aria-labelledby="relations-title">
+<h2 id="relations-title">Relations</h2>
+<table>
+<caption>Inferred by correlation rules</caption>
+<thead><tr><th scope="col">Rule</th><th scope="col">Members</th><th scope="col">Via</th><th scope="col">Confidence</th><th scope="col">Why</th><th scope="col">Evidence</th></tr></thead>
+<tbody>
+{% for c in r.inferred %}
+<tr><td>{{ c.rule }}</td><td>{{ c.members | join(", ") }}</td><td>{{ c.via }}</td><td><span class="badge {{ c.confidence }}">{{ c.confidence }}</span></td><td>{{ c.reason }}</td>
+<td>{% for id in c.evidence %}<a href="#finding-{{ id }}">#{{ id }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</td></tr>
+{% else %}
+<tr><td colspan="6">No relations were inferred.</td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% if r.excluded %}
+<table>
+<caption>Candidates rejected as shared infrastructure</caption>
+<thead><tr><th scope="col">Rule</th><th scope="col">Shared value</th><th scope="col">Members</th><th scope="col">Why it is not evidence</th></tr></thead>
+<tbody>
+{% for x in r.excluded %}
+<tr><td>{{ x.rule }}</td><td>{{ x.value | link }}</td><td>{{ x.members | join(", ") }}</td><td>{{ x.reason }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% endif %}
+<table>
+<caption>Stored relations ({{ r.relations | length }})</caption>
+<thead><tr><th scope="col">From</th><th scope="col">Type</th><th scope="col">To</th><th scope="col">Evidence</th></tr></thead>
+<tbody>
+{% for rel in r.relations %}
+<tr><td>{{ rel.from }}</td><td>{{ rel.type }}</td><td>{{ rel.to }}</td><td><a href="#finding-{{ rel.finding }}">#{{ rel.finding }}</a></td></tr>
+{% else %}
+<tr><td colspan="4">No relations.</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</section>
+
+<section id="graph" aria-labelledby="graph-title">
+<h2 id="graph-title">Relation graph</h2>
+{% if graph.nodes %}
+<p class="muted">Solid lines are stored relations; dashed lines are inferred. Hover a node or line for its full name. The same data is in the tables above.</p>
+{% if graph.dropped %}<p class="warn">The graph shows the {{ graph.nodes | length }} best-connected nodes; {{ graph.dropped }} more are left out. The tables list everything.</p>{% endif %}
+<ul class="legend" aria-label="Node colors">
+{% for type, color in legend %}<li><span class="dot" style="background: {{ color }}"></span>{{ type }}</li>{% endfor %}
+</ul>
+{{ svg }}
+{% else %}
+<p>No relations to draw.</p>
+{% endif %}
+</section>
+
+<section id="not-checked" aria-labelledby="not-checked-title">
+<h2 id="not-checked-title">Sources not checked</h2>
+{% if r.not_checked %}
+<p>These sources were blocked, failed, gave an unclear answer, or were skipped. Their missing findings do not mean "not found".</p>
+<table>
+<thead><tr><th scope="col">Source</th><th scope="col">Status</th><th scope="col">Failed calls</th><th scope="col">Reasons</th></tr></thead>
+<tbody>
+{% for s in r.not_checked %}
+<tr><td>{{ s.name }}</td>
+<td>{% for status, count in s.statuses.items() %}<span class="badge {{ status }}">{{ status }}</span> {{ count }} {% endfor %}</td>
+<td>{{ s.failed_calls }} of {{ s.calls }}</td>
+<td>{% if s.reasons %}<ul>{% for reason in s.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>{% else %}<span class="muted">No reason recorded.</span>{% endif %}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% else %}
+<p>Every source that was called answered.</p>
+{% endif %}
+</section>
+
+<section id="method" aria-labelledby="method-title">
+<h2 id="method-title">Method</h2>
+{% for note in r.method.notes %}<p>{{ note }}</p>{% endfor %}
+<h3>Correlation rules</h3>
+<ul>{% for rule in r.method.rules %}<li><b>{{ rule.name }}</b>: {{ rule.description }}</li>{% endfor %}</ul>
+<h3>Confidence levels</h3>
+<ul>{% for level, meaning in r.method.confidence.items() %}<li><span class="badge {{ level }}">{{ level }}</span> {{ meaning }}</li>{% endfor %}</ul>
+<h3>Sources used</h3>
+<table>
+<thead><tr><th scope="col">Source</th><th scope="col">Calls</th><th scope="col">Outcomes</th><th scope="col">Findings</th><th scope="col">Terms</th><th scope="col">Commercial use</th></tr></thead>
+<tbody>
+{% for s in r.sources %}
+<tr><td>{{ s.name }}</td><td>{{ s.calls }}</td><td>{% for o, n in s.outcomes.items() %}{{ o }}: {{ n }}{% if not loop.last %}, {% endif %}{% endfor %}</td><td>{{ s.findings }}</td><td>{{ s.terms_url | link("terms") }}</td><td>{{ s.commercial_use or "" }}</td></tr>
+{% else %}
+<tr><td colspan="6">No sources were called.</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</section>
+</main>
+<footer class="muted">
+<p>Generated by {{ r.tool }}. This report holds data about the case target; keep it as private as the case itself. The case expires on {{ r.case.expires_at }}.</p>
+</footer>
+</body>
+</html>

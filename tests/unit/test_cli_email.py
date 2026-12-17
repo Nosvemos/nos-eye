@@ -129,3 +129,25 @@ def test_invalid_address_is_a_usage_error(tmp_path: Path, address: str) -> None:
     result, _, calls = scan(tmp_path, address)
     assert result.exit_code == 2
     assert calls == []
+
+
+class TestCaseReportAfterScan:
+    """A source skipped during a scan stays visible in the case report later."""
+
+    @pytest.fixture
+    def keys(self) -> dict[str, str]:
+        return {}
+
+    def test_skipped_source_and_reason_reach_the_case_report(self, tmp_path: Path) -> None:
+        result, _, _ = scan(tmp_path, "someone@example.com")
+        assert result.exit_code == 0, result.output
+        out = runner.invoke(
+            cli.app, ["--db", str(tmp_path / "cli.db"), "report", "1", "--format", "json"]
+        )
+        assert out.exit_code == 0, out.output
+        data = json.loads(out.output)
+        [hibp] = [entry for entry in data["not_checked"] if entry["name"] == "hibp"]
+        assert hibp["statuses"] == {"skipped": 1}
+        assert hibp["reasons"] == ["someone@example.com: Set HIBP_API_KEY to use hibp."]
+        html = runner.invoke(cli.app, ["--db", str(tmp_path / "cli.db"), "report", "1"])
+        assert "Set HIBP_API_KEY to use hibp." in html.output

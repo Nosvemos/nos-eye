@@ -16,6 +16,7 @@ dependencies = [
     "pyyaml>=6.0",
     "httpx>=0.28",
     "dnspython>=2.6",
+    "jinja2>=3.1",
 ]
 
 [project.optional-dependencies]
@@ -37,7 +38,7 @@ version = { attr = "nos_eye.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-nos_eye = ["py.typed", "store/migrations/*.sql", "username/data/*.json", "dorks/data/*.yaml"]
+nos_eye = ["py.typed", "store/migrations/*.sql", "username/data/*.json", "dorks/data/*.yaml", "report/templates/*.j2"]
 
 [tool.ruff]
 line-length = 100

@@ -288,6 +288,16 @@ class Engine:
                         finding_id=row.id,
                     )
             self._store_calls(job, result, entries)
+            if result.message is not None and result.outcome is not Outcome.NOT_FOUND:
+                db.insert_source_message(
+                    self._db,
+                    run_id=self._run_id,
+                    source=job.source,
+                    entity=job.entity.normalized,
+                    outcome=result.outcome,
+                    message=result.message,
+                    at=self._clock.now(),
+                )
 
     def _store_calls(self, job: _Job, result: Result, entries: Sequence[AuditEntry]) -> None:
         if not entries:

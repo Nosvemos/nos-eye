@@ -117,3 +117,15 @@ class SourceCall(_Record):
     duration_ms: int
     from_cache: bool
     at: AwareDatetime
+
+
+class SourceMessage(_Record):
+    """Why a source ended the way it did for one entity."""
+
+    id: int
+    run_id: int
+    source: str
+    entity: str
+    outcome: Outcome
+    message: str
+    at: AwareDatetime
