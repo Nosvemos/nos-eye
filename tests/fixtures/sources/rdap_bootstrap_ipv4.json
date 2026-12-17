@@ -1,0 +1,8 @@
+{
+  "version": "1.0",
+  "publication": "2026-12-01T00:00:00Z",
+  "description": "Invented RDAP bootstrap file for tests.",
+  "services": [
+    [["93.0.0.0/8"], ["https://rdap.ripe.example/"]]
+  ]
+}

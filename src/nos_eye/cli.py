@@ -5,8 +5,10 @@ Exit codes: 0 success, 1 error, 2 incorrect usage, 3 partial result.
 
 from __future__ import annotations
 
+import asyncio
+import json
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -20,11 +22,20 @@ from rich.text import Text
 
 from nos_eye import __version__, service
 from nos_eye.config import DB_ENV_VAR, default_db_path
+from nos_eye.connectors.base import Connector
+from nos_eye.connectors.registry import builtin_connectors
+from nos_eye.engine import DEFAULT_DEPTH, DEFAULT_MAX_ENTITIES, DEFAULT_MAX_REQUESTS, ScanLimits
 from nos_eye.models import Case, EntityType
+from nos_eye.net.clock import Clock, SystemClock
+from nos_eye.net.dns import DnsResolver, RecordLookup, Resolver
 from nos_eye.normalize import NormalizationError, strip_control_characters
+from nos_eye.report.scan import build_scan_report
+from nos_eye.report.terminal import print_scan_report
 from nos_eye.store import db
 
 EXIT_ERROR = 1
+EXIT_PARTIAL = 3
+MAX_DEPTH = 5
 
 app = typer.Typer(
     name="nos-eye",
@@ -34,8 +45,10 @@ app = typer.Typer(
 )
 case_app = typer.Typer(help="Create, list, and delete cases.", no_args_is_help=True)
 scope_app = typer.Typer(help="Manage what a case may scan.", no_args_is_help=True)
+scan_app = typer.Typer(help="Scan a target within a case.", no_args_is_help=True)
 app.add_typer(case_app, name="case")
 app.add_typer(scope_app, name="scope")
+app.add_typer(scan_app, name="scan")
 
 
 @dataclass(frozen=True)
@@ -250,6 +263,83 @@ def scope_list(
             entry.kind.value, Text(_clean(entry.value)), "yes" if entry.authorized else "no"
         )
     _console().print(table)
+
+
+# --- scan -------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ScanEnvironment:
+    """What a scan talks to. Tests replace `scan_environment` to avoid the network."""
+
+    resolver: Resolver
+    lookup: RecordLookup
+    clock: Clock
+    connectors: Mapping[str, Connector]
+
+
+def scan_environment() -> ScanEnvironment:
+    resolver = DnsResolver()
+    return ScanEnvironment(
+        resolver=resolver, lookup=resolver, clock=SystemClock(), connectors=builtin_connectors()
+    )
+
+
+@scan_app.command("domain")
+def scan_domain(
+    ctx: typer.Context,
+    value: Annotated[str, typer.Argument(help="The domain, e.g. example.com.")],
+    case_id: Annotated[int, typer.Option("--case", help="Case ID. Required.")],
+    depth: Annotated[
+        int, typer.Option(help="How many steps to follow from the target.", min=0, max=MAX_DEPTH)
+    ] = DEFAULT_DEPTH,
+    max_entities: Annotated[
+        int, typer.Option(help="Stop recording new entities after this many.", min=1)
+    ] = DEFAULT_MAX_ENTITIES,
+    max_requests: Annotated[
+        int, typer.Option(help="Send at most this many HTTP requests.", min=0)
+    ] = DEFAULT_MAX_REQUESTS,
+    out: Annotated[
+        Path | None,
+        typer.Option("--out", help="Write the JSON report to this file.", dir_okay=False),
+    ] = None,
+) -> None:
+    """Scan a domain: DNS, certificates, registration data, and archived URLs.
+
+    The domain is added to the case scope if it is not there yet. Exit code 3
+    means the scan finished, but some sources failed or a limit cut it short.
+    """
+    environment = scan_environment()
+    limits = ScanLimits(depth=depth, max_entities=max_entities, max_requests=max_requests)
+    with _database(ctx) as connection:
+        case = service.require_case(connection, case_id)
+        try:
+            result = asyncio.run(
+                service.scan(
+                    connection,
+                    case_id=case.id,
+                    kind=EntityType.DOMAIN,
+                    value=value,
+                    resolver=environment.resolver,
+                    lookup=environment.lookup,
+                    clock=environment.clock,
+                    connectors=environment.connectors,
+                    limits=limits,
+                )
+            )
+        except KeyboardInterrupt:
+            typer.echo("Scan interrupted. The findings collected so far are kept.", err=True)
+            raise typer.Exit(EXIT_PARTIAL) from None
+        report = build_scan_report(connection, case, result, environment.connectors)
+    print_scan_report(_console(), report)
+    if out is not None:
+        try:
+            out.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+        except OSError as exc:
+            _fail(f"cannot write report {out}: {exc}")
+        typer.echo(f"Report written to {_clean(str(out))}")
+    if result.run.status != service.RunStatus.COMPLETED:
+        raise typer.Exit(EXIT_PARTIAL)
 
 
 # --- purge ------------------------------------------------------------------------------

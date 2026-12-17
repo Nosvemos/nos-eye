@@ -49,3 +49,13 @@ class TooManyRedirectsError(GatewayError):
 
 class MalformedResponseError(GatewayError):
     """The response body could not be parsed."""
+
+
+class UnexpectedStatusError(GatewayError):
+    """The source answered with a status code the connector cannot interpret."""
+
+
+class BudgetExhaustedError(GatewayError):
+    """The scan's request budget is used up, so the request was not sent."""
+
+    outcome: ClassVar[Outcome] = Outcome.SKIPPED

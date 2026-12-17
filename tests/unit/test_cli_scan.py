@@ -1,0 +1,148 @@
+"""Phase 3 acceptance through the command line, with every source mocked.
+
+`nos-eye scan domain example.com` returns results, and every finding has a
+source and a time. When crt.sh is down, the scan still completes, the exit
+code is 3, and the report shows crt.sh as `error`.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+import respx
+from fakes import FakeClock
+from scanning import scan_lookup, scan_routes, source_resolver
+from typer.testing import CliRunner, Result
+
+from nos_eye import cli
+from nos_eye.connectors.registry import builtin_connectors
+
+runner = CliRunner()
+
+
+@pytest.fixture(autouse=True)
+def _offline(monkeypatch: pytest.MonkeyPatch) -> None:
+    def environment() -> cli.ScanEnvironment:
+        return cli.ScanEnvironment(
+            resolver=source_resolver(),
+            lookup=scan_lookup(),
+            clock=FakeClock(),
+            connectors=builtin_connectors(),
+        )
+
+    monkeypatch.setattr(cli, "scan_environment", environment)
+
+
+@pytest.fixture
+def db_path(tmp_path: Path) -> Path:
+    return tmp_path / "cli.db"
+
+
+def run(
+    db_path: Path, args: Sequence[str], *, crtsh: dict[str, Any] | Exception | None = None
+) -> Result:
+    with respx.mock(assert_all_called=False) as mock:
+        scan_routes(mock, crtsh=crtsh)
+        return runner.invoke(cli.app, ["--db", str(db_path), *args])
+
+
+def create_case(db_path: Path) -> int:
+    result = runner.invoke(
+        cli.app, ["--db", str(db_path), "case", "create", "Own domain", "--purpose", "self-audit"]
+    )
+    assert result.exit_code == 0, result.output
+    with sqlite3.connect(db_path) as raw:
+        return int(raw.execute("SELECT max(id) FROM cases").fetchone()[0])
+
+
+def test_scan_returns_results_with_source_and_time(db_path: Path, tmp_path: Path) -> None:
+    case_id = create_case(db_path)
+    out = tmp_path / "report.json"
+    result = run(
+        db_path, ["scan", "domain", "example.com", "--case", str(case_id), "--out", str(out)]
+    )
+    assert result.exit_code == 0, result.output
+    assert "crtsh" in result.output
+    assert "completed" in result.output
+
+    report = json.loads(out.read_text(encoding="utf-8"))
+    assert report["run"]["status"] == "completed"
+    assert report["target"]["target"] == "example.com"
+    assert report["findings"]
+    for finding in report["findings"]:
+        assert finding["source"]
+        assert finding["fetched_at"]
+        assert finding["entity"]
+    statuses = {source["name"]: source["status"] for source in report["sources"]}
+    assert statuses == {
+        "crtsh": "found",
+        "dns": "found",
+        "internetdb": "found",
+        "rdap": "found",
+        "wayback": "found",
+    }
+    assert report["limits"]["reached"] == []
+    assert report["limits"]["requests_used"] > 0
+
+
+def test_crtsh_down_exits_3_and_reports_error(db_path: Path, tmp_path: Path) -> None:
+    case_id = create_case(db_path)
+    out = tmp_path / "report.json"
+    result = run(
+        db_path,
+        ["scan", "domain", "example.com", "--case", str(case_id), "--out", str(out)],
+        crtsh={"status_code": 502},
+    )
+    assert result.exit_code == 3, result.output
+    report = json.loads(out.read_text(encoding="utf-8"))
+    assert report["run"]["status"] == "partial"
+    statuses = {source["name"]: source["status"] for source in report["sources"]}
+    assert statuses["crtsh"] == "error"
+    assert statuses["certspotter"] == "found"
+    assert all(finding["source"] and finding["fetched_at"] for finding in report["findings"])
+    assert any("crt.sh answered with status 502" in m["message"] for m in report["messages"])
+
+
+def test_crtsh_unreachable_exits_3(db_path: Path, tmp_path: Path) -> None:
+    case_id = create_case(db_path)
+    out = tmp_path / "report.json"
+    result = run(
+        db_path,
+        ["scan", "domain", "example.com", "--case", str(case_id), "--out", str(out)],
+        crtsh=httpx.ConnectError("refused"),
+    )
+    assert result.exit_code == 3, result.output
+    report = json.loads(out.read_text(encoding="utf-8"))
+    statuses = {source["name"]: source["status"] for source in report["sources"]}
+    assert statuses["crtsh"] == "error"
+
+
+def test_case_is_required(db_path: Path) -> None:
+    result = run(db_path, ["scan", "domain", "example.com"])
+    assert result.exit_code == 2
+    assert "--case" in result.output
+
+
+def test_unknown_case_is_an_error(db_path: Path) -> None:
+    result = run(db_path, ["scan", "domain", "example.com", "--case", "42"])
+    assert result.exit_code == 1
+    assert "Case 42 does not exist" in result.output
+
+
+@pytest.mark.parametrize("value", ["not a domain", "http://example.com/", "192.0.2.1"])
+def test_invalid_domain_is_a_usage_error(db_path: Path, value: str) -> None:
+    case_id = create_case(db_path)
+    result = run(db_path, ["scan", "domain", value, "--case", str(case_id)])
+    assert result.exit_code == 2, result.output
+
+
+def test_depth_is_bounded(db_path: Path) -> None:
+    case_id = create_case(db_path)
+    result = run(db_path, ["scan", "domain", "example.com", "--case", str(case_id), "--depth", "9"])
+    assert result.exit_code == 2

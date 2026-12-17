@@ -1,0 +1,51 @@
+{
+  "objectClassName": "domain",
+  "handle": "1000001_DOMAIN_COM-EXAMPLE",
+  "ldhName": "EXAMPLE.COM",
+  "status": ["client delete prohibited", "client transfer prohibited"],
+  "events": [
+    {"eventAction": "registration", "eventDate": "1995-08-14T04:00:00Z"},
+    {"eventAction": "expiration", "eventDate": "2027-08-13T04:00:00Z"},
+    {"eventAction": "last changed", "eventDate": "2026-08-14T07:01:44Z"}
+  ],
+  "entities": [
+    {
+      "objectClassName": "entity",
+      "handle": "9999",
+      "roles": ["registrar"],
+      "publicIds": [{"type": "IANA Registrar ID", "identifier": "9999"}],
+      "vcardArray": ["vcard", [
+        ["version", {}, "text", "4.0"],
+        ["fn", {}, "text", "Example Registrar, Inc."]
+      ]],
+      "entities": [
+        {
+          "objectClassName": "entity",
+          "roles": ["abuse"],
+          "vcardArray": ["vcard", [
+            ["version", {}, "text", "4.0"],
+            ["fn", {}, "text", "Abuse Desk"],
+            ["tel", {"type": "voice"}, "uri", "tel:+1.5555550100"],
+            ["email", {}, "text", "abuse@registrar.example"]
+          ]]
+        }
+      ]
+    },
+    {
+      "objectClassName": "entity",
+      "handle": "C-1",
+      "roles": ["registrant"],
+      "vcardArray": ["vcard", [
+        ["version", {}, "text", "4.0"],
+        ["fn", {}, "text", "Jane Example"],
+        ["kind", {}, "text", "individual"],
+        ["adr", {}, "text", ["", "", "1 Example Street", "Exampleton", "", "00000", "US"]]
+      ]]
+    }
+  ],
+  "nameservers": [
+    {"objectClassName": "nameserver", "ldhName": "NS1.EXAMPLE.NET"},
+    {"objectClassName": "nameserver", "ldhName": "NS2.EXAMPLE.NET"}
+  ],
+  "secureDNS": {"delegationSigned": true}
+}

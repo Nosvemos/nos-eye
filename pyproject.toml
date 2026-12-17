@@ -54,6 +54,8 @@ mypy_path = "src"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Shared test doubles, importable from every test folder.
+pythonpath = ["tests/support"]
 addopts = "-ra --strict-markers -m 'not live'"
 markers = [
     "live: sends real network requests; run manually with `pytest -m live`",

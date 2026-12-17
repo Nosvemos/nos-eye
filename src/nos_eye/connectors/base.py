@@ -1,0 +1,207 @@
+"""The connector contract (PLAN.md, section 6).
+
+A connector turns one entity into findings. It reaches the network only through
+`ctx.http` and `ctx.dns`, never writes to the database, and reports how each
+call ended with a `Result`.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import AsyncIterator, Mapping
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from typing import Literal, Protocol
+
+import httpx
+from pydantic import JsonValue
+
+from nos_eye.models import Confidence, Entity, EntityType, Outcome
+from nos_eye.net.clock import Clock
+from nos_eye.net.dns import RecordLookup
+from nos_eye.net.errors import BlockedError, GatewayError, UnexpectedStatusError
+from nos_eye.net.gateway import (
+    DEFAULT_MAX_BYTES,
+    DEFAULT_TIMEOUT,
+    AuditEntry,
+    AuditSink,
+    Response,
+    SourceHttp,
+    SourcePolicy,
+    Storage,
+)
+from nos_eye.net.limiter import Rate
+from nos_eye.normalize import NormalizationError, normalize
+
+CommercialUse = Literal["allowed", "forbidden", "unverified"]
+
+
+@dataclass(frozen=True)
+class ConnectorMeta:
+    """What a source is, what it may contact, and the rules recorded in docs/sources.md."""
+
+    name: str
+    accepts: frozenset[EntityType]
+    produces: frozenset[EntityType]
+    hosts: frozenset[str]
+    rate: Rate
+    api_key_env: str | None
+    key_required: bool
+    storage: Storage
+    commercial_use: CommercialUse
+    terms_url: str | None
+    terms_checked_on: date
+    timeout: float = DEFAULT_TIMEOUT
+    max_bytes: int = DEFAULT_MAX_BYTES
+
+    def policy(self) -> SourcePolicy | None:
+        """The gateway policy for this source, or None if it makes no HTTP requests."""
+        if not self.hosts:
+            return None
+        return SourcePolicy(
+            name=self.name,
+            hosts=self.hosts,
+            storage=self.storage,
+            rate=self.rate,
+            timeout=self.timeout,
+            max_bytes=self.max_bytes,
+        )
+
+
+@dataclass(frozen=True)
+class EntityRef:
+    """An entity by type and normalized value, before it has a database row."""
+
+    type: EntityType
+    value: str
+
+    @classmethod
+    def of(cls, entity_type: EntityType, value: str) -> EntityRef:
+        """Normalize a value. Raises NormalizationError if it is not valid."""
+        return cls(entity_type, normalize(entity_type, value))
+
+    @classmethod
+    def maybe(cls, entity_type: EntityType, value: object) -> EntityRef | None:
+        """Like `of`, but returns None for values a source got wrong."""
+        if not isinstance(value, str):
+            return None
+        try:
+            return cls.of(entity_type, value)
+        except NormalizationError:
+            return None
+
+
+@dataclass(frozen=True)
+class Link:
+    """A relation from a finding's subject to another entity, backed by that finding."""
+
+    type: str
+    target: EntityRef
+
+
+@dataclass(frozen=True)
+class NewFinding:
+    """A finding as a connector reports it. The engine stores it."""
+
+    subject: EntityRef
+    kind: str
+    data: Mapping[str, JsonValue]
+    evidence_url: str | None
+    fetched_at: datetime
+    confidence: Confidence
+    confidence_reason: str
+    links: tuple[Link, ...] = ()
+
+
+@dataclass(frozen=True)
+class Result:
+    """One outcome and the findings that support it.
+
+    `message` explains outcomes other than found and not_found. Like gateway
+    messages, it names hosts only.
+    """
+
+    outcome: Outcome
+    findings: tuple[NewFinding, ...] = ()
+    message: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.findings and self.outcome is not Outcome.FOUND:
+            raise ValueError("Only a found result carries findings.")
+
+
+class AuditedDns:
+    """`ctx.dns`: record lookups that leave an audit entry like HTTP calls do."""
+
+    def __init__(
+        self, lookup: RecordLookup, *, source: str, clock: Clock, audit: AuditSink
+    ) -> None:
+        self._lookup = lookup
+        self._source = source
+        self._clock = clock
+        self._audit = audit
+
+    async def query(self, name: str, rdtype: str, *, audit_host: str) -> list[str]:
+        """Look up records. `audit_host` is the name recorded in the audit log."""
+        started = self._clock.monotonic()
+        outcome: Outcome | None = None
+        try:
+            return await self._lookup.query(name, rdtype)
+        except GatewayError as error:
+            outcome = error.outcome
+            raise
+        finally:
+            self._audit.record(
+                AuditEntry(
+                    source=self._source,
+                    host=audit_host,
+                    status=None,
+                    outcome=outcome,
+                    duration_ms=max(0, round((self._clock.monotonic() - started) * 1000)),
+                    from_cache=False,
+                    at=self._clock.now(),
+                )
+            )
+
+
+@dataclass
+class Context:
+    """What a connector receives. `http` is None for sources without HTTP hosts."""
+
+    http: SourceHttp | None
+    dns: AuditedDns
+    clock: Clock
+    logger: logging.Logger = field(default_factory=lambda: logging.getLogger("nos_eye.connectors"))
+
+    def require_http(self) -> SourceHttp:
+        if self.http is None:
+            raise RuntimeError("This connector has no HTTP hosts.")
+        return self.http
+
+
+class Connector(Protocol):
+    meta: ConnectorMeta
+
+    def run(self, entity: Entity, ctx: Context) -> AsyncIterator[Result]: ...
+
+
+def ref(entity: Entity) -> EntityRef:
+    return EntityRef(entity.type, entity.normalized)
+
+
+def check_status(response: Response, *, allowed: frozenset[int] = frozenset({200})) -> None:
+    """Raise the right GatewayError for a status the connector does not handle."""
+    if response.status in allowed:
+        return
+    host = _host(response.url)
+    if response.status in (401, 403):
+        raise BlockedError(
+            f"{host} refused the request ({response.status}).", host=host, status=response.status
+        )
+    raise UnexpectedStatusError(
+        f"{host} answered with status {response.status}.", host=host, status=response.status
+    )
+
+
+def _host(url: str) -> str:
+    return httpx.URL(url).host

@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 import sqlite3
+from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from nos_eye.models import Case, EntityType, ScopeEntry
-from nos_eye.normalize import has_control_characters
+from nos_eye.connectors.base import Connector
+from nos_eye.engine import FAILED, Engine, ScanLimits, ScanStats
+from nos_eye.models import Case, EntityType, Run, ScopeEntry
+from nos_eye.net.clock import Clock
+from nos_eye.net.dns import RecordLookup, Resolver
+from nos_eye.net.gateway import Gateway
+from nos_eye.normalize import NormalizationError, has_control_characters, normalize
 from nos_eye.store import db
 
 DEFAULT_RETENTION = timedelta(days=90)
@@ -116,3 +124,119 @@ def expired_cases(connection: sqlite3.Connection, now: datetime) -> list[Case]:
 
 def purge_expired(connection: sqlite3.Connection, now: datetime) -> list[Case]:
     return db.purge_expired(connection, now)
+
+
+# --- Scans ------------------------------------------------------------------------------
+
+
+class RunStatus:
+    RUNNING = "running"
+    COMPLETED = "completed"
+    PARTIAL = "partial"
+    INTERRUPTED = "interrupted"
+    FAILED = "failed"
+
+
+@dataclass(frozen=True)
+class ScanResult:
+    run: Run
+    stats: ScanStats
+    limits: ScanLimits
+    requests_used: int
+    request_limit_reached: bool
+
+    @property
+    def limits_reached(self) -> list[str]:
+        """The budget limits that cut the scan short, plus the depth limit if it applied."""
+        reached = []
+        if self.stats.beyond_depth:
+            reached.append("depth")
+        if self.stats.entity_limit_reached:
+            reached.append("max_entities")
+        if self.request_limit_reached:
+            reached.append("max_requests")
+        return reached
+
+
+async def scan(
+    connection: sqlite3.Connection,
+    *,
+    case_id: int,
+    kind: EntityType,
+    value: str,
+    resolver: Resolver,
+    lookup: RecordLookup,
+    clock: Clock,
+    connectors: Mapping[str, Connector],
+    limits: ScanLimits,
+) -> ScanResult:
+    """Scan one target in a case.
+
+    The target is added to the case scope if it is not there yet, without
+    marking it authorized. Results are stored as they arrive. If the scan is
+    cancelled, the run is marked interrupted and the cancellation goes on.
+    """
+    require_case(connection, case_id)
+    try:
+        target = normalize(kind, value)
+    except NormalizationError as error:
+        raise InputError(str(error)) from None
+    now = clock.now()
+    with db.transaction(connection):
+        scope = db.list_scope(connection, case_id)
+        if not any(entry.kind is kind and entry.value == target for entry in scope):
+            db.add_scope(connection, case_id, kind, target, authorized=False)
+            scope = db.list_scope(connection, case_id)
+        root = db.upsert_entity(connection, case_id, kind, target, now)
+        run = db.insert_run(
+            connection,
+            case_id,
+            started_at=now,
+            options={
+                "kind": kind.value,
+                "target": target,
+                "depth": limits.depth,
+                "max_entities": limits.max_entities,
+                "max_requests": limits.max_requests,
+            },
+            status=RunStatus.RUNNING,
+        )
+    gateway = Gateway(resolver=resolver, clock=clock, max_requests=limits.max_requests)
+    engine = Engine(
+        connection,
+        case_id=case_id,
+        run_id=run.id,
+        gateway=gateway,
+        lookup=lookup,
+        clock=clock,
+        connectors=connectors,
+        scope=scope,
+        limits=limits,
+    )
+    try:
+        async with gateway:
+            stats = await engine.run(root)
+    except asyncio.CancelledError:
+        _finish(connection, run.id, clock, RunStatus.INTERRUPTED)
+        raise
+    except BaseException:
+        _finish(connection, run.id, clock, RunStatus.FAILED)
+        raise
+    partial = (
+        any(stats.outcomes.get(outcome) for outcome in FAILED)
+        or stats.entity_limit_reached
+        or gateway.request_limit_reached
+    )
+    status = RunStatus.PARTIAL if partial else RunStatus.COMPLETED
+    return ScanResult(
+        run=_finish(connection, run.id, clock, status),
+        stats=stats,
+        limits=limits,
+        requests_used=gateway.requests_used,
+        request_limit_reached=gateway.request_limit_reached,
+    )
+
+
+def _finish(connection: sqlite3.Connection, run_id: int, clock: Clock, status: str) -> Run:
+    with db.transaction(connection):
+        return db.finish_run(connection, run_id, finished_at=clock.now(), status=status)

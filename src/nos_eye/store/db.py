@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -476,3 +476,57 @@ def insert_source_call(
         ),
     )
     return _source_call(row)
+
+
+# --- Reading a run back -----------------------------------------------------------------
+
+
+def finish_run(
+    connection: sqlite3.Connection, run_id: int, *, finished_at: datetime, status: str
+) -> Run:
+    row = _one(
+        connection,
+        "UPDATE runs SET finished_at = ?, status = ? WHERE id = ? RETURNING *",
+        (to_db_time(finished_at), status, run_id),
+    )
+    return _run(row)
+
+
+def get_run(connection: sqlite3.Connection, run_id: int) -> Run | None:
+    row = connection.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
+    return None if row is None else _run(row)
+
+
+def get_entities(connection: sqlite3.Connection, ids: Iterable[int]) -> list[Entity]:
+    wanted = sorted(set(ids))
+    entities: list[Entity] = []
+    # SQLite limits the number of parameters, so ask in chunks.
+    for start in range(0, len(wanted), 500):
+        chunk = wanted[start : start + 500]
+        marks = ", ".join("?" * len(chunk))
+        rows = connection.execute(
+            f"SELECT * FROM entities WHERE id IN ({marks}) ORDER BY id",
+            tuple(chunk),
+        )
+        entities.extend(_entity(row) for row in rows)
+    return entities
+
+
+def list_run_findings(connection: sqlite3.Connection, run_id: int) -> list[Finding]:
+    rows = connection.execute("SELECT * FROM findings WHERE run_id = ? ORDER BY id", (run_id,))
+    return [_finding(row) for row in rows]
+
+
+def list_run_relations(connection: sqlite3.Connection, run_id: int) -> list[Relation]:
+    """Relations whose evidence was found in this run."""
+    rows = connection.execute(
+        "SELECT relations.* FROM relations JOIN findings ON findings.id = relations.finding_id"
+        " WHERE findings.run_id = ? ORDER BY relations.id",
+        (run_id,),
+    )
+    return [_relation(row) for row in rows]
+
+
+def list_run_source_calls(connection: sqlite3.Connection, run_id: int) -> list[SourceCall]:
+    rows = connection.execute("SELECT * FROM source_calls WHERE run_id = ? ORDER BY id", (run_id,))
+    return [_source_call(row) for row in rows]

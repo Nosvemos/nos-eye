@@ -9,7 +9,8 @@ For each request the gateway:
 - honors Retry-After on 429 and 503, retries at most twice, then reports `blocked`;
 - enforces a total time limit and a response size limit;
 - caches responses on disk only for sources with storage="allowed";
-- records every exchange in the audit log by host, never by URL.
+- records every exchange in the audit log by host, never by URL;
+- stops sending once the scan's request budget is used up.
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ import hashlib
 import json
 import logging
 import re
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from email.message import Message
@@ -36,6 +37,7 @@ from nos_eye.net.clock import Clock, SystemClock
 from nos_eye.net.dns import IPAddress, Resolver
 from nos_eye.net.errors import (
     BlockedError,
+    BudgetExhaustedError,
     ConnectionFailedError,
     GatewayError,
     MalformedResponseError,
@@ -181,9 +183,12 @@ class Gateway:
         cache: ResponseCache | None = None,
         audit: AuditSink | None = None,
         max_connections_per_host: int = MAX_CONNECTIONS_PER_HOST,
+        max_requests: int | None = None,
     ) -> None:
         if max_connections_per_host < 1:
             raise ValueError("At least one connection per host is needed.")
+        if max_requests is not None and max_requests < 0:
+            raise ValueError("The request budget must not be negative.")
         self.resolver = resolver
         self.clock: Clock = clock or SystemClock()
         self.cache = cache
@@ -192,12 +197,35 @@ class Gateway:
         self._clients: dict[str, httpx.AsyncClient] = {}
         self._slots: dict[str, asyncio.Semaphore] = {}
         self._limiters: dict[tuple[str, str], RateLimiter] = {}
+        self.max_requests = max_requests
+        self.requests_used = 0
+        self.request_limit_reached = False
 
-    def for_source(self, policy: SourcePolicy, *, api_key: str | None = None) -> SourceHttp:
-        """The HTTP client a connector receives as `ctx.http`."""
+    def for_source(
+        self,
+        policy: SourcePolicy,
+        *,
+        api_key: str | None = None,
+        audit: AuditSink | None = None,
+    ) -> SourceHttp:
+        """The HTTP client a connector receives as `ctx.http`.
+
+        `audit` receives this client's entries in addition to the gateway's sink,
+        so the engine can tell which exchanges belong to which connector run.
+        """
         if api_key:
             register_secret(api_key)
-        return SourceHttp(self, policy, api_key)
+        return SourceHttp(self, policy, api_key, audit)
+
+    def take_request(self, host: str) -> None:
+        """Count one request against the budget, or refuse it when none is left."""
+        if self.max_requests is not None and self.requests_used >= self.max_requests:
+            self.request_limit_reached = True
+            raise BudgetExhaustedError(
+                f"The request budget ({self.max_requests}) is used up; {host} was not contacted.",
+                host=host,
+            )
+        self.requests_used += 1
 
     async def aclose(self) -> None:
         clients = list(self._clients.values())
@@ -250,7 +278,7 @@ class Gateway:
             self._limiters[key] = limiter
         return limiter
 
-    def record(self, entry: AuditEntry) -> None:
+    def record(self, entry: AuditEntry, extra: AuditSink | None = None) -> None:
         logger.info(
             "source=%s host=%s status=%s outcome=%s duration_ms=%d from_cache=%s",
             entry.source,
@@ -262,15 +290,24 @@ class Gateway:
         )
         if self.audit is not None:
             self.audit.record(entry)
+        if extra is not None:
+            extra.record(entry)
 
 
 class SourceHttp:
     """HTTP access for one source, limited to that source's policy."""
 
-    def __init__(self, gateway: Gateway, policy: SourcePolicy, api_key: str | None) -> None:
+    def __init__(
+        self,
+        gateway: Gateway,
+        policy: SourcePolicy,
+        api_key: str | None,
+        audit: AuditSink | None = None,
+    ) -> None:
         self._gateway = gateway
         self.policy = policy
         self.api_key = api_key
+        self._audit = audit
 
     @property
     def _uses_cache(self) -> bool:
@@ -286,14 +323,22 @@ class SourceHttp:
         *,
         params: Mapping[str, str] | None = None,
         headers: Mapping[str, str] | None = None,
+        extra_hosts: Collection[str] = (),
     ) -> Response:
-        """Fetch a URL. Raises a GatewayError whose `outcome` says how the call ended."""
+        """Fetch a URL. Raises a GatewayError whose `outcome` says how the call ended.
+
+        `extra_hosts` widens the source's host list for this call only, for
+        sources that redirect to a server named in a trusted registry.
+        """
         request_headers = _request_headers(headers)
+        hosts = self.policy.hosts
+        if extra_hosts:
+            hosts = hosts | frozenset(normalize_host(host)[0] for host in extra_hosts)
         try:
             full_url = httpx.URL(url)
             if params:
                 full_url = full_url.copy_merge_params(dict(params))
-            target = parse_target(str(full_url), self.policy.hosts)
+            target = parse_target(str(full_url), hosts)
         except httpx.InvalidURL:
             error = TargetRejectedError("The URL is not valid.")
             self._record_failure(error, "unknown")
@@ -316,7 +361,7 @@ class SourceHttp:
                     from_cache=True,
                 )
 
-        response = await self._follow(target, request_headers)
+        response = await self._follow(target, request_headers, hosts)
         if (
             cache is not None
             and key is not None
@@ -335,7 +380,9 @@ class SourceHttp:
             )
         return response
 
-    async def _follow(self, target: Target, headers: dict[str, str]) -> Response:
+    async def _follow(
+        self, target: Target, headers: dict[str, str], hosts: frozenset[str]
+    ) -> Response:
         for _ in range(MAX_REDIRECTS + 1):
             exchange = await self._exchange(target, headers)
             location = exchange.headers.get("location")
@@ -348,7 +395,7 @@ class SourceHttp:
                 )
             try:
                 next_url = httpx.URL(target.url).join(location)
-                next_target = parse_target(str(next_url), self.policy.hosts)
+                next_target = parse_target(str(next_url), hosts)
             except httpx.InvalidURL:
                 error = TargetRejectedError(f"{target.host} redirected to an invalid URL.")
                 self._record_failure(error, target.host)
@@ -390,6 +437,7 @@ class SourceHttp:
         clock = gateway.clock
         started = clock.monotonic()
         try:
+            gateway.take_request(target.host)
             address = target.ip if target.ip is not None else await self._resolve(target.host)
             await gateway.limiter(self.policy.name, target.host, self.policy.rate).acquire()
             async with gateway.slots(target.host):
@@ -491,7 +539,8 @@ class SourceHttp:
                 duration_ms=duration_ms,
                 from_cache=from_cache,
                 at=self._gateway.clock.now(),
-            )
+            ),
+            self._audit,
         )
 
     def _record_failure(self, error: GatewayError, host: str) -> None:

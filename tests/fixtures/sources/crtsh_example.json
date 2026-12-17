@@ -1,0 +1,38 @@
+[
+  {
+    "issuer_ca_id": 1001,
+    "issuer_name": "C=US, O=Example Trust, CN=Example TLS CA 1",
+    "common_name": "www.example.com",
+    "name_value": "example.com\nwww.example.com",
+    "id": 11000000001,
+    "entry_timestamp": "2026-01-15T00:00:00.000",
+    "not_before": "2026-01-15T00:00:00",
+    "not_after": "2027-01-15T23:59:59",
+    "serial_number": "0a1b2c3d4e5f",
+    "result_count": 2
+  },
+  {
+    "issuer_ca_id": 1001,
+    "issuer_name": "C=US, O=Example Trust, CN=Example TLS CA 1",
+    "common_name": "*.example.com",
+    "name_value": "*.example.com\nexample.com\nmail.example.com\nexample.org",
+    "id": 10000000002,
+    "entry_timestamp": "2024-03-01T00:00:00.000",
+    "not_before": "2024-03-01T00:00:00",
+    "not_after": "2025-03-01T23:59:59",
+    "serial_number": "1b2c3d4e5f60",
+    "result_count": 4
+  },
+  {
+    "issuer_ca_id": 1002,
+    "issuer_name": "C=US, O=Example Trust, CN=Example S/MIME CA",
+    "common_name": "admin@example.com",
+    "name_value": "admin@example.com",
+    "id": 9000000003,
+    "entry_timestamp": "2026-02-01T00:00:00.000",
+    "not_before": "2026-02-01T00:00:00",
+    "not_after": "2027-02-01T23:59:59",
+    "serial_number": "2c3d4e5f6071",
+    "result_count": 1
+  }
+]

@@ -1,0 +1,105 @@
+"""Terminal tables for a scan report. All source text is printed as plain text."""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Mapping
+
+from pydantic import JsonValue
+from rich.console import Console
+from rich.table import Table
+from rich.text import Text
+
+from nos_eye.normalize import strip_control_characters
+
+_STATUS_STYLE = {
+    "found": "green",
+    "not_found": "dim",
+    "skipped": "yellow",
+    "unknown": "yellow",
+    "blocked": "red",
+    "error": "red",
+}
+
+
+def _text(value: object, style: str = "") -> Text:
+    return Text(strip_control_characters(str(value)), style=style)
+
+
+def _items(report: Mapping[str, JsonValue], key: str) -> list[dict[str, JsonValue]]:
+    value = report.get(key)
+    if not isinstance(value, list):
+        return []
+    return [item for item in value if isinstance(item, dict)]
+
+
+def print_scan_report(console: Console, report: Mapping[str, JsonValue]) -> None:
+    run = report.get("run")
+    target = report.get("target")
+    limits = report.get("limits")
+    if not isinstance(run, dict) or not isinstance(target, dict) or not isinstance(limits, dict):
+        raise ValueError("Not a scan report.")
+
+    console.print(
+        _text(
+            f"Run {run['id']}: {target.get('kind')} {target.get('target')}, status {run['status']}"
+        )
+    )
+
+    sources = Table(title="Sources")
+    for column in ("Source", "Status", "Calls", "Findings", "Outcomes"):
+        sources.add_column(column)
+    for source in _items(report, "sources"):
+        status = str(source.get("status"))
+        outcomes = source.get("outcomes")
+        summary = (
+            ", ".join(f"{key} {value}" for key, value in outcomes.items())
+            if isinstance(outcomes, dict)
+            else ""
+        )
+        sources.add_row(
+            _text(source.get("name")),
+            _text(status, _STATUS_STYLE.get(status, "")),
+            _text(source.get("calls")),
+            _text(source.get("findings")),
+            _text(summary),
+        )
+    console.print(sources)
+
+    kinds = Counter(
+        (str(finding.get("source")), str(finding.get("kind")))
+        for finding in _items(report, "findings")
+    )
+    findings = Table(title="Findings")
+    for column in ("Source", "Kind", "Count"):
+        findings.add_column(column)
+    for (source_name, kind), count in sorted(kinds.items()):
+        findings.add_row(_text(source_name), _text(kind), _text(count))
+    console.print(findings)
+
+    types = Counter(str(entity.get("type")) for entity in _items(report, "entities"))
+    console.print(
+        _text(
+            "Entities: "
+            + (", ".join(f"{name} {count}" for name, count in sorted(types.items())) or "none")
+        )
+    )
+    console.print(
+        _text(
+            f"Requests used: {limits.get('requests_used')} of {limits.get('max_requests')}; "
+            f"entities seen: {limits.get('entities_seen')} of {limits.get('max_entities')}; "
+            f"not scanned: {limits.get('out_of_scope')} out of scope, "
+            f"{limits.get('beyond_depth')} beyond depth {limits.get('depth')}"
+        )
+    )
+    reached = limits.get("reached")
+    if isinstance(reached, list) and reached:
+        console.print(_text("Limits reached: " + ", ".join(map(str, reached)), "yellow"))
+    for message in _items(report, "messages"):
+        console.print(
+            _text(
+                f"{message.get('source')} ({message.get('outcome')}) on "
+                f"{message.get('entity')}: {message.get('message')}",
+                _STATUS_STYLE.get(str(message.get("outcome")), ""),
+            )
+        )

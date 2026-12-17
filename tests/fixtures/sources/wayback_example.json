@@ -1,0 +1,6 @@
+[
+  ["original", "timestamp", "statuscode", "mimetype"],
+  ["http://example.com/", "20020120142510", "200", "text/html"],
+  ["https://www.example.com/login?session=abc123", "20190101000000", "200", "text/html"],
+  ["http://www.example.com/about", "20200101000000", "301", "text/html"]
+]

@@ -1,0 +1,9 @@
+{
+  "version": "1.0",
+  "publication": "2026-12-01T00:00:00Z",
+  "description": "Invented RDAP bootstrap file for tests.",
+  "services": [
+    [["com", "net"], ["https://rdap.verisign.example/com/v1/"]],
+    [["org"], ["http://rdap.plain.example/", "https://rdap.org-registry.example/"]]
+  ]
+}

@@ -1,0 +1,167 @@
+"""Test doubles for connectors and scans. Nothing here touches the network.
+
+Every source host resolves to its own invented public address, so respx can
+tell the hosts apart: the gateway connects to the checked address, and respx
+sees that address as the URL host.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from pathlib import Path
+from typing import Any
+
+from fakes import START, FakeClock, FakeResolver
+
+from nos_eye.connectors.base import AuditedDns, Connector, Context, Result
+from nos_eye.models import Entity, EntityType
+from nos_eye.net.dns import NameNotFoundError
+from nos_eye.net.gateway import Gateway, MemoryAuditSink
+from nos_eye.normalize import normalize
+
+FIXTURES = Path(__file__).resolve().parent.parent / "fixtures" / "sources"
+
+HOST_IPS = {
+    "crt.sh": "91.199.212.73",
+    "rdap.org": "104.21.48.1",
+    "data.iana.org": "192.0.46.8",
+    "rdap.verisign.example": "72.13.38.1",
+    "rdap.ripe.example": "193.0.6.1",
+    "web.archive.org": "207.241.237.3",
+    "api.certspotter.com": "104.18.20.1",
+    "internetdb.shodan.io": "104.18.21.1",
+}
+
+
+def pinned(host: str) -> str:
+    """The address respx sees for a source host."""
+    return HOST_IPS[host]
+
+
+def fixture(name: str) -> Any:
+    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
+
+
+def make_entity(entity_type: EntityType, value: str, entity_id: int = 1) -> Entity:
+    return Entity(
+        id=entity_id,
+        case_id=1,
+        type=entity_type,
+        value=value,
+        normalized=normalize(entity_type, value),
+        first_seen=START,
+        last_seen=START,
+    )
+
+
+class FakeLookup:
+    """DNS records from a table. Names in `missing` do not exist (NXDOMAIN)."""
+
+    def __init__(
+        self,
+        records: dict[tuple[str, str], list[str]] | None = None,
+        *,
+        missing: set[str] | None = None,
+        errors: dict[tuple[str, str], Exception] | None = None,
+    ) -> None:
+        self.records = records or {}
+        self.missing = missing or set()
+        self.errors = errors or {}
+        self.queries: list[tuple[str, str]] = []
+
+    async def query(self, name: str, rdtype: str) -> list[str]:
+        self.queries.append((name, rdtype))
+        error = self.errors.get((name, rdtype))
+        if error is not None:
+            raise error
+        if name in self.missing:
+            raise NameNotFoundError(f"{name} does not exist.", host=name)
+        return list(self.records.get((name, rdtype), []))
+
+
+def source_resolver() -> FakeResolver:
+    return FakeResolver({host: [ip] for host, ip in HOST_IPS.items()})
+
+
+class ConnectorHarness:
+    """Runs one connector on one entity, as the engine would, and keeps the audit."""
+
+    def __init__(self, lookup: FakeLookup | None = None) -> None:
+        self.clock = FakeClock()
+        self.resolver = source_resolver()
+        self.lookup = lookup or FakeLookup()
+        self.audit = MemoryAuditSink()
+
+    def run(self, connector: Connector, entity: Entity) -> list[Result]:
+        async def main() -> list[Result]:
+            async with Gateway(resolver=self.resolver, clock=self.clock) as gateway:
+                policy = connector.meta.policy()
+                http = None if policy is None else gateway.for_source(policy, audit=self.audit)
+                dns = AuditedDns(
+                    self.lookup, source=connector.meta.name, clock=self.clock, audit=self.audit
+                )
+                ctx = Context(http=http, dns=dns, clock=self.clock)
+                return [result async for result in connector.run(entity, ctx)]
+
+        return asyncio.run(main())
+
+
+# --- A whole example.com scan -----------------------------------------------------------
+
+TARGET_IP = "93.184.216.34"
+
+SCAN_RECORDS = {
+    ("example.com", "A"): [TARGET_IP],
+    ("example.com", "MX"): ["10 mail.example.com."],
+    ("example.com", "NS"): ["ns1.example.net."],
+    ("example.com", "TXT"): ["v=spf1 -all"],
+    ("www.example.com", "A"): [TARGET_IP],
+    ("mail.example.com", "A"): [TARGET_IP],
+}
+
+
+def scan_lookup() -> FakeLookup:
+    return FakeLookup(SCAN_RECORDS)
+
+
+def scan_routes(mock: Any, *, crtsh: dict[str, Any] | Exception | None = None) -> None:
+    """Answer every request of an example.com scan.
+
+    `crtsh` replaces the crt.sh answer: keyword arguments for `respond`, or an
+    exception to raise instead of answering.
+    """
+    get = mock.get
+    crtsh_route = get(scheme="https", host=pinned("crt.sh"), path="/")
+    if isinstance(crtsh, Exception):
+        crtsh_route.mock(side_effect=crtsh)
+    else:
+        crtsh_route.respond(**(crtsh or {"json": fixture("crtsh_example.json")}))
+    get(scheme="https", host=pinned("api.certspotter.com"), path="/v1/issuances").respond(
+        json=fixture("certspotter_example.json")
+    )
+    iana = pinned("data.iana.org")
+    get(scheme="https", host=iana, path="/rdap/dns.json").respond(
+        json=fixture("rdap_bootstrap_dns.json")
+    )
+    get(scheme="https", host=iana, path="/rdap/ipv4.json").respond(
+        json=fixture("rdap_bootstrap_ipv4.json")
+    )
+    get(scheme="https", host=pinned("rdap.org"), path="/domain/example.com").respond(
+        302, headers={"location": "https://rdap.verisign.example/com/v1/domain/example.com"}
+    )
+    get(scheme="https", host=pinned("rdap.org"), path=f"/ip/{TARGET_IP}").respond(
+        302, headers={"location": f"https://rdap.ripe.example/ip/{TARGET_IP}"}
+    )
+    get(
+        scheme="https", host=pinned("rdap.verisign.example"), path="/com/v1/domain/example.com"
+    ).respond(json=fixture("rdap_domain_example.json"))
+    get(scheme="https", host=pinned("rdap.ripe.example"), path=f"/ip/{TARGET_IP}").respond(
+        json=fixture("rdap_ip_example.json")
+    )
+    get(scheme="https", host=pinned("web.archive.org"), path="/cdx/search/cdx").respond(
+        json=fixture("wayback_example.json")
+    )
+    get(scheme="https", host=pinned("internetdb.shodan.io"), path=f"/{TARGET_IP}").respond(
+        json=fixture("internetdb_example.json")
+    )

@@ -1,0 +1,8 @@
+{
+  "cpes": ["cpe:/a:example:web_server"],
+  "hostnames": ["www.example.com", "example.com"],
+  "ip": "93.184.216.34",
+  "ports": [80, 443],
+  "tags": [],
+  "vulns": []
+}

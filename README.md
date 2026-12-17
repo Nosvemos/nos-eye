@@ -10,7 +10,7 @@ See [docs/PLAN.md](docs/PLAN.md) for scope, design, and the phase plan, and [AGE
 
 ## Status
 
-Phase 2 (network gateway). Cases and their scope can be created, listed, and deleted. The network gateway that sources will use is in place, with SSRF checks, rate limits, retries, a response cache, and an audit log. No source uses it yet; scanning comes in later phases.
+Phase 3 (domain scan). `nos-eye scan domain example.com --case <id>` queries DNS, crt.sh, RDAP, the Wayback Machine, and Shodan InternetDB (Cert Spotter only when crt.sh fails), stores every finding with its source and time, and prints a summary. `--out report.json` writes the full JSON report. Exit code 3 means some sources failed or a budget limit was reached. Source rules are in [docs/sources.md](docs/sources.md).
 
 ## Requirements
 
