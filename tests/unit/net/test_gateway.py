@@ -7,6 +7,7 @@ fake resolver answers every DNS lookup.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from datetime import timedelta
 from email.utils import format_datetime
@@ -629,3 +630,63 @@ def test_rejected_target_is_audited(tmp_path: Path) -> None:
 
     [entry] = harness.audit.entries
     assert (entry.host, entry.status, entry.outcome) == (HOST, None, Outcome.ERROR)
+
+
+# --- POST -------------------------------------------------------------------
+
+
+def post(harness: Harness, **kwargs: Any) -> Response:
+    async def main() -> Response:
+        async with harness.gateway:
+            http = harness.gateway.for_source(make_policy())
+            return await http.post(URL, **kwargs)
+
+    return asyncio.run(main())
+
+
+def test_post_sends_a_json_body_to_the_checked_address(tmp_path: Path) -> None:
+    harness = Harness(tmp_path)
+    with respx.mock() as mock:
+        route = mock.post(PINNED).respond(200, json={"ok": True})
+        response = post(harness, json_body={"query": "search", "term": "example.com"})
+    sent = route.calls.last.request
+    assert sent.method == "POST"
+    assert sent.headers["host"] == HOST
+    assert sent.headers["content-type"] == "application/json"
+    assert json.loads(sent.content) == {"query": "search", "term": "example.com"}
+    assert response.json() == {"ok": True}
+
+
+def test_post_sends_a_form_body(tmp_path: Path) -> None:
+    harness = Harness(tmp_path)
+    with respx.mock() as mock:
+        route = mock.post(PINNED).respond(200, json={})
+        post(harness, form={"host": "example.com"})
+    sent = route.calls.last.request
+    assert sent.headers["content-type"] == "application/x-www-form-urlencoded"
+    assert sent.content == b"host=example.com"
+
+
+@pytest.mark.parametrize("bodies", [{}, {"json_body": {}, "form": {"a": "b"}}])
+def test_post_needs_exactly_one_body(tmp_path: Path, bodies: dict[str, Any]) -> None:
+    harness = Harness(tmp_path)
+    with respx.mock(assert_all_called=False), pytest.raises(ValueError):
+        post(harness, **bodies)
+
+
+def test_post_is_retried_and_blocked_like_get(tmp_path: Path) -> None:
+    harness = Harness(tmp_path)
+    with respx.mock() as mock:
+        route = mock.post(PINNED).respond(429, headers={"retry-after": "1"})
+        with pytest.raises(BlockedError):
+            post(harness, json_body={"a": 1})
+    assert route.call_count == 3
+
+
+def test_post_to_private_address_is_rejected(tmp_path: Path) -> None:
+    harness = Harness(tmp_path, {HOST: ["10.0.0.5"]})
+    with respx.mock(assert_all_called=False) as mock:
+        route = mock.post(url__regex=".*")
+        with pytest.raises(GatewayError):
+            post(harness, json_body={"a": 1})
+    assert not route.called

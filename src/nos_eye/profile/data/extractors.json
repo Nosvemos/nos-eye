@@ -1,0 +1,2851 @@
+{
+ "about": "Profile extraction schemes adapted from socid-extractor (https://github.com/soxoj/socid-extractor), MIT License, Copyright (c) 2019-2026 Soxoj. See THIRD_PARTY_LICENSES.md. Rewritten as data: a regex or an embedded JSON block plus field paths. Schemes that needed code, cookies, extra requests, or personal data were left out.",
+ "schemes": [
+  {
+   "name": "Twitter HTML",
+   "hints": [
+    "twitter.com",
+    "x.com",
+    "twimg.com"
+   ],
+   "flags": [
+    "abs.twimg.com",
+    "moreCSSBundles"
+   ],
+   "mode": "regex",
+   "pattern": "{&quot;id&quot;:(?P<uid>\\d+),&quot;id_str&quot;:&quot;\\d+&quot;,&quot;name&quot;:&quot;(?P<username>.*?)&quot;,&quot;screen_name&quot;:&quot;(?P<name>.*?)&quot;",
+   "fields": {
+    "uid": "uid",
+    "username": "username",
+    "fullname": "name"
+   }
+  },
+  {
+   "name": "QQ Qzone portrait",
+   "hints": [
+    "qzone.qq.com",
+    "cgi_get_portrait"
+   ],
+   "flags": [
+    "portraitCallBack("
+   ],
+   "mode": "regex",
+   "pattern": "portraitCallBack\\(\\{\"\\d+\":\\[\"(?P<image>[^\"]*)\"(?:,-?\\d+)+,\"(?P<fullname>[^\"]+)\"",
+   "fields": {
+    "fullname": "fullname"
+   }
+  },
+  {
+   "name": "Bilibili card",
+   "hints": [
+    "api.bilibili.com",
+    "web-interface/card"
+   ],
+   "flags": [
+    "\"card\":{",
+    "\"mid\":"
+   ],
+   "mode": "json",
+   "pattern": "^({.+})$",
+   "fields": {
+    "uid": [
+     "data",
+     "card",
+     "mid"
+    ],
+    "fullname": [
+     "data",
+     "card",
+     "name"
+    ],
+    "bio": [
+     "data",
+     "card",
+     "sign"
+    ],
+    "followers": [
+     "data",
+     "card",
+     "fans"
+    ]
+   }
+  },
+  {
+   "name": "Twitter Shadowban",
+   "hints": [
+    "twitter.com",
+    "x.com",
+    "shadowban.eu"
+   ],
+   "flags": [
+    "\"timestamp\"",
+    "\"profile\": {",
+    "has_tweets"
+   ],
+   "mode": "json",
+   "pattern": "^({.+?})$",
+   "fields": {
+    "has_tweets": [
+     "profile",
+     "has_tweets"
+    ],
+    "username": [
+     "profile",
+     "screen_name"
+    ],
+    "is_exists": [
+     "profile",
+     "exists"
+    ],
+    "is_suspended": [
+     "profile",
+     "suspended"
+    ],
+    "is_protected": [
+     "profile",
+     "protected"
+    ],
+    "has_ban": [
+     "tests",
+     "ghost",
+     "ban"
+    ]
+   }
+  },
+  {
+   "name": "Facebook group",
+   "hints": [
+    "facebook.com",
+    "fb.com"
+   ],
+   "flags": [
+    "com.facebook.katana",
+    "XPagesProfileHomeController"
+   ],
+   "mode": "regex",
+   "pattern": "{\"imp_id\":\".+?\",\"ef_page\":.+?,\"uri\":\".+?\\/(?P<username>[^\\/]+?)\",\"entity_id\":\"(?P<uid>\\d+)\"}",
+   "fields": {
+    "username": "username",
+    "uid": "uid"
+   }
+  },
+  {
+   "name": "GitHub API",
+   "hints": [
+    "api.github.com",
+    "github.com"
+   ],
+   "flags": [
+    "gists_url",
+    "received_events_url"
+   ],
+   "mode": "json",
+   "pattern": "^({[\\S\\s]+?})$",
+   "fields": {
+    "uid": [
+     "id"
+    ],
+    "created_at": [
+     "created_at"
+    ],
+    "location": [
+     "location"
+    ],
+    "followers": [
+     "followers"
+    ],
+    "following": [
+     "following"
+    ],
+    "fullname": [
+     "name"
+    ],
+    "public_gists_count": [
+     "public_gists"
+    ],
+    "public_repos_count": [
+     "public_repos"
+    ],
+    "twitter_username": [
+     "twitter_username"
+    ],
+    "is_looking_for_job": [
+     "hireable"
+    ],
+    "gravatar_id": [
+     "gravatar_id"
+    ],
+    "company": [
+     "company"
+    ],
+    "blog_url": [
+     "blog"
+    ]
+   }
+  },
+  {
+   "name": "Gitlab API",
+   "hints": [
+    "gitlab",
+    "git.",
+    "forge",
+    "code.",
+    "lab.",
+    "src.",
+    "repo",
+    "scm"
+   ],
+   "flags": [
+    "avatar_url",
+    "\"web_url\"",
+    "\"state\""
+   ],
+   "mode": "json",
+   "pattern": "^\\[({[\\S\\s]+?})\\]$",
+   "fields": {
+    "uid": [
+     "id"
+    ],
+    "fullname": [
+     "name"
+    ],
+    "username": [
+     "username"
+    ],
+    "state": [
+     "state"
+    ]
+   }
+  },
+  {
+   "name": "Yandex Disk file",
+   "hints": [
+    "yadi.sk",
+    "disk.yandex",
+    "yandex.ru"
+   ],
+   "flags": [
+    "project:'disk-public',page:'icon'",
+    "@yandexdisk",
+    "yastatic.net"
+   ],
+   "mode": "regex",
+   "pattern": "\"users\":{.*?\"uid\":\"(?P<yandex_uid>\\d+)\",\"displayName\":\"(?P<name>.+?)\"",
+   "fields": {
+    "yandex_uid": "yandex_uid",
+    "fullname": "name"
+   }
+  },
+  {
+   "name": "Yandex Disk photoalbum",
+   "hints": [
+    "yadi.sk",
+    "disk.yandex",
+    "yandex.ru"
+   ],
+   "flags": [
+    "project:'disk-public',page:'album'"
+   ],
+   "mode": "regex",
+   "pattern": "\"users\":{.*?\"uid\":\"(?P<yandex_uid>\\d+)\",\"displayName\":\"(?P<name>.+?)\"",
+   "fields": {
+    "yandex_uid": "yandex_uid",
+    "fullname": "name"
+   }
+  },
+  {
+   "name": "Yandex Bugbounty user profile",
+   "hints": [],
+   "flags": [
+    "yandex_bug_bounty_terms_conditions",
+    "user__pic"
+   ],
+   "mode": "regex",
+   "pattern": "upics\\.yandex\\.net\\/(?P<yandex_uid>\\d+)[\\s\\S]+<span>(?P<firstname>.+?)<\\/span>\\s+<em>(?P<username>.+?)<\\/em>([\\s\\S]+?class=\"link\">(?P<email>.+?)<\\/a>)?([\\s\\S]+?<a href=\"(?P<url>.+?)\" target=\"_blank\" class=\"link link_social\">)?",
+   "fields": {
+    "yandex_uid": "yandex_uid",
+    "firstname": "firstname",
+    "username": "username"
+   }
+  },
+  {
+   "name": "VK user profile",
+   "hints": [
+    "vk.com"
+   ],
+   "flags": [
+    "<span class=\"ui_tab_content_new\">",
+    "\"ownerId\":"
+   ],
+   "mode": "regex",
+   "pattern": "\"ownerId\":(?P<vk_id>\\d+),\"wall\".*?\"loc\":\"(?P<vk_username>.*?)\",\"back\":\"(?P<fullname>.*?)\"",
+   "fields": {
+    "vk_id": "vk_id",
+    "vk_username": "vk_username",
+    "fullname": "fullname"
+   }
+  },
+  {
+   "name": "VK closed user profile",
+   "hints": [
+    "vk.com"
+   ],
+   "flags": [
+    "error_msg\":\"This profile is private",
+    "first_name_nom",
+    "last_name_gen"
+   ],
+   "mode": "regex",
+   "pattern": "<title>(?P<fullname>.*?)<\\/title>",
+   "fields": {
+    "fullname": "fullname"
+   }
+  },
+  {
+   "name": "VK blocked user profile",
+   "hints": [
+    "vk.com"
+   ],
+   "flags": [
+    "window.vk = {",
+    "User was deleted or banned"
+   ],
+   "mode": "regex",
+   "pattern": "<title>(?P<fullname>.*?)<\\/title>",
+   "fields": {
+    "fullname": "fullname"
+   }
+  },
+  {
+   "name": "Gravatar",
+   "hints": [
+    "gravatar.com",
+    "en.gravatar.com"
+   ],
+   "flags": [
+    "gravatar.com\\/avatar",
+    "thumbnailUrl"
+   ],
+   "mode": "json",
+   "pattern": "^(.+?)$",
+   "fields": {
+    "gravatar_id": [
+     "entry",
+     0,
+     "id"
+    ],
+    "username": [
+     "entry",
+     0,
+     "preferredUsername"
+    ],
+    "fullname": [
+     "entry",
+     0,
+     "displayName"
+    ],
+    "location": [
+     "entry",
+     0,
+     "currentLocation"
+    ],
+    "bio": [
+     "entry",
+     0,
+     "aboutMe"
+    ]
+   }
+  },
+  {
+   "name": "Spotify API",
+   "hints": [
+    "spotify.com",
+    "open.spotify.com"
+   ],
+   "flags": [
+    "\"uri\": \"spotify:user:"
+   ],
+   "mode": "json",
+   "pattern": "^({[\\S\\s]+?})$",
+   "fields": {
+    "username": [
+     "name"
+    ],
+    "followers": [
+     "followers_count"
+    ],
+    "following": [
+     "following_count"
+    ]
+   }
+  },
+  {
+   "name": "Medium RSS",
+   "hints": [
+    "medium.com"
+   ],
+   "flags": [
+    "<rss",
+    "medium.com",
+    "Stories by"
+   ],
+   "mode": "regex",
+   "pattern": "<title><!\\[CDATA\\[Stories by (?P<fullname>[^\\]]+?) on Medium\\]\\]></title>[\\s\\S]*?<link>https://medium\\.com/@(?P<username>[^?/<\\s]+)[\\s\\S]*?<image>\\s*<url>(?P<image>[^<]+)</url>[\\s\\S]*?<lastBuildDate>(?P<latest_activity_at>[^<]+)</lastBuildDate>",
+   "fields": {
+    "fullname": "fullname",
+    "username": "username"
+   }
+  },
+  {
+   "name": "Odnoklassniki",
+   "hints": [
+    "ok.ru"
+   ],
+   "flags": [
+    "OK.startupData"
+   ],
+   "mode": "regex",
+   "pattern": "path:\"/(profile/)?(?P<ok_user_name_id>.+?)\",state:\".+?friendId=(?P<ok_id>\\d+?)\"",
+   "fields": {
+    "ok_user_name_id": "ok_user_name_id",
+    "ok_id": "ok_id"
+   }
+  },
+  {
+   "name": "Blogger",
+   "hints": [
+    "blogspot.com",
+    "blogger.com"
+   ],
+   "flags": [
+    "www.blogger.com/static",
+    "blogspot.com/feeds/posts"
+   ],
+   "mode": "regex",
+   "pattern": "www.blogger.com\\/feeds\\/(?P<blog_id>\\d+)\\/posts\\/default\" \\/>\\n<link rel=\"me\" href=\"https:\\/\\/www.blogger.com\\/profile/(?P<uid>\\d+)\" \\/>",
+   "fields": {
+    "blog_id": "blog_id",
+    "uid": "uid"
+   }
+  },
+  {
+   "name": "D3.ru",
+   "hints": [
+    "d3.ru"
+   ],
+   "flags": [
+    "feedSettingsHandler.subscribe(this",
+    "d3.ru/static"
+   ],
+   "mode": "regex",
+   "pattern": "feedSettingsHandler.subscribe\\(this, 'users', '(?P<uid>\\d+)'",
+   "fields": {
+    "uid": "uid"
+   }
+  },
+  {
+   "name": "Gitlab",
+   "hints": [
+    "gitlab",
+    "git.",
+    "forge",
+    "code.",
+    "lab.",
+    "src.",
+    "repo",
+    "scm"
+   ],
+   "flags": [
+    "js-user-profile-actions"
+   ],
+   "mode": "regex",
+   "pattern": "data-user-id=\"(?P<uid>\\d+)\"",
+   "fields": {
+    "uid": "uid"
+   }
+  },
+  {
+   "name": "500px GraphQL API",
+   "hints": [
+    "500px.com",
+    "api-neo.500px.com"
+   ],
+   "flags": [
+    "{\"data\":{\"profile\":{\"id\""
+   ],
+   "mode": "json",
+   "pattern": "^{\"data\":({.+})}$",
+   "fields": {
+    "uid": [
+     "profile",
+     "id"
+    ],
+    "username": [
+     "profile",
+     "username"
+    ],
+    "fullname": [
+     "profile",
+     "displayName"
+    ],
+    "followers": [
+     "profile",
+     "followersCount"
+    ]
+   }
+  },
+  {
+   "name": "Youtube Channel",
+   "hints": [
+    "youtube.com",
+    "youtu.be"
+   ],
+   "flags": [
+    "<span itemprop=\"author\" itemscope itemtype=\"http://schema.org/Person\">"
+   ],
+   "mode": "regex",
+   "pattern": "itemtype=\"http:\\/\\/schema\\.org\\/Person\"[\\s\\S]+?https:\\/\\/plus\\.google\\.com\\/(?P<gaia_id>\\d+)\">[\\s\\S]+?itemprop=\"name\" content=\"(?P<name>.+?)\"",
+   "fields": {
+    "gaia_id": "gaia_id",
+    "fullname": "name"
+   }
+  },
+  {
+   "name": "Pinterest profile/board page",
+   "hints": [
+    "pinterest.com",
+    "pinimg.com"
+   ],
+   "flags": [
+    "pinterest.com",
+    "unauth_profile",
+    "\"node_id\":\"VXNlcjo"
+   ],
+   "mode": "json",
+   "pattern": "\\\\\"unauth_profile\\\\\"[\\s\\S]+?\"data\":(\\{\"node_id\":\"VXNlcjo[\\s\\S]+?\\}),\"fetching\":false",
+   "fields": {
+    "uid": [
+     "id"
+    ],
+    "username": [
+     "username"
+    ],
+    "followers": [
+     "follower_count"
+    ],
+    "following": [
+     "following_count"
+    ],
+    "posts_count": [
+     "pin_count"
+    ],
+    "board_count": [
+     "board_count"
+    ],
+    "is_private": [
+     "is_private_profile"
+    ],
+    "is_indexed": [
+     "indexed"
+    ],
+    "is_partner": [
+     "is_partner"
+    ],
+    "is_verified_merchant": [
+     "is_verified_merchant"
+    ],
+    "is_website_verified": [
+     "domain_verified"
+    ],
+    "created_at": [
+     "created_at"
+    ]
+   }
+  },
+  {
+   "name": "Steam",
+   "hints": [
+    "steamcommunity.com",
+    "steampowered.com"
+   ],
+   "flags": [
+    "store.steampowered.com",
+    "profile_header_bg_texture"
+   ],
+   "mode": "json",
+   "pattern": "({\"url\":\".+?});",
+   "fields": {
+    "steam_id": [
+     "steamid"
+    ],
+    "nickname": [
+     "personaname"
+    ]
+   }
+  },
+  {
+   "name": "Steam Addiction",
+   "hints": [
+    "steamcommunity.com"
+   ],
+   "flags": [
+    "steamcommunity.com"
+   ],
+   "mode": "regex",
+   "pattern": "<bdi><span class=\"filtered_text\">(?P<real_name>.+)<\\/span><\\/bdi>(\\s*&nbsp;\\s*<img class=\"profile_flag\" src=\".*\">\\s*(?P<country>.*)<\\/div>)*",
+   "fields": {
+    "country": "country"
+   }
+  },
+  {
+   "name": "Stack Overflow & similar",
+   "hints": [
+    "stackoverflow.com",
+    "stackexchange.com",
+    "askubuntu.com"
+   ],
+   "flags": [
+    "StackExchange.user.init"
+   ],
+   "mode": "regex",
+   "pattern": "StackExchange\\.user\\.init\\(\\{\\s*userId:\\s*(?P<uid>\\d+),\\s*accountId:\\s*(?P<stack_exchange_uid>\\d+)\\s*\\}\\)",
+   "fields": {
+    "uid": "uid",
+    "stack_exchange_uid": "stack_exchange_uid"
+   }
+  },
+  {
+   "name": "SoundCloud",
+   "hints": [
+    "soundcloud.com"
+   ],
+   "flags": [
+    "eventlogger.soundcloud.com"
+   ],
+   "mode": "json",
+   "pattern": "{\"hydratable\":\"user\",\"data\":({.+?)}];",
+   "fields": {
+    "uid": [
+     "id"
+    ],
+    "fullname": [
+     "full_name"
+    ],
+    "following": [
+     "followings_count"
+    ],
+    "followers": [
+     "followers_count"
+    ],
+    "verified": [
+     "verified"
+    ],
+    "location": [
+     "city"
+    ],
+    "country_code": [
+     "country_code"
+    ],
+    "bio": [
+     "description"
+    ],
+    "created_at": [
+     "created_at"
+    ],
+    "updated_at": [
+     "last_modified"
+    ],
+    "comments_count": [
+     "comments_count"
+    ],
+    "likes_count": [
+     "likes_count"
+    ]
+   }
+  },
+  {
+   "name": "Picsart API",
+   "hints": [
+    "picsart.com",
+    "api.picsart.com"
+   ],
+   "flags": [
+    "remix_score",
+    "dashboard_visibility"
+   ],
+   "mode": "json",
+   "pattern": "^([\\s\\S]+)$",
+   "fields": {
+    "picsart_id": [
+     "id"
+    ],
+    "picsart_username": [
+     "username"
+    ],
+    "fullname": [
+     "name"
+    ],
+    "bio": [
+     "status_message"
+    ],
+    "followers": [
+     "followers_count"
+    ],
+    "following": [
+     "following_count"
+    ],
+    "likes_count": [
+     "likes_count"
+    ],
+    "photos_count": [
+     "photos_count"
+    ],
+    "verified": [
+     "is_verified"
+    ]
+   }
+  },
+  {
+   "name": "VC.ru",
+   "hints": [
+    "vc.ru"
+   ],
+   "flags": [
+    "property=\"og:site_name\" content=\"vc.ru\"",
+    "\"subsite\":{\"id\""
+   ],
+   "mode": "json",
+   "pattern": "({\"module.page\":{.+});",
+   "fields": {
+    "uid": [
+     "module.page",
+     "subsite",
+     "id"
+    ],
+    "fullname": [
+     "module.page",
+     "subsite",
+     "name"
+    ]
+   }
+  },
+  {
+   "name": "LiveJournal",
+   "hints": [
+    "livejournal.com"
+   ],
+   "flags": [
+    "Site.journal"
+   ],
+   "mode": "json",
+   "pattern": "Site.journal = ({.+?});",
+   "fields": {
+    "uid": [
+     "id"
+    ],
+    "is_paid": [
+     "is_paid"
+    ],
+    "is_news": [
+     "is_news"
+    ],
+    "is_identity": [
+     "is_identity"
+    ],
+    "is_medius": [
+     "is_medius"
+    ],
+    "is_permanent": [
+     "is_permanent"
+    ],
+    "is_community": [
+     "is_community"
+    ],
+    "is_personal": [
+     "is_personal"
+    ],
+    "is_suspended": [
+     "is_suspended"
+    ],
+    "is_bad_content": [
+     "is_bad_content"
+    ],
+    "username": [
+     "username"
+    ],
+    "fullname": [
+     "display_username"
+    ]
+   }
+  },
+  {
+   "name": "MySpace",
+   "hints": [
+    "myspace.com"
+   ],
+   "flags": [
+    "myspacecdn.com"
+   ],
+   "mode": "json",
+   "pattern": "context = ({.+?});",
+   "fields": {
+    "uid": [
+     "displayProfileId"
+    ]
+   }
+  },
+  {
+   "name": "Keybase API",
+   "hints": [
+    "keybase.io"
+   ],
+   "flags": [
+    "{\"status\":{\"code\":0,\"name\":\"OK\"},\"them\":"
+   ],
+   "mode": "json",
+   "pattern": "^(.+?\"them\":\\[{.+?}\\]})$",
+   "fields": {
+    "uid": [
+     "them",
+     0,
+     "id"
+    ],
+    "username": [
+     "them",
+     0,
+     "basics",
+     "username"
+    ],
+    "fullname": [
+     "them",
+     0,
+     "profile",
+     "full_name"
+    ],
+    "location": [
+     "them",
+     0,
+     "profile",
+     "location"
+    ],
+    "bio": [
+     "them",
+     0,
+     "profile",
+     "bio"
+    ]
+   }
+  },
+  {
+   "name": "Wikimapia",
+   "hints": [
+    "wikimapia.org"
+   ],
+   "flags": [
+    "src=\"/js/linkrouter.js",
+    "container-fluid inner-page"
+   ],
+   "mode": "regex",
+   "pattern": "<tr class=\"current\">[\\s\\S]{10,100}a href=\"\\/user\\/(?P<wikimapia_uid>\\d+)\">\\n\\s+.{10,}\\n\\s+<strong>(?P<username>.+?)<\\/strong>[\\s\\S]{50,200}<\\/tr>",
+   "fields": {
+    "wikimapia_uid": "wikimapia_uid",
+    "username": "username"
+   }
+  },
+  {
+   "name": "Vimeo GraphQL API",
+   "hints": [
+    "vimeo.com",
+    "api.vimeo.com"
+   ],
+   "flags": [
+    "{\n    \"uri\": \"/users/"
+   ],
+   "mode": "json",
+   "pattern": "^([\\s\\S]+)$",
+   "fields": {
+    "bio": [
+     "bio"
+    ],
+    "location": [
+     "location_details",
+     "formatted_address"
+    ],
+    "username": [
+     "name"
+    ],
+    "verified": [
+     "verified"
+    ],
+    "created_at": [
+     "created_time"
+    ],
+    "videos": [
+     "metadata",
+     "public_videos",
+     "total"
+    ],
+    "is_looking_for_job": [
+     "available_for_hire"
+    ],
+    "is_working_remotely": [
+     "can_work_remotely"
+    ]
+   }
+  },
+  {
+   "name": "mssg.me",
+   "hints": [
+    "mssg.me"
+   ],
+   "flags": [
+    "content=\"https://mssg.me/"
+   ],
+   "mode": "json",
+   "pattern": "window.INITIAL_DATA = (.*);[\\s\\S]*window.LOCALES",
+   "fields": {
+    "fullname": [
+     "card",
+     "profile",
+     "fullname"
+    ],
+    "bio": [
+     "card",
+     "profile",
+     "category"
+    ]
+   }
+  },
+  {
+   "name": "tapd",
+   "hints": [
+    "tapd.co"
+   ],
+   "flags": [
+    "{\"_id\"",
+    "userDetails\":{\"",
+    "\"sid\":\""
+   ],
+   "mode": "json",
+   "pattern": "^([\\s\\S]+)$",
+   "fields": {
+    "fullname": [
+     "name"
+    ],
+    "username": [
+     "userDetails",
+     "username"
+    ],
+    "bio": [
+     "bio"
+    ],
+    "views_count": [
+     "count"
+    ]
+   }
+  },
+  {
+   "name": "Trello API",
+   "hints": [
+    "trello.com"
+   ],
+   "flags": [
+    "\"aaId\"",
+    "\"trophies\":"
+   ],
+   "mode": "json",
+   "pattern": "^([\\s\\S]+)$",
+   "fields": {
+    "uid": [
+     "id"
+    ],
+    "username": [
+     "username"
+    ],
+    "fullname": [
+     "fullName"
+    ],
+    "bio": [
+     "bio"
+    ],
+    "type": [
+     "memberType"
+    ],
+    "verified": [
+     "confirmed"
+    ]
+   }
+  },
+  {
+   "name": "Weibo API",
+   "hints": [
+    "weibo.com"
+   ],
+   "flags": [
+    "\"ok\":1",
+    "\"data\":{\"user\""
+   ],
+   "mode": "json",
+   "pattern": "^(.+)$",
+   "fields": {
+    "weibo_id": [
+     "data",
+     "user",
+     "idstr"
+    ],
+    "username": [
+     "data",
+     "user",
+     "domain"
+    ],
+    "fullname": [
+     "data",
+     "user",
+     "screen_name"
+    ],
+    "bio": [
+     "data",
+     "user",
+     "description"
+    ],
+    "location": [
+     "data",
+     "user",
+     "location"
+    ],
+    "verified": [
+     "data",
+     "user",
+     "verified"
+    ],
+    "verified_reason": [
+     "data",
+     "user",
+     "verified_reason"
+    ],
+    "followers": [
+     "data",
+     "user",
+     "followers_count"
+    ],
+    "following": [
+     "data",
+     "user",
+     "friends_count"
+    ],
+    "statuses_count": [
+     "data",
+     "user",
+     "statuses_count"
+    ]
+   }
+  },
+  {
+   "name": "Wattpad API",
+   "hints": [
+    "wattpad.com"
+   ],
+   "flags": [
+    "{\"username\":\"",
+    "\"allowCrawler\""
+   ],
+   "mode": "json",
+   "pattern": "^({\"username\":\"(.+)})$",
+   "fields": {
+    "username": [
+     "username"
+    ],
+    "image_bg": [
+     "backgroundUrl"
+    ],
+    "fullname": [
+     "name"
+    ],
+    "bio": [
+     "description"
+    ],
+    "locale": [
+     "locale"
+    ],
+    "created_at": [
+     "createDate"
+    ],
+    "updated_at": [
+     "modifyDate"
+    ],
+    "location": [
+     "location"
+    ],
+    "isPrivate": [
+     "isPrivate"
+    ],
+    "verified": [
+     "verified"
+    ],
+    "ambassador": [
+     "ambassador"
+    ],
+    "isMuted": [
+     "isMuted"
+    ],
+    "allowCrawler": [
+     "allowCrawler"
+    ],
+    "followers": [
+     "numFollowers"
+    ],
+    "following": [
+     "numFollowing"
+    ],
+    "website": [
+     "website"
+    ],
+    "lulu": [
+     "lulu"
+    ],
+    "smashwords": [
+     "smashwords"
+    ],
+    "bubok": [
+     "bubok"
+    ]
+   }
+  },
+  {
+   "name": "Docker Hub API",
+   "hints": [
+    "hub.docker.com"
+   ],
+   "flags": [
+    "{\"id\":\"",
+    "\"type\":\"User\"}"
+   ],
+   "mode": "json",
+   "pattern": "^({[\\S\\s]+?})$",
+   "fields": {
+    "uid": [
+     "id"
+    ],
+    "username": [
+     "username"
+    ],
+    "fullname": [
+     "full_name"
+    ],
+    "location": [
+     "location"
+    ],
+    "company": [
+     "company"
+    ],
+    "created_at": [
+     "data_joined"
+    ],
+    "type": [
+     "type"
+    ]
+   }
+  },
+  {
+   "name": "Mixcloud API",
+   "hints": [
+    "mixcloud.com",
+    "api.mixcloud.com"
+   ],
+   "flags": [
+    "\"key\": \""
+   ],
+   "mode": "json",
+   "pattern": "^({[\\S\\s]+?})$",
+   "fields": {
+    "fullname": [
+     "fullname"
+    ],
+    "username": [
+     "username"
+    ],
+    "country": [
+     "country"
+    ],
+    "city": [
+     "city"
+    ],
+    "created_at": [
+     "created_time"
+    ],
+    "updated_at": [
+     "updated_time"
+    ],
+    "bio": [
+     "blog"
+    ],
+    "followers": [
+     "follower_count"
+    ],
+    "following": [
+     "following_count"
+    ],
+    "cloudcast_count": [
+     "cloudcast_count"
+    ],
+    "favorite_count": [
+     "favorite_count"
+    ],
+    "listen_count": [
+     "listen_count"
+    ],
+    "is_pro": [
+     "is_pro"
+    ],
+    "is_premium": [
+     "is_premium"
+    ]
+   }
+  },
+  {
+   "name": "UnstoppableDomains",
+   "hints": [
+    "unstoppabledomains.com"
+   ],
+   "flags": [
+    "reservedForUserId",
+    "DomainProduct"
+   ],
+   "mode": "json",
+   "pattern": "^({[\\S\\s]+?})$",
+   "fields": {
+    "username": [
+     "searchQuery"
+    ]
+   }
+  },
+  {
+   "name": "memory.lol",
+   "hints": [
+    "memory.lol"
+   ],
+   "flags": [
+    "{\"accounts\":[{"
+   ],
+   "mode": "json",
+   "pattern": "^({[\\S\\s]+?})$",
+   "fields": {
+    "uid": [
+     "accounts",
+     0,
+     "id"
+    ]
+   }
+  },
+  {
+   "name": "TwitchTracker",
+   "hints": [
+    "twitchtracker.com"
+   ],
+   "flags": [
+    "window.channel",
+    "og:site_name\" content=\"TwitchTracker\""
+   ],
+   "mode": "regex",
+   "pattern": "window\\.channel\\s*=\\s*\\{[\\s\\S]*?id:\\s*(?P<twitch_channel_id>\\d+)[\\s\\S]*?name:\\s*'(?P<twitch_username>[^']+)'[\\s\\S]*?created_at:\\s*'(?P<created_at>[^']+)'",
+   "fields": {
+    "twitch_channel_id": "twitch_channel_id",
+    "twitch_username": "twitch_username",
+    "created_at": "created_at"
+   }
+  },
+  {
+   "name": "Roblox user API",
+   "hints": [
+    "roblox.com",
+    "users.roblox.com"
+   ],
+   "flags": [
+    "\"externalAppDisplayName\"",
+    "\"hasVerifiedBadge\"",
+    "\"isBanned\""
+   ],
+   "mode": "json",
+   "pattern": "^({[\\S\\s]+})$",
+   "fields": {
+    "roblox_user_id": [
+     "id"
+    ],
+    "username": [
+     "name"
+    ],
+    "fullname": [
+     "displayName"
+    ],
+    "created_at": [
+     "created"
+    ],
+    "is_banned": [
+     "isBanned"
+    ],
+    "verified": [
+     "hasVerifiedBadge"
+    ],
+    "bio": [
+     "description"
+    ]
+   }
+  },
+  {
+   "name": "MyAnimeList profile",
+   "hints": [
+    "myanimelist.net"
+   ],
+   "flags": [
+    "myanimelist.net/profile",
+    "class=\"user-profile\"",
+    "data-ga-click-param=\"uid:"
+   ],
+   "mode": "regex",
+   "pattern": "property=\"og:url\" content=\"https://myanimelist\\.net/profile/(?P<mal_username>[^\"]+)\"[\\s\\S]*?data-ga-click-param=\"uid:(?P<mal_uid>\\d+)\"",
+   "fields": {
+    "mal_username": "mal_username",
+    "mal_uid": "mal_uid"
+   }
+  },
+  {
+   "name": "XVideos profile",
+   "hints": [
+    "xvideos.com"
+   ],
+   "flags": [
+    "xvideos.com/profiles",
+    "id_user",
+    "xv-responsive"
+   ],
+   "mode": "regex",
+   "pattern": "\"id_user\":(?P<uid>\\d+),\"username\":\"(?P<username>[^\"]+)\",\"display\":\"(?P<fullname>[^\"]*)\"[\\s\\S]*?\"sex\":\"(?P<gender>[^\"]*)\"[\\s\\S]*?Country:</strong>\\s*<span>(?P<country>[^<]*)</span>[\\s\\S]*?Profile hits:</strong>\\s*<span>(?P<profile_hits>[^<]*)</span>[\\s\\S]*?Subscribers:</strong>\\s*<span>(?P<follower_count>[^<]*)</span>[\\s\\S]*?Signed up:</strong>\\s*<span>(?P<created_at>[^(<]*)",
+   "fields": {
+    "uid": "uid",
+    "username": "username",
+    "fullname": "fullname",
+    "country": "country",
+    "profile_hits": "profile_hits",
+    "followers": "follower_count",
+    "created_at": "created_at"
+   }
+  },
+  {
+   "name": "MediaWiki user page",
+   "hints": [
+    "/wiki/user:",
+    "/user:"
+   ],
+   "flags": [
+    "\"wgRelevantUserName\"",
+    "mw-body-content"
+   ],
+   "mode": "regex",
+   "pattern": "\"wgRelevantUserName\"\\s*:\\s*\"(?P<username>[^\"]+)\"",
+   "fields": {
+    "username": "username"
+   }
+  },
+  {
+   "name": "Substack public profile API",
+   "hints": [
+    "substack.com"
+   ],
+   "flags": [
+    "\"handle\"",
+    "\"profile_set_up_at\""
+   ],
+   "mode": "json",
+   "pattern": "^(\\{[\\s\\S]*\\})$",
+   "fields": {
+    "uid": [
+     "id"
+    ],
+    "username": [
+     "handle"
+    ],
+    "fullname": [
+     "name"
+    ],
+    "bio": [
+     "bio"
+    ]
+   }
+  },
+  {
+   "name": "Rarible API",
+   "hints": [
+    "rarible.com"
+   ],
+   "flags": [
+    "\"createDate\"",
+    "\"owner\"",
+    "\"ref\""
+   ],
+   "mode": "json",
+   "pattern": "^(\\{[\\s\\S]*\\})$",
+   "fields": {
+    "rarible_id": [
+     "id"
+    ],
+    "rarible_owner": [
+     "owner"
+    ],
+    "rarible_ref": [
+     "ref"
+    ],
+    "rarible_type": [
+     "type"
+    ],
+    "created_at": [
+     "createDate"
+    ]
+   }
+  },
+  {
+   "name": "CSSBattle",
+   "hints": [
+    "cssbattle.dev"
+   ],
+   "flags": [
+    "__NEXT_DATA__",
+    "cssbattle.dev"
+   ],
+   "mode": "json",
+   "pattern": "<script id=\"__NEXT_DATA__\" type=\"application/json\">([\\s\\S]+?)</script>",
+   "fields": {
+    "cssbattle_id": [
+     "props",
+     "pageProps",
+     "player",
+     "id"
+    ],
+    "cssbattle_username": [
+     "props",
+     "pageProps",
+     "player",
+     "username"
+    ],
+    "cssbattle_games_played": [
+     "props",
+     "pageProps",
+     "player",
+     "gamesPlayed"
+    ],
+    "cssbattle_score": [
+     "props",
+     "pageProps",
+     "player",
+     "score"
+    ]
+   }
+  },
+  {
+   "name": "Max (max.ru) profile",
+   "hints": [
+    "max.ru"
+   ],
+   "flags": [
+    "channel:{title:\""
+   ],
+   "mode": "regex",
+   "pattern": "channel:\\{title:\"(?P<max_title>[^\"]*)\",description:\"(?P<max_description>[^\"]*)\",icon:\"(?P<max_icon>[^\"]*)\",participantsCount:(?P<max_participants_count>\\d+)\\}",
+   "fields": {
+    "max_title": "max_title",
+    "max_description": "max_description",
+    "max_icon": "max_icon",
+    "max_participants_count": "max_participants_count"
+   }
+  },
+  {
+   "name": "Bluesky API",
+   "hints": [
+    "bsky.app",
+    "bsky.social",
+    "api.bsky.app"
+   ],
+   "flags": [
+    "\"did\":",
+    "\"handle\":",
+    "\"followersCount\""
+   ],
+   "mode": "json",
+   "pattern": "^(\\{[\\s\\S]+\\})$",
+   "fields": {
+    "uid": [
+     "did"
+    ],
+    "fullname": [
+     "displayName"
+    ],
+    "bio": [
+     "description"
+    ],
+    "image_bg": [
+     "banner"
+    ],
+    "created_at": [
+     "createdAt"
+    ],
+    "followers": [
+     "followersCount"
+    ],
+    "following": [
+     "followsCount"
+    ],
+    "posts_count": [
+     "postsCount"
+    ]
+   }
+  },
+  {
+   "name": "Scratch API",
+   "hints": [
+    "scratch.mit.edu"
+   ],
+   "flags": [
+    "\"scratchteam\"",
+    "\"history\"",
+    "\"profile\""
+   ],
+   "mode": "json",
+   "pattern": "^(\\{[\\s\\S]+\\})$",
+   "fields": {
+    "uid": [
+     "id"
+    ],
+    "username": [
+     "username"
+    ],
+    "bio": [
+     "profile",
+     "bio"
+    ],
+    "country": [
+     "profile",
+     "country"
+    ],
+    "created_at": [
+     "history",
+     "joined"
+    ],
+    "is_scratchteam": [
+     "scratchteam"
+    ]
+   }
+  },
+  {
+   "name": "WordPress.org Profile",
+   "hints": [
+    "profiles.wordpress.org"
+   ],
+   "flags": [
+    "profiles.wordpress.org",
+    "user-member-since"
+   ],
+   "mode": "regex",
+   "pattern": "<meta property=\"og:title\" content=\"(?P<fullname>.+?) \\(@(?P<username>[^)]+)\\)[^\"]*\"[\\s\\S]*?<meta property=\"og:image\" content=\"(?P<image>[^\"]+)\"",
+   "fields": {
+    "fullname": "fullname",
+    "username": "username"
+   }
+  },
+  {
+   "name": "Weebly",
+   "hints": [
+    "weebly.com"
+   ],
+   "flags": [
+    "cdn2.editmysite.com",
+    "com_currentSite",
+    "com_userID"
+   ],
+   "mode": "regex",
+   "pattern": "com_currentSite\\s*=\\s*\"(?P<weebly_site_id>\\d+)\";\\s*com_userID\\s*=\\s*\"(?P<uid>\\d+)\"",
+   "fields": {
+    "weebly_site_id": "weebly_site_id",
+    "uid": "uid"
+   }
+  },
+  {
+   "name": "Calendly",
+   "hints": [
+    "calendly.com"
+   ],
+   "flags": [
+    "\"unavailability_reason\"",
+    "\"owning_user\"",
+    "\"organization_uuid\""
+   ],
+   "mode": "json",
+   "pattern": "^(\\{[\\s\\S]+\\})$",
+   "fields": {
+    "uid": [
+     "id"
+    ],
+    "fullname": [
+     "name"
+    ],
+    "username": [
+     "slug"
+    ],
+    "bio": [
+     "description"
+    ],
+    "owner_uuid": [
+     "owning_user",
+     "uuid"
+    ],
+    "organization_uuid": [
+     "organization_uuid"
+    ],
+    "timezone": [
+     "timezone"
+    ]
+   }
+  },
+  {
+   "name": "Google Play Developer",
+   "hints": [
+    "play.google.com"
+   ],
+   "flags": [
+    "play.google.com/store",
+    "AF_initDataCallback"
+   ],
+   "mode": "regex",
+   "pattern": "<meta property=\"og:title\" content=\"Android Apps by (?P<developer_name>.+?) on Google Play\"",
+   "fields": {
+    "developer_name": "developer_name"
+   }
+  },
+  {
+   "name": "Amazon Author",
+   "hints": [
+    "amazon.com",
+    "amazon.co.uk",
+    "amazon.de"
+   ],
+   "flags": [
+    "stores/author/",
+    "AuthorSubHeader"
+   ],
+   "mode": "regex",
+   "pattern": "\"authorName\":\"(?P<author_name>[^\"]+)\"[\\s\\S]*?\"authorId\":\"(?P<author_id>[^\"]+)\"[\\s\\S]*?\"storeId\":\"(?P<store_id>[^\"]+)\"",
+   "fields": {
+    "author_name": "author_name",
+    "author_id": "author_id",
+    "store_id": "store_id"
+   }
+  },
+  {
+   "name": "Taplink",
+   "hints": [
+    "taplink.cc"
+   ],
+   "flags": [
+    "og:site_name\" content=\"Taplink\"",
+    "at Taplink"
+   ],
+   "mode": "regex",
+   "pattern": "<meta property=\"og:image\" content=\"(?P<image>[^\"]+)\"[\\s\\S]*?<meta property=\"og:title\" content=\"(?P<fullname>.+?) at Taplink\"[\\s\\S]*?<meta property=\"og:url\" content=\"https://taplink\\.cc/(?P<username>[^\"]+)\"",
+   "fields": {
+    "fullname": "fullname",
+    "username": "username"
+   }
+  },
+  {
+   "name": "Product Hunt",
+   "hints": [
+    "producthunt.com"
+   ],
+   "flags": [
+    "og:site_name\" content=\"Product Hunt\"",
+    "og:type\" content=\"profile\""
+   ],
+   "mode": "regex",
+   "pattern": "<meta name=\"twitter:creator\" content=\"@(?P<twitter_username>[^\"]+)\"[\\s\\S]*?<meta property=\"og:url\" content=\"https://www\\.producthunt\\.com/@(?P<username>[^\"]+)\"",
+   "fields": {
+    "twitter_username": "twitter_username",
+    "username": "username"
+   }
+  },
+  {
+   "name": "Chess.com HTML",
+   "hints": [
+    "chess.com"
+   ],
+   "flags": [
+    "og:site_name\" content=\"Chess.com\"",
+    "Chess Profile"
+   ],
+   "mode": "regex",
+   "pattern": "<meta property=\"og:title\" content=\"(?P<fullname>[^\"]+?) \\((?P<username>[^)]+)\\) - Chess Profile\"[\\s\\S]*?<meta property=\"og:image\" content=\"(?P<image>[^\"]+)\"",
+   "fields": {
+    "fullname": "fullname",
+    "username": "username"
+   }
+  },
+  {
+   "name": "Roblox HTML",
+   "hints": [
+    "roblox.com"
+   ],
+   "flags": [
+    "og:site_name\" content=\"Roblox\"",
+    "og:type\" content=\"profile\""
+   ],
+   "mode": "regex",
+   "pattern": "<meta property=\"og:title\" content=\"(?P<username>[^&\\']+?)(?:&#x27;|\\')?s Profile\"[\\s\\S]*?<meta property=\"og:url\" content=\"https://www\\.roblox\\.com/users/(?P<uid>\\d+)/profile\"[\\s\\S]*?<meta property=\"og:image\" content=\"(?P<image>[^\"]+)\"",
+   "fields": {
+    "username": "username",
+    "uid": "uid"
+   }
+  },
+  {
+   "name": "Boosty API",
+   "hints": [
+    "boosty.to"
+   ],
+   "flags": [
+    "\"owner\":",
+    "\"avatarUrl\":",
+    "\"signedQuery\":"
+   ],
+   "mode": "json",
+   "pattern": "^(\\{[\\s\\S]+\\})$",
+   "fields": {
+    "uid": [
+     "owner",
+     "id"
+    ],
+    "fullname": [
+     "owner",
+     "name"
+    ],
+    "blog_title": [
+     "title"
+    ]
+   }
+  },
+  {
+   "name": "Threads",
+   "hints": [
+    "threads.net",
+    "threads.com"
+   ],
+   "flags": [
+    "Threads, Say more",
+    "barcelona"
+   ],
+   "mode": "json",
+   "pattern": "(?:\"data\":{\"user\":)(.*)(?:},\"extensions)",
+   "fields": {
+    "uid": [
+     "id"
+    ],
+    "username": [
+     "username"
+    ],
+    "fullname": [
+     "full_name"
+    ],
+    "bio": [
+     "biography"
+    ],
+    "followers": [
+     "follower_count"
+    ],
+    "verified": [
+     "is_verified"
+    ]
+   }
+  },
+  {
+   "name": "Fragment",
+   "hints": [
+    "fragment.com"
+   ],
+   "flags": [
+    "Fragment Auctions",
+    "tm-wallet"
+   ],
+   "mode": "regex",
+   "pattern": "<title>(?P<telegram_username>[^<]+?)\\s*.\\s*Fragment</title>[\\s\\S]*?class=\"table-cell-value tm-value icon-before icon-ton\">(?P<sale_price>[^<]+)</div>[\\s\\S]*?href=\"https://tonviewer\\.com/(?P<ton_wallet>[^\"]+)\" class=\"tm-wallet\"[\\s\\S]*?<time datetime=\"(?P<purchased_at>[^\"]+)\"",
+   "fields": {
+    "telegram_username": "telegram_username",
+    "sale_price": "sale_price",
+    "ton_wallet": "ton_wallet",
+    "purchased_at": "purchased_at"
+   }
+  },
+  {
+   "name": "Tonometerbot",
+   "hints": [
+    "tonometerbot.com"
+   ],
+   "flags": [
+    "og:site_name\" content=\"TonometerBot\""
+   ],
+   "mode": "regex",
+   "pattern": "og:title\" content=\"@(?P<username>[^\"]+)\"[\\s\\S]*?og:description\"\\s+content=\"@[^,]+, Subscribers: (?P<subscriber_count>\\d+), NFT.s: (?P<nft_count>\\d+)",
+   "fields": {
+    "username": "username",
+    "subscriber_count": "subscriber_count",
+    "nft_count": "nft_count"
+   }
+  },
+  {
+   "name": "OpenSea",
+   "hints": [
+    "opensea.io"
+   ],
+   "flags": [
+    "Profile | OpenSea",
+    "\"ProfilePage\""
+   ],
+   "mode": "json",
+   "pattern": "<script type=\"application/ld\\+json\">(\\{[\\s\\S]*?\\})\\s*</script>",
+   "fields": {
+    "username": [
+     "name"
+    ]
+   }
+  },
+  {
+   "name": "Scholia author profile",
+   "hints": [
+    "scholia.toolforge.org"
+   ],
+   "flags": [
+    "scholia.toolforge.org/author/Q",
+    "rel=\"canonical\""
+   ],
+   "mode": "regex",
+   "pattern": "<link rel=\"canonical\" href=\"https?://scholia\\.toolforge\\.org/author/(?P<wikidata_qid>Q\\d+)\"",
+   "fields": {
+    "wikidata_qid": "wikidata_qid"
+   }
+  },
+  {
+   "name": "Codewars API",
+   "hints": [
+    "codewars.com"
+   ],
+   "flags": [
+    "\"honor\":",
+    "\"leaderboardPosition\":",
+    "\"codeChallenges\":"
+   ],
+   "mode": "json",
+   "pattern": "^({[\\S\\s]+})$",
+   "fields": {
+    "uid": [
+     "id"
+    ],
+    "username": [
+     "username"
+    ],
+    "honor": [
+     "honor"
+    ],
+    "leaderboard_position": [
+     "leaderboardPosition"
+    ]
+   }
+  },
+  {
+   "name": "thanks.dev API",
+   "hints": [
+    "thanks.dev",
+    "api.thanks.dev"
+   ],
+   "flags": [
+    "\"git\":{",
+    "\"ghgl\":"
+   ],
+   "mode": "json",
+   "pattern": "^({[\\S\\s]+})$",
+   "fields": {
+    "is_thanks_dev_user": [
+     "isTdUser"
+    ]
+   }
+  },
+  {
+   "name": "HuggingFace API",
+   "hints": [
+    "huggingface.co"
+   ],
+   "flags": [
+    "\"numModels\":",
+    "\"numDatasets\":",
+    "\"numSpaces\":"
+   ],
+   "mode": "json",
+   "pattern": "^(\\{[\\s\\S]+\\})$",
+   "fields": {
+    "uid": [
+     "_id"
+    ],
+    "username": [
+     "user"
+    ],
+    "is_pro": [
+     "isPro"
+    ],
+    "followers": [
+     "numFollowers"
+    ],
+    "following": [
+     "numFollowing"
+    ],
+    "likes_count": [
+     "numLikes"
+    ],
+    "upvotes_count": [
+     "numUpvotes"
+    ],
+    "created_at": [
+     "createdAt"
+    ],
+    "huggingface_models": [
+     "numModels"
+    ],
+    "huggingface_datasets": [
+     "numDatasets"
+    ],
+    "huggingface_spaces": [
+     "numSpaces"
+    ],
+    "huggingface_papers": [
+     "numPapers"
+    ]
+   }
+  },
+  {
+   "name": "GDBrowser API",
+   "hints": [
+    "gdbrowser.com"
+   ],
+   "flags": [
+    "\"playerID\":",
+    "\"accountID\":",
+    "\"userCoins\":"
+   ],
+   "mode": "json",
+   "pattern": "^(\\{[\\s\\S]+\\})$",
+   "fields": {
+    "username": [
+     "username"
+    ],
+    "uid": [
+     "playerID"
+    ],
+    "gd_account_id": [
+     "accountID"
+    ]
+   }
+  },
+  {
+   "name": "StreamElements API",
+   "hints": [
+    "streamelements.com"
+   ],
+   "flags": [
+    "\"providerId\":",
+    "\"broadcasterType\":",
+    "\"isPartner\":"
+   ],
+   "mode": "json",
+   "pattern": "^(\\{[\\s\\S]+\\})$",
+   "fields": {
+    "uid": [
+     "_id"
+    ],
+    "username": [
+     "username"
+    ],
+    "fullname": [
+     "displayName"
+    ],
+    "provider": [
+     "provider"
+    ],
+    "provider_id": [
+     "providerId"
+    ],
+    "is_partner": [
+     "isPartner"
+    ]
+   }
+  },
+  {
+   "name": "Streamlabs API",
+   "hints": [
+    "streamlabs.com"
+   ],
+   "flags": [
+    "\"primary_account\":",
+    "\"ab_test_group\":"
+   ],
+   "mode": "json",
+   "pattern": "^(\\{[\\s\\S]+\\})$",
+   "fields": {
+    "uid": [
+     "id"
+    ],
+    "primary_account_type": [
+     "primary_account",
+     "type"
+    ],
+    "primary_account_id": [
+     "primary_account",
+     "id"
+    ],
+    "primary_account_username": [
+     "primary_account",
+     "username"
+    ]
+   }
+  },
+  {
+   "name": "VisnessCard API",
+   "hints": [
+    "visnesscard.com"
+   ],
+   "flags": [
+    "\"card_id\":",
+    "\"end_point\":",
+    "\"business_title\":"
+   ],
+   "mode": "json",
+   "pattern": "^(\\{[\\s\\S]+\\})$",
+   "fields": {
+    "uid": [
+     "card_id"
+    ],
+    "username": [
+     "end_point"
+    ],
+    "created_at": [
+     "date_created"
+    ]
+   }
+  },
+  {
+   "name": "Discogs API",
+   "hints": [
+    "discogs.com"
+   ],
+   "flags": [
+    "\"wantlist_url\":",
+    "\"releases_contributed\":",
+    "\"inventory_url\":"
+   ],
+   "mode": "json",
+   "pattern": "^(\\{[\\s\\S]+\\})$",
+   "fields": {
+    "uid": [
+     "id"
+    ],
+    "username": [
+     "username"
+    ],
+    "created_at": [
+     "registered"
+    ]
+   }
+  },
+  {
+   "name": "Pronouny API",
+   "hints": [
+    "pronouny.xyz"
+   ],
+   "flags": [
+    "\"pronouns\":",
+    "\"nouns\":",
+    "\"isPublic\":"
+   ],
+   "mode": "json",
+   "pattern": "^(\\{[\\s\\S]+\\})$",
+   "fields": {
+    "uid": [
+     "_id"
+    ],
+    "username": [
+     "username"
+    ],
+    "created_at": [
+     "created"
+    ]
+   }
+  },
+  {
+   "name": "Zepeto API",
+   "hints": [
+    "zepeto.io",
+    "zepeto.me"
+   ],
+   "flags": [
+    "\"zepetoId\":",
+    "\"hashCode\":",
+    "\"isCreator\":"
+   ],
+   "mode": "json",
+   "pattern": "^(\\{[\\s\\S]+\\})$",
+   "fields": {
+    "username": [
+     "zepetoId"
+    ],
+    "is_creator": [
+     "isCreator"
+    ],
+    "followers": [
+     "followerCount"
+    ],
+    "following": [
+     "followingCount"
+    ]
+   }
+  },
+  {
+   "name": "OnlyFans API",
+   "hints": [
+    "onlyfans.com"
+   ],
+   "flags": [
+    "\"isPerformer\":",
+    "\"subscribersCount\":",
+    "\"joinDate\":"
+   ],
+   "mode": "json",
+   "pattern": "^(\\{[\\s\\S]+\\})$",
+   "fields": {
+    "uid": [
+     "id"
+    ],
+    "username": [
+     "username"
+    ],
+    "fullname": [
+     "name"
+    ],
+    "bio": [
+     "about"
+    ],
+    "created_at": [
+     "joinDate"
+    ],
+    "verified": [
+     "isVerified"
+    ],
+    "is_performer": [
+     "isPerformer"
+    ],
+    "is_adult_content": [
+     "isAdultContent"
+    ],
+    "posts_count": [
+     "postsCount"
+    ],
+    "photos_count": [
+     "photosCount"
+    ],
+    "videos_count": [
+     "videosCount"
+    ],
+    "followers": [
+     "subscribersCount"
+    ],
+    "favorites_count": [
+     "favoritedCount"
+    ],
+    "subscribe_price": [
+     "subscribePrice"
+    ]
+   }
+  },
+  {
+   "name": "eToro API",
+   "hints": [
+    "etoro.com"
+   ],
+   "flags": [
+    "\"gcid\":",
+    "\"realCID\":",
+    "\"allowDisplayFullName\":"
+   ],
+   "mode": "json",
+   "pattern": "^(\\{[\\s\\S]+\\})$",
+   "fields": {
+    "uid": [
+     "gcid"
+    ],
+    "username": [
+     "username"
+    ],
+    "country": [
+     "country"
+    ],
+    "verified": [
+     "isVerified"
+    ]
+   }
+  },
+  {
+   "name": "Habbo API",
+   "hints": [
+    "habbo.com",
+    "habbo.de",
+    "habbo.fr",
+    "habbo.es",
+    "habbo.it",
+    "habbo.nl",
+    "habbo.fi",
+    "habbo.com.br",
+    "habbo.com.tr"
+   ],
+   "flags": [
+    "\"uniqueId\":",
+    "\"figureString\":",
+    "\"memberSince\":"
+   ],
+   "mode": "json",
+   "pattern": "^(\\{[\\s\\S]+\\})$",
+   "fields": {
+    "uid": [
+     "uniqueId"
+    ],
+    "username": [
+     "name"
+    ],
+    "is_online": [
+     "online"
+    ],
+    "created_at": [
+     "memberSince"
+    ],
+    "level": [
+     "currentLevel"
+    ],
+    "experience": [
+     "totalExperience"
+    ],
+    "is_profile_visible": [
+     "profileVisible"
+    ]
+   }
+  },
+  {
+   "name": "Hackadvisor API",
+   "hints": [
+    "hackadvisor.io"
+   ],
+   "flags": [
+    "\"crypto_wallet_address\":",
+    "\"bb_platform\":",
+    "\"accounts\":"
+   ],
+   "mode": "json",
+   "pattern": "^(\\{[\\s\\S]+\\})$",
+   "fields": {
+    "username": [
+     "username"
+    ]
+   }
+  },
+  {
+   "name": "YesWeHack API",
+   "hints": [
+    "yeswehack.com"
+   ],
+   "flags": [
+    "\"hunter_profile\":",
+    "\"nb_reports\":",
+    "\"kyc_status\":"
+   ],
+   "mode": "json",
+   "pattern": "^(\\{[\\s\\S]+\\})$",
+   "fields": {
+    "username": [
+     "username"
+    ],
+    "rank": [
+     "rank"
+    ],
+    "reports_count": [
+     "nb_reports"
+    ],
+    "points": [
+     "points"
+    ],
+    "impact": [
+     "impact"
+    ],
+    "created_at": [
+     "joined_on"
+    ]
+   }
+  },
+  {
+   "name": "Destream API",
+   "hints": [
+    "destream.net"
+   ],
+   "flags": [
+    "\"userName\":",
+    "\"logoImageUrl\":",
+    "\"liveStream\":"
+   ],
+   "mode": "json",
+   "pattern": "^(\\{[\\s\\S]+\\})$",
+   "fields": {
+    "username": [
+     "userName"
+    ]
+   }
+  },
+  {
+   "name": "Tipeeestream API",
+   "hints": [
+    "tipeeestream.com"
+   ],
+   "flags": [
+    "\"tipper_number\":",
+    "\"paymentMeans\":",
+    "\"aclPage\":"
+   ],
+   "mode": "json",
+   "pattern": "^(\\{[\\s\\S]+\\})$",
+   "fields": {
+    "username": [
+     "slug"
+    ]
+   }
+  },
+  {
+   "name": "Komi API",
+   "hints": [
+    "komi.io"
+   ],
+   "flags": [
+    "\"accountStatus\":",
+    "\"talentProfile\":",
+    "\"hasBooking\":"
+   ],
+   "mode": "json",
+   "pattern": "^(\\{[\\s\\S]+\\})$",
+   "fields": {
+    "uid": [
+     "id"
+    ],
+    "username": [
+     "username"
+    ]
+   }
+  },
+  {
+   "name": "Redgifs API",
+   "hints": [
+    "redgifs.com"
+   ],
+   "flags": [
+    "\"profileImageUrl\":",
+    "\"publishedGifs\":",
+    "\"creationtime\":"
+   ],
+   "mode": "json",
+   "pattern": "^(\\{[\\s\\S]+\\})$",
+   "fields": {
+    "username": [
+     "username"
+    ],
+    "verified": [
+     "verified"
+    ],
+    "followers": [
+     "followers"
+    ],
+    "following": [
+     "following"
+    ],
+    "views_count": [
+     "views"
+    ],
+    "likes_count": [
+     "likes"
+    ],
+    "gifs_count": [
+     "gifs"
+    ],
+    "created_at": [
+     "creationtime"
+    ]
+   }
+  },
+  {
+   "name": "Tappy API",
+   "hints": [
+    "tappy.tech"
+   ],
+   "flags": [
+    "\"header_logo\":",
+    "\"social_order\":",
+    "\"accent_color\":"
+   ],
+   "mode": "json",
+   "pattern": "^(\\{[\\s\\S]+\\})$",
+   "fields": {
+    "uid": [
+     "user_id"
+    ],
+    "created_at": [
+     "created_at"
+    ]
+   }
+  },
+  {
+   "name": "Komoot API",
+   "hints": [
+    "komoot.com",
+    "komoot.de"
+   ],
+   "flags": [
+    "\"display_name\":",
+    "\"_links\":",
+    "komoot"
+   ],
+   "mode": "json",
+   "pattern": "^(\\{[\\s\\S]+\\})$",
+   "fields": {
+    "username": [
+     "username"
+    ]
+   }
+  },
+  {
+   "name": "Vivino API",
+   "hints": [
+    "vivino.com"
+   ],
+   "flags": [
+    "\"seo_name\":",
+    "\"is_featured\":",
+    "\"statistics\":"
+   ],
+   "mode": "json",
+   "pattern": "^(\\{[\\s\\S]+\\})$",
+   "fields": {
+    "uid": [
+     "id"
+    ],
+    "username": [
+     "seo_name"
+    ],
+    "is_premium": [
+     "is_premium"
+    ]
+   }
+  },
+  {
+   "name": "Mastodon API",
+   "hints": [
+    "/@"
+   ],
+   "flags": [
+    "\"followers_count\":",
+    "\"avatar_static\":",
+    "\"header_static\":"
+   ],
+   "mode": "json",
+   "pattern": "^(\\{[\\s\\S]+\\})$",
+   "fields": {
+    "uid": [
+     "id"
+    ],
+    "username": [
+     "username"
+    ],
+    "is_locked": [
+     "locked"
+    ],
+    "is_bot": [
+     "bot"
+    ],
+    "followers": [
+     "followers_count"
+    ],
+    "following": [
+     "following_count"
+    ],
+    "posts_count": [
+     "statuses_count"
+    ],
+    "created_at": [
+     "created_at"
+    ]
+   }
+  },
+  {
+   "name": "Mojang API",
+   "hints": [
+    "api.mojang.com"
+   ],
+   "flags": [
+    "\"id\" :",
+    "\"name\" :"
+   ],
+   "mode": "json",
+   "pattern": "^(\\{[\\s\\S]+\\})$",
+   "fields": {
+    "uid": [
+     "id"
+    ],
+    "username": [
+     "name"
+    ]
+   }
+  },
+  {
+   "name": "OP.GG",
+   "hints": [
+    "op.gg"
+   ],
+   "flags": [
+    "op.gg/lol/summoners/",
+    "game_name"
+   ],
+   "mode": "regex",
+   "pattern": "\\\\\"game_name\\\\\":\\\\\"(?P<username>[^\\\\]+)\\\\\",\\\\\"tagline\\\\\":\\\\\"(?P<opgg_tagline>[^\\\\]+)\\\\\",\\\\\"name\\\\\":\\\\\"(?P<opgg_summoner_name>[^\\\\]*)\\\\\",\\\\\"internal_name\\\\\":\\\\\"[^\\\\]*\\\\\",\\\\\"profile_image_url\\\\\":\\\\\"(?P<image>[^\\\\]+)\\\\\",\\\\\"level\\\\\":(?P<opgg_level>\\d+)",
+   "fields": {
+    "username": "username",
+    "opgg_tagline": "opgg_tagline",
+    "opgg_summoner_name": "opgg_summoner_name",
+    "opgg_level": "opgg_level"
+   }
+  },
+  {
+   "name": "GOG",
+   "hints": [
+    "gog.com"
+   ],
+   "flags": [
+    "profilesData.profileUser",
+    "\"games_owned\""
+   ],
+   "mode": "json",
+   "pattern": "profilesData\\.profileUser\\s*=\\s*(\\{[^;]+\\})\\s*;",
+   "fields": {
+    "uid": [
+     "userId"
+    ],
+    "username": [
+     "username"
+    ],
+    "created_at": [
+     "created_date"
+    ]
+   }
+  },
+  {
+   "name": "Kick API",
+   "hints": [
+    "kick.com"
+   ],
+   "flags": [
+    "\"followers_count\":",
+    "\"subscriber_badges\":",
+    "\"playback_url\":"
+   ],
+   "mode": "json",
+   "pattern": "^(\\{[\\s\\S]+\\})$",
+   "fields": {
+    "uid": [
+     "user",
+     "id"
+    ],
+    "username": [
+     "user",
+     "username"
+    ],
+    "verified": [
+     "verified"
+    ],
+    "is_banned": [
+     "is_banned"
+    ],
+    "followers": [
+     "followers_count"
+    ],
+    "created_at": [
+     "user",
+     "email_verified_at"
+    ]
+   }
+  },
+  {
+   "name": "Academia.edu",
+   "hints": [
+    "academia.edu"
+   ],
+   "flags": [
+    "Aedu.User.set_viewed(",
+    "academia.edu"
+   ],
+   "mode": "json",
+   "pattern": "Aedu\\.User\\.set_viewed\\(\\s*(\\{[^)]+\\})\\s*\\)",
+   "fields": {
+    "uid": [
+     "id"
+    ],
+    "username": [
+     "page_name"
+    ],
+    "created_at": [
+     "created_at"
+    ]
+   }
+  },
+  {
+   "name": "Pokemon Showdown",
+   "hints": [
+    "pokemonshowdown.com"
+   ],
+   "flags": [
+    "pokemonshowdown.com",
+    "Joined:"
+   ],
+   "mode": "regex",
+   "pattern": "<h1>(?P<fullname>[^<]+)</h1>[\\s\\S]*?<em>Joined:</em>\\s*(?P<created_at>[^<]+)</small>",
+   "fields": {
+    "fullname": "fullname",
+    "created_at": "created_at"
+   }
+  },
+  {
+   "name": "ImageShack",
+   "hints": [
+    "imageshack.com"
+   ],
+   "flags": [
+    "IS.start(",
+    "bootstrapped"
+   ],
+   "mode": "regex",
+   "pattern": "photosTotal:\\s*\"(?P<photos_count>\\d+)\",\\s*username:\\s*\"(?P<username>[^\"]+)\"",
+   "fields": {
+    "photos_count": "photos_count",
+    "username": "username"
+   }
+  },
+  {
+   "name": "Giphy",
+   "hints": [
+    "giphy.com"
+   ],
+   "flags": [
+    "giphy.com/channel",
+    "avatar_url"
+   ],
+   "mode": "regex",
+   "pattern": "\\\\\"display_name\\\\\":\\\\\"(?P<fullname>[^\\\\]*)\\\\\",\\\\\"about_bio\\\\\":\\\\\"(?P<bio>[^\\\\]*)\\\\\",\\\\\"avatar\\\\\":\\\\\"(?P<image>[^\\\\]+)\\\\\"[\\s\\S]*?\\\\\"is_verified\\\\\":(?P<is_verified>true|false)[\\s\\S]*?\\\\\"twitter\\\\\":\\\\\"(?P<twitter_username>[^\\\\]*)\\\\\",\\\\\"instagram\\\\\":\\\\\"(?P<instagram_username>[^\\\\]*)\\\\\",\\\\\"facebook\\\\\":\\\\\"(?P<facebook_username>[^\\\\]*)\\\\\",\\\\\"tiktok\\\\\":\\\\\"(?P<tiktok_username>[^\\\\]*)\\\\\",\\\\\"youtube\\\\\":\\\\\"(?P<youtube_username>[^\\\\]*)\\\\\",\\\\\"website_url\\\\\":(?:\\\\\"(?P<website>[^\\\\]*)\\\\\"|null)",
+   "fields": {
+    "fullname": "fullname",
+    "bio": "bio",
+    "verified": "is_verified",
+    "twitter_username": "twitter_username",
+    "instagram_username": "instagram_username",
+    "facebook_username": "facebook_username",
+    "tiktok_username": "tiktok_username",
+    "youtube_username": "youtube_username",
+    "website": "website"
+   }
+  },
+  {
+   "name": "Wattpad HTML profile",
+   "hints": [
+    "wattpad.com"
+   ],
+   "flags": [
+    "wattpad.com/user/",
+    "\"allowCrawler\"",
+    "\"numStoriesPublished\""
+   ],
+   "mode": "json",
+   "pattern": "\"user\\.[^\"]+\":\\{\"data\":\\[(\\{[\\s\\S]+?\"lastName\":\"[^\"]*\"\\})\\]",
+   "fields": {
+    "username": [
+     "username"
+    ],
+    "verified": [
+     "verified"
+    ],
+    "is_private": [
+     "isPrivate"
+    ],
+    "followers": [
+     "numFollowers"
+    ],
+    "following": [
+     "numFollowing"
+    ],
+    "posts_count": [
+     "numStoriesPublished"
+    ],
+    "created_at": [
+     "createDate"
+    ]
+   }
+  },
+  {
+   "name": "Lichess API",
+   "hints": [
+    "lichess.org"
+   ],
+   "flags": [
+    "\"perfs\":",
+    "\"playTime\":",
+    "\"createdAt\":"
+   ],
+   "mode": "json",
+   "pattern": "^(\\{[\\s\\S]+\\})$",
+   "fields": {
+    "uid": [
+     "id"
+    ],
+    "username": [
+     "username"
+    ],
+    "verified": [
+     "verified"
+    ],
+    "lichess_is_patron": [
+     "patron"
+    ],
+    "created_at": [
+     "createdAt"
+    ],
+    "play_time_seconds": [
+     "playTime",
+     "total"
+    ],
+    "games_count": [
+     "count",
+     "all"
+    ],
+    "wins_count": [
+     "count",
+     "win"
+    ],
+    "losses_count": [
+     "count",
+     "loss"
+    ],
+    "draws_count": [
+     "count",
+     "draw"
+    ]
+   }
+  },
+  {
+   "name": "Kongregate API",
+   "hints": [
+    "kongregate.com"
+   ],
+   "flags": [
+    "\"user_data\":",
+    "\"profile_data\":",
+    "\"badge_count\":"
+   ],
+   "mode": "json",
+   "pattern": "^(\\{[\\s\\S]+\\})$",
+   "fields": {
+    "uid": [
+     "user_data",
+     "id"
+    ],
+    "username": [
+     "user_data",
+     "username"
+    ],
+    "level": [
+     "user_data",
+     "level"
+    ],
+    "points": [
+     "user_data",
+     "points"
+    ],
+    "is_developer": [
+     "user_data",
+     "developer"
+    ],
+    "is_moderator": [
+     "user_data",
+     "moderator"
+    ],
+    "is_admin": [
+     "user_data",
+     "admin"
+    ],
+    "is_premium": [
+     "user_data",
+     "premium"
+    ],
+    "is_banned": [
+     "user_data",
+     "banned"
+    ],
+    "facebook_uid": [
+     "user_data",
+     "facebook_uid"
+    ],
+    "created_at": [
+     "profile_data",
+     "created_at"
+    ],
+    "following": [
+     "profile_data",
+     "friend_count"
+    ],
+    "badge_count": [
+     "profile_data",
+     "badge_count"
+    ],
+    "comments_count": [
+     "profile_data",
+     "comment_count"
+    ]
+   }
+  },
+  {
+   "name": "WordPress.com site API",
+   "hints": [
+    "wordpress.com",
+    "public-api.wordpress.com"
+   ],
+   "flags": [
+    "\"jetpack\":",
+    "\"subscribers_count\":",
+    "\"is_private\":"
+   ],
+   "mode": "json",
+   "pattern": "^(\\{[\\s\\S]+\\})$",
+   "fields": {
+    "uid": [
+     "ID"
+    ],
+    "followers": [
+     "subscribers_count"
+    ],
+    "is_private": [
+     "is_private"
+    ],
+    "is_deleted": [
+     "is_deleted"
+    ]
+   }
+  }
+ ]
+}

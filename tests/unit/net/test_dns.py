@@ -100,3 +100,38 @@ def test_no_records_at_all_is_an_error() -> None:
 
     with pytest.raises(DnsError):
         asyncio.run(resolver.resolve_ips("example.com"))
+
+
+def test_named_public_nameserver_gets_its_own_resolver() -> None:
+    resolver = make_resolver()
+    install(resolver, lambda name, rdtype: ["192.0.2.1"])
+    asked: list[str] = []
+    server = resolver._for("9.9.9.9")
+
+    async def resolve(name: str, rdtype: str, **kwargs: Any) -> list[FakeRecord]:
+        asked.append(name)
+        return [FakeRecord("0.0.0.0")]
+
+    server.resolve = resolve  # type: ignore[method-assign]
+
+    default = asyncio.run(resolver.query("example.com", "A"))
+    named = asyncio.run(resolver.query("example.com", "A", nameserver="9.9.9.9"))
+
+    assert default == ["192.0.2.1"]
+    assert named == ["0.0.0.0"]
+    assert asked == ["example.com"]
+    assert server.nameservers == ["9.9.9.9"]
+    assert resolver._for("9.9.9.9") is server
+
+
+@pytest.mark.parametrize("address", ["127.0.0.1", "10.0.0.53", "192.168.1.1", "not-an-ip"])
+def test_private_or_bad_nameserver_is_refused(address: str) -> None:
+    resolver = make_resolver()
+    with pytest.raises(ValueError):
+        asyncio.run(resolver.query("example.com", "A", nameserver=address))
+
+
+def test_ptr_is_a_supported_record_type() -> None:
+    resolver = make_resolver()
+    install(resolver, lambda name, rdtype: ["host.example.com."])
+    assert asyncio.run(resolver.query("34.216.184.93.in-addr.arpa", "PTR")) == ["host.example.com."]

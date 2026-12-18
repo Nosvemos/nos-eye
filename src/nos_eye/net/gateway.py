@@ -159,6 +159,12 @@ class _Exchange:
     body: bytes
 
 
+@dataclass(frozen=True)
+class _Body:
+    method: str
+    content: bytes
+
+
 class Gateway:
     """Shared network state: clients, limits, and audit log.
 
@@ -332,15 +338,46 @@ class SourceHttp:
 
         return await self._follow(target, request_headers, hosts, follow_redirects)
 
+    async def post(
+        self,
+        url: str,
+        *,
+        json_body: object = None,
+        form: Mapping[str, str] | None = None,
+        headers: Mapping[str, str] | None = None,
+    ) -> Response:
+        """Send a POST with a JSON or form body. Redirects are returned, not followed.
+
+        Only for APIs whose lookup is a POST, such as abuse.ch and Safe Browsing.
+        """
+        if (json_body is None) == (form is None):
+            raise ValueError("A POST needs exactly one of a JSON body or a form.")
+        request_headers = _request_headers(headers)
+        if form is not None:
+            content = _form(form)
+            request_headers["content-type"] = "application/x-www-form-urlencoded"
+        else:
+            content = json.dumps(json_body, separators=(",", ":")).encode()
+            request_headers["content-type"] = "application/json"
+        try:
+            target = parse_target(url, self.policy.hosts)
+        except TargetRejectedError as error:
+            self._record_failure(error, error.host or "unknown")
+            raise
+        return await self._follow(
+            target, request_headers, self.policy.hosts, False, _Body("POST", content)
+        )
+
     async def _follow(
         self,
         target: Target,
         headers: dict[str, str],
         hosts: frozenset[str],
         follow_redirects: bool = True,
+        body: _Body | None = None,
     ) -> Response:
         for _ in range(MAX_REDIRECTS + 1):
-            exchange = await self._exchange(target, headers)
+            exchange = await self._exchange(target, headers, body)
             location = exchange.headers.get("location")
             if exchange.status not in REDIRECT_STATUSES or not location or not follow_redirects:
                 return Response(
@@ -370,9 +407,11 @@ class SourceHttp:
         self._record_failure(too_many, target.host)
         raise too_many
 
-    async def _exchange(self, target: Target, headers: dict[str, str]) -> _Exchange:
+    async def _exchange(
+        self, target: Target, headers: dict[str, str], body: _Body | None = None
+    ) -> _Exchange:
         for attempt in range(MAX_RETRIES + 1):
-            exchange, duration_ms = await self._attempt(target, headers)
+            exchange, duration_ms = await self._attempt(target, headers, body)
             if exchange.status not in RETRY_STATUSES:
                 self._record(target.host, exchange.status, None, duration_ms)
                 return exchange
@@ -391,7 +430,9 @@ class SourceHttp:
             await self._gateway.clock.sleep(wait)
         raise AssertionError("unreachable")
 
-    async def _attempt(self, target: Target, headers: dict[str, str]) -> tuple[_Exchange, int]:
+    async def _attempt(
+        self, target: Target, headers: dict[str, str], body: _Body | None = None
+    ) -> tuple[_Exchange, int]:
         gateway = self._gateway
         clock = gateway.clock
         started = clock.monotonic()
@@ -403,7 +444,7 @@ class SourceHttp:
                 started = clock.monotonic()
                 try:
                     async with asyncio.timeout(self.policy.timeout):
-                        exchange = await self._send(target, address, headers)
+                        exchange = await self._send(target, address, headers, body)
                 except TimeoutError:
                     raise self._timeout(target.host) from None
         except GatewayError as error:
@@ -415,15 +456,22 @@ class SourceHttp:
         addresses = await self._gateway.resolver.resolve_ips(host)
         return require_public(host, addresses)
 
-    async def _send(self, target: Target, address: IPAddress, headers: dict[str, str]) -> _Exchange:
+    async def _send(
+        self,
+        target: Target,
+        address: IPAddress,
+        headers: dict[str, str],
+        payload: _Body | None = None,
+    ) -> _Exchange:
         client = self._gateway.client(target.host)
         extensions = {}
         if target.scheme == "https" and target.ip is None:
             # TLS still checks the certificate against the host name.
             extensions["sni_hostname"] = target.host
         request = client.build_request(
-            "GET",
+            "GET" if payload is None else payload.method,
             httpx.URL(target.url).copy_with(host=str(address)),
+            content=None if payload is None else payload.content,
             headers={**headers, "Host": target.netloc, "User-Agent": USER_AGENT},
             extensions=extensions,
             timeout=self.policy.timeout,
@@ -522,6 +570,10 @@ def _request_headers(headers: Mapping[str, str] | None) -> dict[str, str]:
             raise ValueError(f"The gateway sets the {name} header itself.")
         result[key] = value
     return result
+
+
+def _form(fields: Mapping[str, str]) -> bytes:
+    return str(httpx.QueryParams(dict(fields))).encode()
 
 
 def _flatten(headers: httpx.Headers) -> dict[str, str]:

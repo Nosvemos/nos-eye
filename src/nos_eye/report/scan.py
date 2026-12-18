@@ -15,7 +15,7 @@ from pydantic import JsonValue
 
 from nos_eye.connectors.base import Connector
 from nos_eye.engine import worst_outcome
-from nos_eye.models import Case
+from nos_eye.models import Case, Finding
 from nos_eye.service import ScanResult
 from nos_eye.store import db
 
@@ -26,8 +26,30 @@ API_ACCOUNT_SITES = {
     "gitlab_account": "GitLab",
     "hackernews_account": "Hacker News",
 }
-ACCOUNT_KINDS = frozenset({"account", *API_ACCOUNT_SITES})
+ACCOUNT_KINDS = frozenset({"account", "profile", *API_ACCOUNT_SITES})
 NOT_CHECKED = frozenset({"blocked", "error", "unknown", "skipped"})
+
+
+_RANK = {"confirmed": 0, "likely": 1, "weak": 2}
+
+
+def _one_per_url(findings: list[Finding]) -> list[Finding]:
+    """Account findings, one per profile URL: the most confident, then the first."""
+    best: dict[str, Finding] = {}
+    order: list[Finding] = []
+    for finding in findings:
+        if finding.kind not in ACCOUNT_KINDS or not finding.evidence_url:
+            order.append(finding)
+            continue
+        key = finding.evidence_url.rstrip("/").lower()
+        current = best.get(key)
+        if current is None:
+            best[key] = finding
+            order.append(finding)
+        elif _RANK[finding.confidence.value] < _RANK[current.confidence.value]:
+            order[order.index(current)] = finding
+            best[key] = finding
+    return order
 
 
 def _time(moment: datetime | None) -> str | None:
@@ -98,7 +120,7 @@ def build_scan_report(
             "confidence_reason": finding.confidence_reason,
             "fetched_at": _time(finding.fetched_at),
         }
-        for finding in findings
+        for finding in _one_per_url(findings)
         if finding.kind in ACCOUNT_KINDS
     ]
 

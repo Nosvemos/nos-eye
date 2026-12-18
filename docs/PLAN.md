@@ -42,6 +42,7 @@ The code is written from scratch. The projects below are sources of ideas and da
 |---|---|---|
 | [Sherlock](https://github.com/sherlock-project/sherlock) | MIT | Site data, with attribution. 481 sites. |
 | [Maigret](https://github.com/soxoj/maigret) | MIT | Site data and forum-engine templates, with attribution. 28,490 entries; 23,107 rely on shared engines such as phpBB and Discourse, and 1,035 are disabled. |
+| [socid-extractor](https://github.com/soxoj/socid-extractor) | MIT | Profile extraction schemes (which page shape holds which field), converted to nos-eye's own data file with attribution. The extraction code is written from scratch. |
 | [SpiderFoot](https://github.com/smicallef/spiderfoot) | MIT | Source ideas. The modules folder holds 233 files. |
 | [subfinder](https://github.com/projectdiscovery/subfinder) | MIT | Passive subdomain sources |
 | [Amass](https://github.com/owasp-amass/amass) | Apache 2.0 | Ideas for the entity and relation model |
@@ -225,6 +226,7 @@ The username checker is the only component that contacts a large set of hosts. I
 | [Cert Spotter](https://sslmate.com/ct_search_api/) | domain to host | Fallback for crt.sh. Use without an account is for personal or evaluation purposes and has an hourly limit. |
 | [Shodan InternetDB](https://internetdb.shodan.io) | ip to open ports, tags | Free for non-commercial use. Data is updated weekly; we do not scan anything ourselves. |
 | [GitHub API](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) | username, organization to account, url | 60 requests per hour without a token, 5,000 with one |
+| Public profile APIs (Keybase, Bluesky, Mastodon, DEV, Wikipedia, Hugging Face, Chess.com, Lichess, Codeforces) | username to profile, linked account, proven identity | Documented, keyless endpoints only. Keep only what the owner made public; drop phone numbers, addresses, birth dates, and gender. Rules per source in `docs/sources.md`. |
 
 ### Sources that need a key
 

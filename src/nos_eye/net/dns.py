@@ -17,7 +17,9 @@ type IPAddress = ipaddress.IPv4Address | ipaddress.IPv6Address
 DEFAULT_LIFETIME = 5.0
 
 
-RECORD_TYPES = frozenset({"A", "AAAA", "MX", "NS", "TXT", "CNAME", "CAA", "SOA", "SRV", "DS"})
+RECORD_TYPES = frozenset(
+    {"A", "AAAA", "MX", "NS", "TXT", "CNAME", "CAA", "SOA", "SRV", "DS", "PTR"}
+)
 
 
 class DnsError(GatewayError):
@@ -35,9 +37,11 @@ class Resolver(Protocol):
 
 
 class RecordLookup(Protocol):
-    async def query(self, name: str, rdtype: str) -> list[str]:
+    async def query(self, name: str, rdtype: str, *, nameserver: str | None = None) -> list[str]:
         """Return the records of one type, or an empty list if the name has none.
 
+        `nameserver` asks one public resolver instead of the configured ones, for
+        sources whose answer is the resolver's verdict (filtering resolvers).
         Raises NameNotFoundError for NXDOMAIN and DnsError for other failures.
         """
         ...
@@ -53,6 +57,22 @@ class DnsResolver:
         if nameservers is not None:
             self._resolver.nameservers = list(nameservers)
         self._resolver.lifetime = lifetime
+        self._lifetime = lifetime
+        self._by_server: dict[str, dns.asyncresolver.Resolver] = {}
+
+    def _for(self, nameserver: str | None) -> dns.asyncresolver.Resolver:
+        if nameserver is None:
+            return self._resolver
+        resolver = self._by_server.get(nameserver)
+        if resolver is None:
+            address = ipaddress.ip_address(nameserver)
+            if not address.is_global:
+                raise ValueError("Only public nameservers can be asked by address.")
+            resolver = dns.asyncresolver.Resolver(configure=False)
+            resolver.nameservers = [str(address)]
+            resolver.lifetime = self._lifetime
+            self._by_server[nameserver] = resolver
+        return resolver
 
     async def resolve_ips(self, host: str) -> list[IPAddress]:
         addresses: list[IPAddress] = []
@@ -63,11 +83,12 @@ class DnsResolver:
             raise DnsError(f"{host} has no A or AAAA records.", host=host)
         return addresses
 
-    async def query(self, name: str, rdtype: str) -> list[str]:
+    async def query(self, name: str, rdtype: str, *, nameserver: str | None = None) -> list[str]:
         if rdtype not in RECORD_TYPES:
             raise ValueError(f"Unsupported record type: {rdtype}")
+        resolver = self._for(nameserver)
         try:
-            answer = await self._resolver.resolve(name, rdtype, search=False)
+            answer = await resolver.resolve(name, rdtype, search=False)
         except dns.resolver.NoAnswer:
             return []
         except dns.resolver.NXDOMAIN:

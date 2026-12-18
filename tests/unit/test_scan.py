@@ -22,8 +22,10 @@ from nos_eye.connectors.base import (
     ConnectorMeta,
     Context,
     EntityRef,
+    Link,
     NewFinding,
     Result,
+    ref,
 )
 from nos_eye.connectors.registry import builtin_connectors
 from nos_eye.engine import ScanLimits, SourcePlan, authorized, in_scope
@@ -437,3 +439,142 @@ def test_authorization_rules(kind: EntityType, value: str, expected: bool) -> No
         ScopeEntry(case_id=1, kind=EntityType.DOMAIN, value="example.org", authorized=False),
     ]
     assert authorized(EntityRef(kind, value), scope) is expected
+
+
+# An invented value shaped like an API key. It is not a real key.
+DEMO_KEY = "demo_test_0000000000000000"
+
+
+@dataclass
+class OptIn:
+    """A keyed source the user must turn on by setting its key."""
+
+    meta: ConnectorMeta = field(
+        default_factory=lambda: dataclasses.replace(
+            _meta("wayback"), api_key_env="DEMO_KEY", key_required=True, opt_in=True
+        )
+    )
+    runs: list[str] = field(default_factory=list)
+
+    async def run(self, entity: Entity, ctx: Context) -> AsyncIterator[Result]:
+        self.runs.append(entity.normalized)
+        yield Result(Outcome.NOT_FOUND)
+
+
+def run_with_keys(
+    connection: sqlite3.Connection, case_id: int, connector: OptIn, keys: dict[str, str]
+) -> service.ScanResult:
+    with respx.mock(assert_all_called=False) as mock:
+        scan_routes(mock)
+        return asyncio.run(
+            service.scan(
+                connection,
+                case_id=case_id,
+                kind=EntityType.DOMAIN,
+                value="example.com",
+                resolver=source_resolver(),
+                lookup=scan_lookup(),
+                clock=FakeClock(),
+                connectors={"wayback": connector},
+                limits=ScanLimits(),
+                keys=keys,
+            )
+        )
+
+
+def test_opt_in_source_without_its_key_is_left_out_silently(
+    connection: sqlite3.Connection, case_id: int
+) -> None:
+    connector = OptIn()
+    result = run_with_keys(connection, case_id, connector, {})
+    assert connector.runs == []
+    assert db.list_run_source_calls(connection, result.run.id) == []
+    assert not [m for m in result.stats.messages if m.source == "wayback"]
+
+
+def test_opt_in_source_runs_once_its_key_is_set(
+    connection: sqlite3.Connection, case_id: int
+) -> None:
+    connector = OptIn()
+    run_with_keys(connection, case_id, connector, {"DEMO_KEY": DEMO_KEY})
+    assert connector.runs == ["example.com"]
+
+
+def test_opt_in_needs_a_required_key() -> None:
+    with pytest.raises(ValueError):
+        dataclasses.replace(_meta("demo"), opt_in=True)
+
+
+def _username_meta(name: str) -> ConnectorMeta:
+    return dataclasses.replace(
+        _meta(name),
+        accepts=frozenset({EntityType.USERNAME}),
+        produces=frozenset({EntityType.USERNAME}),
+    )
+
+
+@dataclass
+class Prover:
+    """A profile source that proves the owner also uses another name."""
+
+    meta: ConnectorMeta = field(default_factory=lambda: _username_meta("keybase"))
+    runs: list[str] = field(default_factory=list)
+
+    async def run(self, entity: Entity, ctx: Context) -> AsyncIterator[Result]:
+        self.runs.append(entity.normalized)
+        if entity.normalized != "sample_user":
+            yield Result(Outcome.NOT_FOUND)
+            return
+        yield Result(
+            Outcome.FOUND,
+            (
+                NewFinding(
+                    subject=ref(entity),
+                    kind="proven_identity",
+                    data={},
+                    evidence_url="https://keybase.example/sample_user",
+                    fetched_at=ctx.clock.now(),
+                    confidence=Confidence.CONFIRMED,
+                    confidence_reason="Invented proof.",
+                    links=(
+                        Link("proven_username", EntityRef.of(EntityType.USERNAME, "other_name")),
+                    ),
+                ),
+            ),
+        )
+
+
+def scan_username(
+    connection: sqlite3.Connection, case_id: int, prover: Prover, *, deep: bool
+) -> service.ScanResult:
+    return asyncio.run(
+        service.scan(
+            connection,
+            case_id=case_id,
+            kind=EntityType.USERNAME,
+            value="sample_user",
+            resolver=source_resolver(),
+            lookup=scan_lookup(),
+            clock=FakeClock(),
+            connectors={"keybase": prover},
+            limits=ScanLimits(),
+            sources=SourcePlan.of(deep=deep),
+        )
+    )
+
+
+def test_deep_scan_follows_a_proven_username_on_the_profile_apis(
+    connection: sqlite3.Connection, case_id: int
+) -> None:
+    prover = Prover()
+    scan_username(connection, case_id, prover, deep=True)
+    assert prover.runs == ["sample_user", "other_name"]
+
+
+def test_standard_scan_records_a_proven_username_without_scanning_it(
+    connection: sqlite3.Connection, case_id: int
+) -> None:
+    prover = Prover()
+    scan_username(connection, case_id, prover, deep=False)
+    assert prover.runs == ["sample_user"]
+    assert "username:other_name" in entity_values(connection, case_id)

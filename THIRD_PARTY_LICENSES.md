@@ -64,6 +64,38 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## socid-extractor
+
+- Project: https://github.com/soxoj/socid-extractor
+- File: `socid_extractor/schemes.py` (master, read on 2026-12-18)
+- Used in: `src/nos_eye/profile/data/extractors.json`
+
+The profile extraction schemes were rewritten as data: each one is the site's markers, a regular expression, and the JSON paths or regex groups of its fields. The extraction code in `src/nos_eye/profile/extract.py` is nos-eye's own. Schemes that needed custom code, cookies, extra requests, or that read phone numbers, addresses, birthdays, or gender were left out.
+
+```text
+MIT License
+
+Copyright (c) 2019-2026 Soxoj
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Web UI packages
 
 The web UI in `src/nos_eye/web/static/app` bundles code, styles, and fonts from the npm packages below. Their full license texts are in `src/nos_eye/web/static/app/LICENSES.txt`, which `npm run build` writes from the installed packages and the UI serves at `/LICENSES.txt`.

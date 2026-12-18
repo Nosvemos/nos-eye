@@ -33,6 +33,15 @@ Rules were first checked on 2026-12-17. Every rule marked `not stated` or change
 | HIBP domain search | `hibp-domain` (authorized domains) | 2 requests per 2 minutes (search and catalog) | allowed (alias and breach names, catalog fields) | allowed with a subscription; CC BY 4.0 attribution |
 | HIBP stealer logs | `hibp-stealer` (deep, authorized domains) | 1 request per minute (actual limit unverified) | allowed (alias and website names only) | allowed with a Pro subscription; CC BY 4.0 attribution |
 | HIBP stealer logs by website | `hibp-stealer-customers` (deep, authorized domains) | 1 request per minute (actual limit unverified) | allowed (count and email domains only) | allowed with a Pro subscription; CC BY 4.0 attribution |
+| Keybase | `keybase` | 1 request per 2 seconds | transient (not stated) | not stated |
+| Bluesky AppView | `bluesky` | 1 request per second | transient (not stated) | not stated |
+| Mastodon (mastodon.social) | `mastodon` | 1 request per second | transient (not stated) | not stated |
+| DEV (Forem API) | `devto` | 1 request per second | transient (not stated) | not stated |
+| Wikipedia (MediaWiki API) | `wikipedia` | 1 request per 6 seconds | allowed | allowed |
+| Hugging Face | `huggingface` | 1 request per second | transient (not stated) | not stated |
+| Chess.com PubAPI | `chesscom` | 1 request per second | transient (not stated) | not stated |
+| Lichess | `lichess` | 1 request per second | transient (not stated) | allowed |
+| Codeforces | `codeforces` | 1 request per 2 seconds | transient (not stated) | not stated |
 | Brave Search API | `brave` (dorks) | 1 request per second | forbidden, never stored | allowed under the API terms |
 | Mojeek Search API | `mojeek` (dorks) | 1 request per second | only with storage rights (`--save`) | allowed under the API terms |
 
@@ -93,10 +102,10 @@ Rules were first checked on 2026-12-17. Every rule marked `not stated` or change
 
 ## GitHub REST API
 
-- Endpoint: `GET https://api.github.com/users/<login>` ([documentation](https://docs.github.com/en/rest/users/users#get-a-user)), with `Accept: application/vnd.github+json` and `X-GitHub-Api-Version: 2026-03-10` (checked 2026-12-18: its breaking changes touch `/rate_limit`, team creation, and repository settings, not this endpoint; [changelog](https://github.blog/changelog/2026-03-10-rest-api-version-2026-03-10-is-now-available)).
+- Endpoints: `GET https://api.github.com/users/<login>` ([documentation](https://docs.github.com/en/rest/users/users#get-a-user)) and `GET https://api.github.com/users/<login>/social_accounts` ([documentation](https://docs.github.com/en/rest/users/social-accounts#list-social-accounts-for-a-user)), both with `Accept: application/vnd.github+json` and `X-GitHub-Api-Version: 2026-03-10` (checked 2026-12-18: its breaking changes touch `/rate_limit`, team creation, and repository settings, not this endpoint; [changelog](https://github.blog/changelog/2026-03-10-rest-api-version-2026-03-10-is-now-available)).
 - Key: optional, `GITHUB_TOKEN`. Without it the limit is 60 requests per hour per IP address; with a token it is 5,000 per hour ([source](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)). When the limit is used up, GitHub answers 403 or 429 with `x-ratelimit-remaining: 0`, and nos-eye reports `blocked` with a hint to set the token.
 - A 404 is `not_found`. A login that GitHub could not accept (see the [username rules](https://docs.github.com/en/enterprise-cloud@latest/admin/managing-iam/iam-configuration-reference/username-considerations-for-external-authentication)) is `skipped` without a request.
-- Kept fields: `login`, `id`, `type`, `html_url`, `created_at`, `updated_at`, and `public_repos`. Name, location, email, company, and bio are never stored.
+- The `github_account` finding keeps `login`, `id`, `type`, `html_url`, `created_at`, `updated_at`, and `public_repos`. The `profile` finding keeps what the owner chose to make public: display name, bio, company, location, website, public email, avatar, follower counts, and the social accounts the profile lists. GitHub does not check those links, so each one is a lead with weak confidence. A failed social accounts call ends the run with its own outcome; the account finding is kept.
 - Terms: the [GitHub Terms of Service](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service), section H, allow API use within the rate limits. Storage: `allowed`. Commercial use: `allowed`. Checked on 2026-12-18.
 
 ## Team Cymru IP to ASN mapping
@@ -137,6 +146,86 @@ Rules were first checked on 2026-12-17. Every rule marked `not stated` or change
 - The documentation says "There is currently no rate limit". nos-eye still limits itself to 2 requests per second.
 - Kept: ID, profile URL, creation date, and karma. The free-text `about` field is not stored.
 - Storage and commercial use: not stated. The README publishes no data terms; the MIT license covers the repository (checked 2026-12-18).
+
+## Public profile APIs
+
+These connectors run on every username scan target, and in deep scans on usernames another profile has proven (a Keybase proof, a Mastodon link with a verification date). Each one keeps the profile fields in PLAN.md section 6 (id, name, display name, bio, avatar, website, location, follower counts, creation date) and the links the profile lists. Phone-number-like text is removed from free text before it is stored. A link the platform has verified is `confirmed`; any other link is a lead with `weak` confidence. Nothing here is stored outside the case database. All were checked on 2026-12-18; endpoints were read from the official documentation, and no profile was fetched while checking.
+
+Docker Hub was considered and left out: `/v2/users/<name>/` is not in the [official API reference](https://docs.docker.com/reference/api/hub/latest/), and the [Docker terms](https://www.docker.com/legal/docker-terms-service/) allow automated access only through documented APIs.
+
+### Keybase
+
+- Endpoint: `GET https://keybase.io/_/api/1.0/user/lookup.json?usernames=<name>&fields=basics,profile,proofs_summary` ([documentation](https://keybase.io/docs/api/1.0/call/user/lookup)). No key.
+- Missing: the documentation says the `them` array holds `null` for a user that was not found (HTTP 200); an older `status.name` of `NOT_FOUND` is also read as missing.
+- Kept: id, username, full name, bio, location, creation time, and each proof whose `state` is 1. Proofs are `verified` links. A proof's name on another service becomes a proven username; a `dns` or `generic_web_site` proof becomes a proven domain. The `proofs_summary` field names are not on the user objects page and are `unverified`.
+- Rate limit: not documented. nos-eye sends one request every 2 seconds.
+- Terms: [Keybase terms](https://keybase.io/docs/terms) forbid access by "methods we don't provide"; the API is one they provide. Storage and commercial use: not stated.
+
+### Bluesky AppView
+
+- Endpoint: `GET https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=<handle>` ([lexicon](https://github.com/bluesky-social/bsky/blob/main/lexicons/app/bsky/actor/getProfile.json)). A name without a dot is looked up as `<name>.bsky.social`. No key: the public AppView does not take authentication.
+- Missing: HTTP 400 with "Profile not found" in the message. The lexicon declares no errors, so this shape is `unverified`.
+- A handle on a domain other than `bsky.social` is a proven domain: Bluesky verifies the domain before it allows the handle.
+- Rate limit: "generous", with no number ([source](https://docs.bsky.app/docs/advanced-guides/rate-limits)). nos-eye sends one request per second.
+- Terms: the [developer guidelines](https://docs.bsky.app/docs/support/developer-guidelines) ask services to delete content a user has deleted; nos-eye stores no posts. Storage and commercial use: not stated.
+
+### Mastodon (mastodon.social)
+
+- Endpoint: `GET https://mastodon.social/api/v1/accounts/lookup?acct=<name>` ([documentation](https://docs.joinmastodon.org/methods/accounts/#lookup)). The documentation now lists a user token for this method; anonymous use is `unverified`. A 401 or 403 is reported as `blocked`, never `not_found`.
+- Missing: HTTP 404 with `{"error":"Record not found"}`.
+- Profile fields with a `verified_at` date are `verified` links (rel="me"), and a verified link to a known service gives a proven username. Other fields are leads.
+- Rate limit: 300 requests per 5 minutes per IP ([source](https://docs.joinmastodon.org/api/rate-limits/)). nos-eye sends one request per second.
+- Terms: the [mastodon.social terms](https://mastodon.social/terms) have no automated-access clause. Storage and commercial use: not stated.
+
+### DEV (Forem API)
+
+- Endpoint: `GET https://dev.to/api/users/<name>`; the [Forem v1 specification](https://developers.forem.com/api/v1) says the id may be the username. No key.
+- Missing: only 200 is documented; a 404 is read as missing (`unverified`).
+- The GitHub and Twitter usernames on the profile are leads.
+- Rate limit: none documented for this endpoint. nos-eye sends one request per second.
+- Terms: the [DEV terms](https://dev.to/terms) have no automated-access clause. Storage and commercial use: not stated.
+
+### Wikipedia (MediaWiki Action API)
+
+- Endpoint: `GET https://en.wikipedia.org/w/api.php?action=query&list=users&ususers=<name>&usprop=editcount|registration|groups&format=json&formatversion=2` ([documentation](https://www.mediawiki.org/wiki/API:Users)). No key.
+- Missing: HTTP 200 with `missing` or `invalid` on the user entry.
+- Kept: user id, name, edit count, registration date, and groups. Gender and block details are never requested.
+- Rate limit: 10 requests per minute for requests identified only by IP, 200 per minute with a compliant User-Agent ([source](https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits)). nos-eye sends one request every 6 seconds, within the lower limit.
+- Terms: the [Wikimedia Terms of Use](https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use) allow reuse. Storage: `allowed`. Commercial use: `allowed`.
+
+### Hugging Face
+
+- Endpoint: `GET https://huggingface.co/api/users/<name>/overview`, in the official [OpenAPI file](https://huggingface.co/.well-known/openapi.json). No key.
+- Missing: only 200 is documented; a 404 is read as missing (`unverified`).
+- Rate limit: 500 API calls per 5 minutes per IP for anonymous use ([source](https://huggingface.co/docs/hub/rate-limits)). nos-eye sends one request per second.
+- Terms: the [terms of service](https://huggingface.co/terms-of-service) have no automated-access clause. Storage and commercial use: not stated.
+
+### Chess.com PubAPI
+
+- Endpoint: `GET https://api.chess.com/pub/player/<lowercase name>` ([documentation](https://www.chess.com/news/view/published-data-api)). No key.
+- Missing: HTTP 404, documented.
+- Rate limit: serial access is unlimited, parallel requests may get 429. nos-eye sends one request per second.
+- Terms: the brand rules on the same page apply to piece designs and colors. Storage and commercial use: not stated.
+
+### Lichess
+
+- Endpoint: `GET https://lichess.org/api/user/<name>` ([documentation](https://lichess.org/api#tag/Users/operation/apiUser)). No key.
+- Missing: only 200 is documented; a 404, or an account marked `disabled` or `closed`, is read as missing.
+- The links in the profile's link field are leads.
+- Rate limit: "Only make one request at a time"; after a 429, wait a minute. nos-eye sends one request per second.
+- Terms: the [Lichess terms](https://lichess.org/terms-of-service) allow "personal or commercial use" within reasonable limits. Commercial use: `allowed`. Storage: not stated.
+
+### Codeforces
+
+- Endpoint: `GET https://codeforces.com/api/user.info?handles=<name>&checkHistoricHandles=false` ([documentation](https://codeforces.com/apiHelp/methods#user.info)). No key.
+- Missing: `{"status":"FAILED","comment":"handles: User with handle ... not found"}`. The wrapper is documented; the HTTP status (400) and exact text are `unverified`.
+- Kept: handle, first and last name, country and city, rating, and friend count. The email, VK id, and OpenID fields are never kept.
+- Rate limit: "at most 1 time per two seconds" ([source](https://codeforces.com/apiHelp)). nos-eye sends one request every 2 seconds.
+- Terms: none found on the API pages. Storage and commercial use: not stated.
+
+### Profile data on username sites
+
+When a username site's found page matches one of the extraction schemes in `src/nos_eye/profile/data/extractors.json`, the same page is read for profile fields; no extra request is sent. The schemes are adapted from [socid-extractor](https://github.com/soxoj/socid-extractor) (MIT, see [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md)). The site's own rules apply as in the section above.
 
 ## Username sites
 

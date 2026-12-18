@@ -14,7 +14,7 @@ import json
 import re
 import time
 from contextlib import closing
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -828,7 +828,8 @@ def test_deep_username_scan_checks_every_site() -> None:
 def test_an_expired_case_can_be_extended(client: TestClient, db_path: Path) -> None:
     case_id = new_case(client)
     with closing(db.open_database(db_path)) as connection:
-        db.set_case_expiry(connection, case_id, web._now() - timedelta(days=1))
+        # A fixed past date: the scan checks expiry against the test clock, not real time.
+        db.set_case_expiry(connection, case_id, datetime(2000, 1, 1, tzinfo=UTC))
     refused = send(
         client, f"/api/cases/{case_id}/scans", {"kind": "domain", "value": "example.com"}
     )

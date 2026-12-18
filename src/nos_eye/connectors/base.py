@@ -58,6 +58,13 @@ class ConnectorMeta:
     max_bytes: int = DEFAULT_MAX_BYTES
     # Runs only on a domain marked authorized in the case scope.
     needs_authorization: bool = False
+    # A keyed source that joins a scan only when its key is set. Without the key
+    # it is left out of the plan, instead of adding a `skipped` result to every scan.
+    opt_in: bool = False
+
+    def __post_init__(self) -> None:
+        if self.opt_in and not (self.key_required and self.api_key_env):
+            raise ValueError("Only a source that needs a key can be opt-in.")
 
     def policy(self) -> SourcePolicy | None:
         """The gateway policy for this source, or None if it makes no HTTP requests."""
@@ -159,8 +166,13 @@ class AuditedDns:
         self._gateway = gateway
         self._rate = rate
 
-    async def query(self, name: str, rdtype: str, *, audit_host: str) -> list[str]:
-        """Look up records. `audit_host` is the name recorded in the audit log."""
+    async def query(
+        self, name: str, rdtype: str, *, audit_host: str, nameserver: str | None = None
+    ) -> list[str]:
+        """Look up records. `audit_host` is the name recorded in the audit log.
+
+        `nameserver` asks that public resolver instead of the configured ones.
+        """
         started = self._clock.monotonic()
         outcome: Outcome | None = None
         try:
@@ -169,7 +181,9 @@ class AuditedDns:
                 if self._rate is not None:
                     await self._gateway.limiter(self._source, "dns", self._rate).acquire()
                 started = self._clock.monotonic()
-            return await self._lookup.query(name, rdtype)
+            if nameserver is None:
+                return await self._lookup.query(name, rdtype)
+            return await self._lookup.query(name, rdtype, nameserver=nameserver)
         except GatewayError as error:
             outcome = error.outcome
             raise

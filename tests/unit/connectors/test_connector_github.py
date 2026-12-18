@@ -29,17 +29,26 @@ ACCOUNT = {
     "updated_at": "2026-01-02T03:04:05Z",
     "public_repos": 7,
     "site_admin": False,
+    "blog": "blog.example",
+    "followers": 3,
+    "following": 4,
+    "avatar_url": "https://avatars.example/u/1234",
+    "twitter_username": "sample_tw",
 }
+SOCIAL = [{"provider": "mastodon", "url": "https://social.example/@sample"}]
 
 
 def route(mock: respx.MockRouter) -> respx.Route:
+    mock.get(
+        scheme="https", host=pinned("api.github.com"), path="/users/sample-user/social_accounts"
+    ).respond(json=SOCIAL)
     return mock.get(scheme="https", host=pinned("api.github.com"), path="/users/sample-user")
 
 
-def test_normal_response_keeps_no_personal_details() -> None:
+def test_normal_response_keeps_account_facts_and_profile() -> None:
     with respx.mock(assert_all_called=False) as mock:
         route(mock).respond(json=ACCOUNT)
-        [result] = ConnectorHarness().run(GitHubConnector(), USER)
+        [result, profile] = ConnectorHarness().run(GitHubConnector(), USER)
     assert result.outcome is Outcome.FOUND
     [finding] = result.findings
     assert finding.kind == "github_account"
@@ -57,6 +66,51 @@ def test_normal_response_keeps_no_personal_details() -> None:
     assert finding.links == (
         Link("has_account", EntityRef.of(EntityType.ACCOUNT, "https://github.com/sample-user")),
     )
+    summary, *links = profile.findings
+    assert summary.kind == "profile"
+    assert summary.data == {
+        "site": "GitHub",
+        "url": "https://github.com/sample-user",
+        "uid": "1234",
+        "username": "sample-user",
+        "fullname": "Sample Person",
+        "bio": "Invented profile",
+        "location": "Example City",
+        "website": "https://blog.example",
+        "email": "sample@example.com",
+        "image": "https://avatars.example/u/1234",
+        "followers": 3,
+        "following": 4,
+        "created_at": "2020-01-02T03:04:05+00:00",
+        "links": [
+            "https://blog.example",
+            "https://social.example/@sample",
+            "https://twitter.com/sample_tw",
+        ],
+    }
+    assert Link("lists_email", EntityRef.of(EntityType.EMAIL, "sample@example.com")) in (
+        summary.links
+    )
+    assert [link.kind for link in links] == ["linked_account"] * 3
+    assert all(link.confidence is Confidence.WEAK for link in links)
+    assert all(link.data["verified"] is False for link in links)
+
+
+def test_failed_social_accounts_call_keeps_the_account() -> None:
+    results: list = []
+    with respx.mock(assert_all_called=False) as mock:
+        mock.get(
+            scheme="https",
+            host=pinned("api.github.com"),
+            path="/users/sample-user/social_accounts",
+        ).mock(side_effect=httpx.ReadTimeout("slow"))
+        mock.get(scheme="https", host=pinned("api.github.com"), path="/users/sample-user").respond(
+            json=ACCOUNT
+        )
+        with pytest.raises(RequestTimeoutError):
+            ConnectorHarness().run(GitHubConnector(), USER, into=results)
+    [account] = results
+    assert account.findings[0].kind == "github_account"
 
 
 def test_missing_account_is_not_found() -> None:

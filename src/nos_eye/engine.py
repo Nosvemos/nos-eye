@@ -15,12 +15,15 @@ of PLAN.md section 10 allow it:
 A deep scan (`SourcePlan.of(deep=True)`) adds dnsextra, commoncrawl,
 hibp-stealer, and hibp-stealer-customers for domains and dnsextra for hosts.
 
-A connector marked `needs_authorization` runs only on a domain, or an email
+An opt-in connector (a keyed threat-intelligence source) joins the plan only
+when its key is set. A connector marked `needs_authorization` runs only on a domain, or an email
 address whose domain, equals or lies below a domain marked authorized in the
 case scope. Otherwise it is `skipped` with the reason.
 
-A username or email address is scanned only as the scan target, by every
-connector that accepts its type. Everything else is recorded but not scanned.
+A username or email address is scanned as the scan target by every connector
+that accepts its type. A deep scan also checks a username that a profile has
+proven (a Keybase proof, a verified Mastodon link) on the profile APIs.
+Everything else is recorded but not scanned.
 Each result is written to the database as soon as it arrives, so an
 interrupted scan keeps what it found.
 """
@@ -41,6 +44,7 @@ from nos_eye.connectors.base import (
     Result,
     ref,
 )
+from nos_eye.connectors.profiles import PROFILE_SOURCES
 from nos_eye.models import Entity, EntityType, Outcome, ScopeEntry
 from nos_eye.net.clock import Clock
 from nos_eye.net.dns import RecordLookup
@@ -65,6 +69,8 @@ HOST_SOURCES = ("dns",)
 IP_SOURCES = ("rdap", "internetdb", "asn")
 DEEP_DOMAIN_SOURCES = ("dnsextra", "commoncrawl", "hibp-stealer", "hibp-stealer-customers")
 DEEP_HOST_SOURCES = ("dnsextra",)
+# A deep scan checks a username that a profile has proven on the profile APIs.
+DEEP_USERNAME_SOURCES = PROFILE_SOURCES
 FALLBACKS = {"crtsh": "certspotter"}
 FAILED = frozenset({Outcome.ERROR, Outcome.BLOCKED, Outcome.UNKNOWN})
 # Types that are scanned only when they are the scan target (PLAN.md section 10).
@@ -89,6 +95,8 @@ class SourcePlan:
     domain: tuple[str, ...] = DOMAIN_SOURCES
     host: tuple[str, ...] = HOST_SOURCES
     ip: tuple[str, ...] = IP_SOURCES
+    # Usernames found while scanning; the scan target itself runs every username source.
+    username: tuple[str, ...] = ()
     deep: bool = False
 
     @classmethod
@@ -99,6 +107,7 @@ class SourcePlan:
         return cls(
             domain=DOMAIN_SOURCES + DEEP_DOMAIN_SOURCES,
             host=HOST_SOURCES + DEEP_HOST_SOURCES,
+            username=DEEP_USERNAME_SOURCES,
             deep=True,
         )
 
@@ -237,7 +246,15 @@ class Engine:
             )
         else:
             names = self._sources_for(target)
-        return [_Job(name, entity, depth) for name in names if name in self._connectors]
+        return [_Job(name, entity, depth) for name in names if self._enabled(name)]
+
+    def _enabled(self, name: str) -> bool:
+        """Whether a connector exists and, if it is opt-in, has its key."""
+        connector = self._connectors.get(name)
+        if connector is None:
+            return False
+        meta = connector.meta
+        return not meta.opt_in or bool(meta.api_key_env and self._keys.get(meta.api_key_env))
 
     def _sources_for(self, entity: EntityRef) -> tuple[str, ...]:
         if entity.type is EntityType.IP:
@@ -246,6 +263,8 @@ class Engine:
             return self._sources.domain
         if entity.type is EntityType.HOST and in_scope(entity, self._scope):
             return self._sources.host
+        if entity.type is EntityType.USERNAME:
+            return self._sources.username
         return ()
 
     async def _run_job(self, job: _Job) -> None:

@@ -44,6 +44,15 @@ HOST_IPS = {
     "keys.openpgp.org": "104.17.42.1",
     "gitlab.com": "104.17.43.1",
     "hacker-news.firebaseio.com": "104.17.44.1",
+    "keybase.io": "104.17.45.1",
+    "public.api.bsky.app": "104.17.45.2",
+    "mastodon.social": "104.17.45.3",
+    "dev.to": "104.17.45.5",
+    "en.wikipedia.org": "104.17.45.6",
+    "huggingface.co": "104.17.45.7",
+    "api.chess.com": "104.17.45.8",
+    "lichess.org": "104.17.45.9",
+    "codeforces.com": "104.17.45.10",
 }
 
 
@@ -77,13 +86,23 @@ class FakeLookup:
         *,
         missing: set[str] | None = None,
         errors: dict[tuple[str, str], Exception] | None = None,
+        servers: dict[str, FakeLookup] | None = None,
     ) -> None:
         self.records = records or {}
         self.missing = missing or set()
         self.errors = errors or {}
+        # Answers of resolvers asked by address; a resolver not listed answers
+        # like the default one.
+        self.servers = servers or {}
         self.queries: list[tuple[str, str]] = []
+        self.server_queries: list[tuple[str, str, str]] = []
 
-    async def query(self, name: str, rdtype: str) -> list[str]:
+    async def query(self, name: str, rdtype: str, *, nameserver: str | None = None) -> list[str]:
+        if nameserver is not None:
+            self.server_queries.append((nameserver, name, rdtype))
+            server = self.servers.get(nameserver)
+            if server is not None:
+                return await server.query(name, rdtype)
         self.queries.append((name, rdtype))
         error = self.errors.get((name, rdtype))
         if error is not None:

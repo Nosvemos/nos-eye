@@ -30,6 +30,8 @@ from nos_eye.connectors.base import (
 from nos_eye.models import Confidence, Entity, EntityType, Outcome
 from nos_eye.net.gateway import Response, SourceHttp
 from nos_eye.net.limiter import Rate
+from nos_eye.profile.extract import extract
+from nos_eye.profile.model import Profile, profile_findings
 from nos_eye.username.schema import Site
 
 SOURCE_PREFIX = "site:"
@@ -60,6 +62,8 @@ BOT_PAGE_MARKERS = (
 class Decision:
     outcome: Outcome
     reason: str
+    # The response the decision was made on, kept so a found page can be read.
+    response: Response | None = None
 
 
 def decide(site: Site, response: Response) -> Decision:
@@ -75,7 +79,7 @@ def decide(site: Site, response: Response) -> Decision:
     found = site.found.matches(status, body)
     missing = site.missing.matches(status, body)
     if found and not missing:
-        return Decision(Outcome.FOUND, f"{site.name} answered with its found signal.")
+        return Decision(Outcome.FOUND, f"{site.name} answered with its found signal.", response)
     if missing and not found:
         return Decision(Outcome.NOT_FOUND, f"{site.name} answered with its missing signal.")
     which = "both signals" if found else "neither signal"
@@ -166,6 +170,7 @@ class SiteConnector:
         account = EntityRef.maybe(EntityType.ACCOUNT, url)
         links = () if account is None else (Link("has_account", account),)
         verified = site.health.state == "verified"
+        confidence = Confidence.LIKELY if verified else Confidence.WEAK
         yield Result(
             Outcome.FOUND,
             (
@@ -181,7 +186,7 @@ class SiteConnector:
                     },
                     evidence_url=url,
                     fetched_at=ctx.clock.now(),
-                    confidence=Confidence.LIKELY if verified else Confidence.WEAK,
+                    confidence=confidence,
                     confidence_reason=(
                         f"{decision.reason} The site check is "
                         f"{'verified' if verified else 'not verified'}. The same name does "
@@ -189,6 +194,24 @@ class SiteConnector:
                     ),
                     links=links,
                 ),
+            ),
+        )
+        if decision.response is None or account is None:
+            return
+        extracted = extract(decision.response.url, decision.response.text())
+        if extracted is None:
+            return
+        yield Result(
+            Outcome.FOUND,
+            profile_findings(
+                Profile(site=site.name, url=url, fields=extracted.fields, links=extracted.links),
+                subject=ref(entity),
+                fetched_at=ctx.clock.now(),
+                reason=(
+                    f"Read from the page {site.name} returned for this name "
+                    f"({extracted.scheme} scheme). The same name does not mean the same person."
+                ),
+                confidence=confidence,
             ),
         )
 
