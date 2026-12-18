@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import sqlite3
 from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass, field
@@ -25,7 +26,7 @@ from nos_eye.connectors.base import (
     Result,
 )
 from nos_eye.connectors.registry import builtin_connectors
-from nos_eye.engine import ScanLimits, SourcePlan, in_scope
+from nos_eye.engine import ScanLimits, SourcePlan, authorized, in_scope
 from nos_eye.models import Confidence, Entity, EntityType, Outcome, ScopeEntry
 from nos_eye.net.limiter import Rate
 from nos_eye.store import db
@@ -377,3 +378,57 @@ def test_deep_plan_adds_sources_for_domains_and_hosts(
 def test_standard_plan_has_no_deep_sources(connection: sqlite3.Connection, case_id: int) -> None:
     result = scan(connection, case_id)
     assert not {"dnsextra", "commoncrawl"} & set(sources_called(connection, result.run.id))
+
+
+@dataclass
+class NeedsAuthorization:
+    """Counts its runs; the engine may run it only on an authorized domain."""
+
+    meta: ConnectorMeta = field(
+        default_factory=lambda: dataclasses.replace(_meta("hibp-domain"), needs_authorization=True)
+    )
+    runs: list[str] = field(default_factory=list)
+
+    async def run(self, entity: Entity, ctx: Context) -> AsyncIterator[Result]:
+        self.runs.append(entity.normalized)
+        yield Result(Outcome.NOT_FOUND)
+
+
+def test_authorization_gated_source_is_skipped_without_authorization(
+    connection: sqlite3.Connection, case_id: int
+) -> None:
+    gated = NeedsAuthorization()
+    result = scan(connection, case_id, connectors={"hibp-domain": gated})
+    assert gated.runs == []
+    [message] = [m for m in result.stats.messages if m.source == "hibp-domain"]
+    assert message.outcome is Outcome.SKIPPED
+    assert "authorized" in message.message
+    [call] = db.list_run_source_calls(connection, result.run.id)
+    assert call.outcome is Outcome.SKIPPED
+
+
+def test_authorization_gated_source_runs_on_an_authorized_domain(
+    connection: sqlite3.Connection, case_id: int
+) -> None:
+    service.add_scope(connection, case_id, EntityType.DOMAIN, "example.com", authorized=True)
+    gated = NeedsAuthorization()
+    scan(connection, case_id, connectors={"hibp-domain": gated})
+    assert gated.runs == ["example.com"]
+
+
+@pytest.mark.parametrize(
+    ("kind", "value", "expected"),
+    [
+        (EntityType.DOMAIN, "example.com", True),
+        (EntityType.HOST, "mail.example.com", True),
+        (EntityType.DOMAIN, "example.org", False),
+        (EntityType.DOMAIN, "badexample.com", False),
+        (EntityType.EMAIL, "someone@example.com", False),
+    ],
+)
+def test_authorization_rules(kind: EntityType, value: str, expected: bool) -> None:
+    scope = [
+        ScopeEntry(case_id=1, kind=EntityType.DOMAIN, value="example.com", authorized=True),
+        ScopeEntry(case_id=1, kind=EntityType.DOMAIN, value="example.org", authorized=False),
+    ]
+    assert authorized(EntityRef(kind, value), scope) is expected

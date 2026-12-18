@@ -7,12 +7,17 @@ of PLAN.md section 10 allow it:
 
 | Entity              | Connectors                                         |
 |---------------------|----------------------------------------------------|
-| domain within scope | dns, crtsh, rdap, wayback (certspotter if crtsh fails) |
+| domain within scope | dns, crtsh, rdap, wayback (certspotter if crtsh fails), |
+|                     | hibp-catalog, hibp-domain                          |
 | host within scope   | dns                                                |
 | ip                  | rdap, internetdb, asn                              |
 
-A deep scan (`SourcePlan.of(deep=True)`) adds dnsextra and commoncrawl for domains
-and dnsextra for hosts.
+A deep scan (`SourcePlan.of(deep=True)`) adds dnsextra, commoncrawl, and
+hibp-stealer for domains and dnsextra for hosts.
+
+A connector marked `needs_authorization` runs only on a domain that equals, or
+lies below, a domain marked authorized in the case scope. Otherwise it is
+`skipped` with the reason.
 
 A username or email address is scanned only as the scan target, by every
 connector that accepts its type. Everything else is recorded but not scanned.
@@ -55,10 +60,10 @@ DEEP_DEPTH = 3
 DEEP_MAX_ENTITIES = 2000
 DEEP_MAX_REQUESTS = 3000
 
-DOMAIN_SOURCES = ("dns", "crtsh", "rdap", "wayback")
+DOMAIN_SOURCES = ("dns", "crtsh", "rdap", "wayback", "hibp-catalog", "hibp-domain")
 HOST_SOURCES = ("dns",)
 IP_SOURCES = ("rdap", "internetdb", "asn")
-DEEP_DOMAIN_SOURCES = ("dnsextra", "commoncrawl")
+DEEP_DOMAIN_SOURCES = ("dnsextra", "commoncrawl", "hibp-stealer")
 DEEP_HOST_SOURCES = ("dnsextra",)
 FALLBACKS = {"crtsh": "certspotter"}
 FAILED = frozenset({Outcome.ERROR, Outcome.BLOCKED, Outcome.UNKNOWN})
@@ -143,6 +148,18 @@ def in_scope(entity: EntityRef, scope: Iterable[ScopeEntry]) -> bool:
         elif entry.kind is EntityType.HOST and entity.value == entry.value:
             return True
     return False
+
+
+def authorized(entity: EntityRef, scope: Iterable[ScopeEntry]) -> bool:
+    """Whether a domain or host equals, or lies below, an authorized scope domain."""
+    if entity.type not in (EntityType.DOMAIN, EntityType.HOST):
+        return False
+    return any(
+        entry.authorized
+        and entry.kind is EntityType.DOMAIN
+        and (entity.value == entry.value or entity.value.endswith("." + entry.value))
+        for entry in scope
+    )
 
 
 @dataclass(frozen=True)
@@ -238,6 +255,13 @@ class Engine:
         """Run one connector on one entity. Returns its worst outcome."""
         connector = self._connectors[job.source]
         meta = connector.meta
+        if meta.needs_authorization and not authorized(ref(job.entity), self._scope):
+            result = Result(
+                Outcome.SKIPPED,
+                message=f"{meta.name} runs only on a domain marked authorized in the case scope.",
+            )
+            self._store(job, result, [])
+            return result.outcome
         api_key = self._keys.get(meta.api_key_env) if meta.api_key_env else None
         if meta.key_required and not api_key:
             result = Result(Outcome.SKIPPED, message=f"Set {meta.api_key_env} to use {meta.name}.")

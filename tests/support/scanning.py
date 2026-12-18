@@ -186,6 +186,8 @@ def scan_routes(mock: Any, *, crtsh: dict[str, Any] | Exception | None = None) -
     get(scheme="https", host=pinned("internetdb.shodan.io"), path=f"/{TARGET_IP}").respond(
         json=fixture("internetdb_example.json")
     )
+    # The public HIBP breach catalog: no breach of a service on example.com.
+    get(scheme="https", host=pinned("haveibeenpwned.com"), path="/api/v3/breaches").respond(json=[])
     # Deep scans only.
     get(scheme="https", host=pinned("index.commoncrawl.org"), path="/collinfo.json").respond(
         json=[{"id": "CC-MAIN-2026-49", "cdx-api": "https://index.commoncrawl.org/cc-index"}]

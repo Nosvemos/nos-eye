@@ -15,6 +15,8 @@ from nos_eye.connectors.gitlab import GitLabConnector
 from nos_eye.connectors.gravatar import GravatarConnector
 from nos_eye.connectors.hackernews import HackerNewsConnector
 from nos_eye.connectors.hibp import HibpConnector
+from nos_eye.connectors.hibpcatalog import HibpCatalogConnector
+from nos_eye.connectors.hibpdomain import HibpDomainConnector, HibpStealerConnector
 from nos_eye.connectors.internetdb import InternetDbConnector
 from nos_eye.connectors.openpgp import OpenPgpConnector
 from nos_eye.connectors.rdap import RdapConnector
@@ -40,5 +42,8 @@ def builtin_connectors() -> dict[str, Connector]:
         GitLabConnector(),
         HackerNewsConnector(),
         OpenPgpConnector(),
+        HibpCatalogConnector(),
+        HibpDomainConnector(),
+        HibpStealerConnector(),
     ]
     return {connector.meta.name: connector for connector in connectors}

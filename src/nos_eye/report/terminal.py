@@ -97,6 +97,7 @@ def print_scan_report(console: Console, report: Mapping[str, JsonValue]) -> None
         console.print(table)
 
     _print_email(console, _items(report, "findings"), _items(report, "messages"))
+    _print_breach_exposure(console, _items(report, "findings"))
 
     kinds = Counter(
         (str(finding.get("source")), str(finding.get("kind")))
@@ -237,3 +238,53 @@ def _print_email(
                 _text(breach.get("confidence")),
             )
         console.print(table)
+
+
+SHOWN_ALIASES = 10
+
+
+def _print_breach_exposure(console: Console, findings: list[dict[str, JsonValue]]) -> None:
+    """Breaches of the domain's own service and exposed addresses on it, from HIBP."""
+    rows: list[tuple[str, str, str, str]] = []
+    for finding in findings:
+        kind = finding.get("kind")
+        info = finding.get("data")
+        if not isinstance(info, dict):
+            continue
+        subject = str(finding.get("entity") or "")
+        if kind == "service_breach":
+            classes = info.get("data_classes")
+            rows.append(
+                (
+                    subject,
+                    f"Service breach: {info.get('title') or info.get('name')}",
+                    f"{info.get('breach_date') or '?'}, {info.get('accounts') or '?'} addresses",
+                    ", ".join(str(c) for c in classes) if isinstance(classes, list) else "",
+                )
+            )
+        elif kind in ("breached_accounts", "stealer_log_accounts"):
+            field = "breaches" if kind == "breached_accounts" else "websites"
+            label = "Addresses in breaches" if field == "breaches" else "Addresses in stealer logs"
+            aliases = info.get("aliases")
+            names = (
+                [str(a.get("alias")) for a in aliases if isinstance(a, dict)]
+                if isinstance(aliases, list)
+                else []
+            )
+            more = len(names) - SHOWN_ALIASES
+            shown = ", ".join(names[:SHOWN_ALIASES]) + (f", and {more} more" if more > 0 else "")
+            totals = info.get(field)
+            top = (
+                ", ".join(f"{name} ({count})" for name, count in list(totals.items())[:5])
+                if isinstance(totals, dict)
+                else ""
+            )
+            rows.append((subject, f"{label}: {info.get('accounts')}", shown, top))
+    if not rows:
+        return
+    table = Table(title="Breach exposure (source: Have I Been Pwned, haveibeenpwned.com)")
+    for column in ("Domain", "Finding", "Details", "Data types or names"):
+        table.add_column(column, overflow="fold")
+    for row in rows:
+        table.add_row(*(_text(cell) for cell in row))
+    console.print(table)

@@ -56,6 +56,8 @@ class ConnectorMeta:
     terms_checked_on: date
     timeout: float = DEFAULT_TIMEOUT
     max_bytes: int = DEFAULT_MAX_BYTES
+    # Runs only on a domain marked authorized in the case scope.
+    needs_authorization: bool = False
 
     def policy(self) -> SourcePolicy | None:
         """The gateway policy for this source, or None if it makes no HTTP requests."""

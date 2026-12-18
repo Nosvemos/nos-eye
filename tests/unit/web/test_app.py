@@ -732,6 +732,25 @@ def test_sources_show_status_but_never_a_key(
     assert client.get("/api/sources", params={"days": 0}).json()["days"] == 1
 
 
+def test_site_list_gives_every_id_for_the_scan_dialog(client: TestClient) -> None:
+    from nos_eye.username.schema import load_sites
+
+    response = client.get("/api/sites", params={"days": 30})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["days"] == 30
+    ids = [site["id"] for site in body["sites"]]
+    assert ids == sorted(site.id for site in load_sites().sites)
+    assert {site["state"] for site in body["sites"]} <= {"verified", "unverified", "failed"}
+    assert client.get("/api/sites", params={"days": 99999}).json()["days"] == 3650
+
+
+def test_sources_mark_authorization_gated_sources(client: TestClient) -> None:
+    rows = {row["name"]: row for row in client.get("/api/sources").json()["rows"]}
+    assert rows["hibp-domain"]["needs_authorization"] is True
+    assert rows["dns"]["needs_authorization"] is False
+
+
 def test_the_session_describes_the_ui(client: TestClient) -> None:
     session = client.get("/api/session").json()
     assert session["busy"] is None

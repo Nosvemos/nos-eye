@@ -307,6 +307,7 @@ export interface SourceRow {
   kind: "scan" | "search";
   accepts: string[];
   status: string;
+  needs_authorization?: boolean;
   key: { env: string | null; required: boolean; set: boolean };
   rate: string;
   storage: string;
@@ -319,6 +320,21 @@ export interface SourceRow {
 export interface Sources {
   rows: SourceRow[];
   sites: { total: number; verified: number; unverified: number; failed: number; recent: Record<string, number> };
+  days: number;
+}
+
+export interface SiteRow {
+  id: string;
+  name: string;
+  category: string;
+  state: "verified" | "unverified" | "failed";
+  checked_at: string | null;
+  note: string | null;
+  recent: Record<string, number>;
+}
+
+export interface SiteList {
+  sites: SiteRow[];
   days: number;
 }
 

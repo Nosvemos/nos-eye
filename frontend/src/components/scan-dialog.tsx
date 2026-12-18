@@ -23,7 +23,7 @@ const KINDS: Record<string, { label: string; placeholder: string; help: string }
   domain: {
     label: "Domain",
     placeholder: "example.com",
-    help: "DNS, certificates, registration data and archives. Hosts it finds are scanned up to the depth below.",
+    help: "DNS, certificates, registration data, archives, and known breaches of the domain. With an HIBP key and the domain marked authorized, exposed addresses on it too.",
   },
   ip: {
     label: "IP address",
@@ -209,8 +209,8 @@ export function ScanDialog({
                     aria-describedby="scan-sites-help"
                   />
                   <p id="scan-sites-help" className="text-xs text-muted-foreground">
-                    Site ids from the username site list, separated by commas. Named sites are checked even if
-                    unverified.
+                    Site ids, separated by commas. The Sources page lists every id. Named sites are checked even if
+                    unverified; failed sites never are.
                   </p>
                 </div>
                 <div className="grid gap-1.5">

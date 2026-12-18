@@ -960,6 +960,18 @@ def create_app(
             raise service.InputError(f"Cannot load the site list: {exc}") from None
         return _json({"rows": rows, "sites": sites, "days": days})
 
+    @app.get("/api/sites")
+    async def site_list(days: int = 7) -> JSONResponse:
+        """The username sites by id, as `nos-eye sites --json` lists them."""
+        days = min(max(days, 1), 3650)
+        with connection() as conn:
+            recent = sources.recent_outcomes(conn, _now() - timedelta(days=days))
+        try:
+            rows = sources.site_rows(load_sites(), recent)
+        except (OSError, ValueError) as exc:
+            raise service.InputError(f"Cannot load the site list: {exc}") from None
+        return _json({"sites": rows, "days": days})
+
     # --- Changing ----------------------------------------------------------------------
 
     @app.post("/api/cases")

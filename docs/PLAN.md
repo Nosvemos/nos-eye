@@ -19,9 +19,10 @@ It differs from existing tools in three ways:
 | Domains, subdomains, DNS, certificates, IPs | Home addresses, phone numbers, national IDs, relatives |
 | Which sites a username appears on | Automatic dossiers on individuals |
 | Email: domain configuration, Gravatar, HIBP | Probing accounts through password-reset or sign-up forms |
+| Breach exposure of your own domain through HIBP's official API (authorized domains only) | Passwords, cookies, or other credentials from breaches or stealer logs |
 | Generating dorks and running them through official APIs | Scraping Google result pages |
 | Public pages and official APIs | Bypassing CAPTCHAs, logins, or bot protection |
-| | Downloading or searching leaked databases |
+| | Downloading, storing, or searching leaked databases, combo lists, or stealer logs directly |
 | | Port scanning, vulnerability scanning, login attempts |
 
 The "Out of scope" column is permanent. The agent must not add these features on its own initiative.
@@ -230,6 +231,7 @@ The username checker is the only component that contacts a large set of hosts. I
 | Source | Use | Limits |
 |---|---|---|
 | [HIBP v3](https://haveibeenpwned.com/API/v3) | Names of breaches that include an email address | Needs a subscription key. Store only the breach name, date, and data types. |
+| [HIBP v3 domain search](https://haveibeenpwned.com/API/v3) | Addresses on an authorized domain that are in breaches or stealer logs | Needs a subscription key (stealer logs need Pro) and a domain verified in the HIBP dashboard. Runs only on a domain marked authorized in the case scope. Store only the part before the @ and the breach or website names. |
 | [VirusTotal](https://docs.virustotal.com/reference/public-vs-premium-api) | Domain and IP reputation | Public API: 500 requests per day, 4 per minute. Not allowed in commercial products. |
 | [Gravatar](https://docs.gravatar.com/rest/api-data-specifications/) | Email hash to public profile | 1,000 requests per hour with a key |
 | Shodan, urlscan.io | Domain and IP details | Terms not checked yet. Check them before adding either source. |
@@ -323,7 +325,7 @@ Automatic expansion applies only to infrastructure entities:
 
 | Discovered | Automatic follow-up |
 |---|---|
-| domain | DNS, crt.sh, RDAP, Wayback |
+| domain | DNS, crt.sh, RDAP, Wayback, HIBP breach catalog; HIBP domain search if the domain is authorized |
 | host within scope | DNS |
 | ip | RDAP, InternetDB |
 | email, username, account, organization | None. The user starts a separate scan. |
@@ -433,6 +435,7 @@ Shodan and urlscan.io, scheduled rescans with change reports, 300 verified sites
 
 - The project is personal, not commercial. If that changes, InternetDB and the free VirusTotal API must be removed, and Cert Spotter needs an account.
 - The project is English only.
+- Breach exposure checks are in scope for early defense (owner's decision, 2026-12-18). They use only HIBP's official API, keep no credentials, and check a whole domain only when it is marked authorized. Raw leaked data stays out of scope, and so do unofficial lookup services such as Hudson Rock's keyless endpoint.
 
 **Pending:**
 
@@ -440,4 +443,4 @@ Shodan and urlscan.io, scheduled rescans with change reports, 300 verified sites
 |---|---|---|
 | Repo license | None chosen, not published | MIT or Apache 2.0 would suit an open-source release |
 | Pay for a search API? | No, `links` mode only | Storing results requires Mojeek Business |
-| HIBP subscription | None | The breach check in Phase 6 stays `skipped` |
+| HIBP subscription | None | The email breach check and the domain searches (`hibp-domain`, `hibp-stealer`) stay `skipped`; the breach catalog (`hibp-catalog`) needs no key |

@@ -84,6 +84,9 @@ def test_scan_returns_results_with_source_and_time(db_path: Path, tmp_path: Path
         "asn": "found",
         "crtsh": "found",
         "dns": "found",
+        "hibp-catalog": "not_found",
+        # Needs a key and a domain marked authorized; skipped, never not_found.
+        "hibp-domain": "skipped",
         "internetdb": "found",
         "rdap": "found",
         "wayback": "found",

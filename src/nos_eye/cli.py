@@ -1116,7 +1116,8 @@ def sources_command(
         status_text.stylize("green" if row["status"] == sources.READY else "yellow")
         table.add_row(
             str(row["name"]),
-            ", ".join(str(item) for item in accepts) or str(row["kind"]),
+            (", ".join(str(item) for item in accepts) or str(row["kind"]))
+            + (" (authorized only)" if row.get("needs_authorization") else ""),
             status_text,
             key_text,
             str(row["rate"]),
@@ -1131,12 +1132,86 @@ def sources_command(
     console.print(
         f"Username site list: {sites['total']} sites, {sites['verified']} verified, "
         f"{sites['unverified']} unverified, {sites['failed']} failed. "
-        f"Recent: {_outcome_text(site_recent)}.",
+        f"Recent: {_outcome_text(site_recent)}. List them by id with `nos-eye sites`.",
         markup=False,
         highlight=False,
     )
     console.print(
         "Terms and limits for each source: docs/sources.md.", markup=False, highlight=False
+    )
+
+
+class SiteState(StrEnum):
+    verified = "verified"
+    unverified = "unverified"
+    failed = "failed"
+
+
+@app.command("sites")
+def sites_command(
+    ctx: typer.Context,
+    state: Annotated[
+        SiteState | None, typer.Option(help="Show only the sites in this health state.")
+    ] = None,
+    search: Annotated[
+        str | None, typer.Option(help="Show only sites whose id or name contains this text.")
+    ] = None,
+    as_json: Annotated[bool, typer.Option("--json", help="Print JSON instead of a table.")] = False,
+    days: Annotated[
+        int, typer.Option(help="Count the outcomes of the last DAYS days.", min=1, max=3650)
+    ] = DEFAULT_RECENT_DAYS,
+) -> None:
+    """List the username sites by id, for `scan username --sites`.
+
+    Verified sites are checked in every username scan. Unverified sites are
+    checked only when named with --sites. Failed sites are never checked.
+    Nothing is sent to any site.
+    """
+    state_db = ctx.find_object(State)
+    path = state_db.db_path if state_db is not None else default_db_path()
+    recent: dict[str, dict[str, int]] = {}
+    if path.exists():
+        with _database(ctx) as connection:
+            recent = sources.recent_outcomes(connection, _now() - timedelta(days=days))
+    try:
+        site_list = load_sites()
+    except (OSError, ValueError) as exc:
+        _fail(f"cannot load the site list: {exc}")
+    rows = sources.site_rows(site_list, recent, state=None if state is None else state.value)
+    if search:
+        needle = search.strip().lower()
+        rows = [
+            row for row in rows if needle in str(row["id"]) or needle in str(row["name"]).lower()
+        ]
+    if as_json:
+        typer.echo(json.dumps({"days": days, "sites": rows}, indent=2, ensure_ascii=False))
+        return
+    table = Table(title=f"Username sites ({len(rows)} shown, outcomes of the last {days} days)")
+    table.add_column("Id", no_wrap=True)
+    for column in ("Name", "Category", "State", "Checked", "Recent"):
+        table.add_column(column, overflow="fold")
+    for row in rows:
+        recent_counts = row["recent"]
+        assert isinstance(recent_counts, dict)
+        state_text = Text(str(row["state"]))
+        state_text.stylize(
+            {"verified": "green", "unverified": "yellow", "failed": "red"}[str(row["state"])]
+        )
+        checked = row["checked_at"]
+        table.add_row(
+            Text(str(row["id"])),
+            Text(str(row["name"])),
+            Text(str(row["category"])),
+            state_text,
+            Text(str(checked)[:10] if checked else "-"),
+            Text(_outcome_text(recent_counts)),
+        )
+    console = _console()
+    console.print(table)
+    console.print(
+        "Name sites with `nos-eye scan username NAME --sites id1,id2`.",
+        markup=False,
+        highlight=False,
     )
 
 

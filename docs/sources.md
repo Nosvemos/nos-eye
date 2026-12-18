@@ -27,6 +27,9 @@ Rules were first checked on 2026-12-17. Every rule marked `not stated` or change
 | Gravatar | `gravatar` | 1 request per 4 seconds | transient (allowed with refresh) | allowed |
 | keys.openpgp.org | `openpgp` | 1 request per minute | transient (not stated) | not stated |
 | Have I Been Pwned | `hibp` | 10 requests per minute | allowed (name, date, data types only) | allowed with a subscription; CC BY 4.0 attribution |
+| HIBP breach catalog | `hibp-catalog` | 10 requests per minute (no documented limit) | allowed (catalog fields only) | allowed; CC BY 4.0 attribution |
+| HIBP domain search | `hibp-domain` (authorized domains) | 1 request per minute | allowed (alias and breach names only) | allowed with a subscription; CC BY 4.0 attribution |
+| HIBP stealer logs | `hibp-stealer` (deep, authorized domains) | 1 request per minute (actual limit unverified) | allowed (alias and website names only) | allowed with a Pro subscription; CC BY 4.0 attribution |
 | Brave Search API | `brave` (dorks) | 1 request per second | forbidden, never stored | allowed under the API terms |
 | Mojeek Search API | `mojeek` (dorks) | 1 request per second | only with storage rights (`--save`) | allowed under the API terms |
 
@@ -197,3 +200,15 @@ Dorks run in `links` mode by default: nos-eye builds search links for the user t
 - Rate: depends on the subscription and is returned by HIBP's subscription status API. nos-eye sends at most 10 requests per minute, the lowest plan's rate, which every plan allows.
 - Stored fields: only the breach name, breach date, and data types, as PLAN.md section 7 requires. Breaches HIBP marks as unverified or fabricated are kept with `weak` confidence. No breached data is downloaded or searched.
 - License: breach data is CC BY 4.0 and must be attributed to Have I Been Pwned with a link. Every breach finding names haveibeenpwned.com as its evidence and in its confidence reason, and the terminal report titles the table with the source. The [acceptable use](https://haveibeenpwned.com/API/v3#AcceptableUse) rules forbid harming breach victims and impersonating user agents. Checked on 2026-12-18.
+
+### HIBP breach catalog, domain search, and stealer logs
+
+These three sources check a domain's breach exposure for early defense. They follow the AGENTS.md rule for breach data: official API only, no credentials kept, and whole-domain checks only on authorized domains. All facts below are from the [API documentation](https://haveibeenpwned.com/API/v3), checked on 2026-12-18.
+
+- `hibp-catalog`: `GET https://haveibeenpwned.com/api/v3/breaches?Domain=<domain>`. No key. It lists breaches of the service on that domain, not of people. Kept: name, title, breach date, date added, number of addresses, data types, and flags (verified, fabricated, sensitive, spam list, malware, stealer log). The HTML description is not kept. An empty list is `not_found`. Runs on every in-scope domain in a normal scan. The documentation states no rate limit for the catalog; nos-eye sends at most 10 requests per minute.
+- `hibp-domain`: `GET https://haveibeenpwned.com/api/v3/breacheddomain/<domain>` with `HIBP_API_KEY`. HIBP answers only for a domain verified in the key owner's dashboard (DNS record, meta tag, or email), and returns `{alias: [breach names]}`. A 404 is `not_found`; a 403 (domain not verified, or larger than the subscription allows) and a 401 are `blocked` with a hint. There is no formal rate limit, but HIBP asks for infrequent queries, usually after a new breach, so nos-eye sends at most 1 request per minute.
+- `hibp-stealer` (deep scans): `GET https://haveibeenpwned.com/api/v3/stealerlogsbyemaildomain/<domain>` with `HIBP_API_KEY`. Needs a Pro subscription and a verified domain. Returns `{alias: [website domains]}`: the sites whose credentials an infostealer captured. HIBP's documentation states there is no endpoint that returns passwords. The domain-based stealer log searches have their own, lower limit, and the number is `unverified`; nos-eye sends at most 1 request per minute.
+- Scope: both keyed sources are marked `needs_authorization`, so the engine runs them only on a domain that equals, or lies below, a domain marked authorized in the case scope. Otherwise they are `skipped` with the reason, and no request is sent.
+- Stored fields for the keyed sources: the number of addresses, each alias (the part before the @) with its breach or website names, and totals per name. At most 2,000 aliases are kept per finding, and the finding says when the list was cut.
+- License and use: as for `hibp` above. CC BY 4.0 attribution is in every finding's confidence reason and the terminal report's table title. The acceptable use rules forbid using the data to harm breach victims.
+- Not added: Hudson Rock. Its keyless OSINT endpoint is not in its official documentation, the documented API returns passwords and machine details, and its [terms](https://www.hudsonrock.com/tos) do not cover API use, storage, or commercial use (checked 2026-12-18). Its username site entry was removed in the previous change for the same reason.

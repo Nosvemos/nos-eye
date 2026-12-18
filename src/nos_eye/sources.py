@@ -1,4 +1,4 @@
-"""What `nos-eye sources` shows: each source's status, key, limits, and terms.
+"""What `nos-eye sources` and `nos-eye sites` show: sources, their keys, limits, and terms.
 
 A key is reported only as set or not set. Its value is never read into the
 output, so it cannot leak into a terminal log or a JSON file.
@@ -65,6 +65,7 @@ def source_row(
         "kind": kind,
         "accepts": list[JsonValue](sorted(entity.value for entity in meta.accepts)),
         "status": status(meta, environ),
+        "needs_authorization": meta.needs_authorization,
         "key": {
             "env": meta.api_key_env,
             "required": meta.key_required,
@@ -95,3 +96,35 @@ def site_summary(
         "failed": states["failed"],
         "recent": dict(sorted(outcomes.items())),
     }
+
+
+SITE_STATES = ("verified", "unverified", "failed")
+
+
+def site_rows(
+    site_list: SiteList,
+    recent: Mapping[str, Mapping[str, int]],
+    *,
+    state: str | None = None,
+) -> list[dict[str, JsonValue]]:
+    """Every username site with its id, health state, and recent outcomes.
+
+    The id is what `--sites` and the scan dialog's site field take.
+    """
+    rows: list[dict[str, JsonValue]] = []
+    for site in sorted(site_list.sites, key=lambda item: item.id):
+        if state is not None and site.health.state != state:
+            continue
+        checked = site.health.checked_at
+        rows.append(
+            {
+                "id": site.id,
+                "name": site.name,
+                "category": site.category,
+                "state": site.health.state,
+                "checked_at": None if checked is None else checked.isoformat(),
+                "note": site.health.note,
+                "recent": dict(recent.get(f"{SOURCE_PREFIX}{site.id}", {})),
+            }
+        )
+    return rows

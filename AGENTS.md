@@ -66,7 +66,7 @@ Do not add any of these, not even as a temporary workaround:
 - Bypassing CAPTCHAs, logins, paywalls, or bot protection; browser impersonation; proxy rotation.
 - Scraping the result pages of Google or any other search engine.
 - Probing accounts through login, sign-up, or password-reset forms.
-- Downloading, storing, or searching leaked data.
+- Downloading, storing, or searching leaked data such as breach dumps, combo lists, or infostealer logs. The one exception is breach exposure checks for early defense: they go only through an official breach-notification API (Have I Been Pwned), keep only breach or website names, dates, and data types, never passwords, cookies, or other credentials, and the checks of a whole domain run only on a domain marked authorized in the case scope.
 - Collecting home addresses, phone numbers, national IDs, or information about relatives.
 - Port scanning, vulnerability scanning, or login attempts.
 - Copying code or data from projects licensed under GPL, AGPL, or CC BY-SA.
