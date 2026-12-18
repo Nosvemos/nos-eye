@@ -39,10 +39,11 @@ from jinja2 import Environment, PackageLoader, StrictUndefined, select_autoescap
 from markupsafe import Markup
 from pydantic import JsonValue
 
-from nos_eye import __version__, changes, service, sources
+from nos_eye import __version__, browse, changes, service, sources
 from nos_eye.connectors.base import Connector
 from nos_eye.connectors.email import syntax_problems
 from nos_eye.connectors.registry import builtin_connectors
+from nos_eye.correlate import label
 from nos_eye.dorks.providers import builtin_providers
 from nos_eye.engine import (
     DEEP_DEPTH,
@@ -56,6 +57,7 @@ from nos_eye.engine import (
 )
 from nos_eye.models import EntityType, Outcome
 from nos_eye.normalize import NormalizationError, normalize, strip_control_characters
+from nos_eye.pivots import PIVOT_KINDS, SHARING_NOTE, pivot_links
 from nos_eye.report.case import build_case_report
 from nos_eye.report.graph import Graph, legend, render_svg
 from nos_eye.report.html import case_html, compact, link
@@ -73,6 +75,7 @@ LOCALHOST = "127.0.0.1"
 MAX_FORM_BYTES = 64 * 1024
 PAGE_SIZE = 100
 REFRESH_SECONDS = 2
+RECENT_RUNS = 8
 MAX_DEPTH = 5
 USERNAME_CONCURRENCY = 8
 SCAN_KINDS = {
@@ -166,7 +169,24 @@ def _templates() -> Environment:
     environment.filters["link"] = link
     environment.filters["compact"] = compact
     environment.filters["date"] = lambda moment: moment.strftime("%Y-%m-%d %H:%M UTC")
+    environment.filters["when"] = when
     return environment
+
+
+def when(value: object) -> str:
+    """A stored time, given as a datetime or as ISO 8601 text, in the page format."""
+    if value is None or value == "":
+        return ""
+    if isinstance(value, datetime):
+        moment = value
+    else:
+        try:
+            moment = datetime.fromisoformat(str(value))
+        except ValueError:
+            return str(value)
+    if moment.tzinfo is not None:
+        moment = moment.astimezone(UTC)
+    return moment.strftime("%Y-%m-%d %H:%M UTC")
 
 
 def _same_origin(request: Request, state: WebState) -> bool:
@@ -390,6 +410,7 @@ def create_app(
             conn.close()
 
     def render(name: str, status: int = 200, **context: object) -> HTMLResponse:
+        context.setdefault("section", "")
         html = templates.get_template(name).render(
             csrf=state.token, busy=state.busy(), version=__version__, **context
         )
@@ -439,7 +460,60 @@ def create_app(
             counts = dict(
                 conn.execute("SELECT case_id, COUNT(*) FROM findings GROUP BY case_id").fetchall()
             )
-        return render("index.html.j2", cases=cases, counts=counts, now=now)
+            totals = db.count_rows(conn)
+            recent_runs = db.list_recent_runs(conn, RECENT_RUNS)
+            recent = sources.recent_outcomes(conn, now - timedelta(days=7))
+        outcomes: Counter[str] = Counter()
+        for per_source in recent.values():
+            outcomes.update(per_source)
+        return render(
+            "index.html.j2",
+            section="cases",
+            cases=cases,
+            counts=counts,
+            now=now,
+            totals=totals,
+            recent_runs=recent_runs,
+            case_names={case.id: case.name for case in cases},
+            outcomes=dict(outcomes),
+        )
+
+    @app.get("/search", response_class=HTMLResponse)
+    async def search_page(q: str = "", case: int | None = None) -> HTMLResponse:
+        hits = None
+        problem = None
+        if q.strip():
+            try:
+                with connection() as conn:
+                    if case is not None:
+                        service.require_case(conn, case)
+                    hits = browse.search(conn, q, case_id=case)
+            except browse.QueryError as exc:
+                problem = str(exc)
+        return render(
+            "search.html.j2",
+            section="search",
+            q=q,
+            case_filter=case,
+            hits=hits,
+            problem=problem,
+        )
+
+    @app.get("/pivots", response_class=HTMLResponse)
+    async def pivots_page(kind: str = "domain", value: str = "") -> HTMLResponse:
+        entity_type = PIVOT_KINDS.get(kind)
+        if entity_type is None:
+            raise service.InputError("Choose a value type from the list.")
+        links = pivot_links(entity_type, value) if value.strip() else []
+        return render(
+            "pivots.html.j2",
+            section="pivots",
+            kinds=list(PIVOT_KINDS),
+            kind=kind,
+            value=value,
+            links=links,
+            sharing_note=SHARING_NOTE,
+        )
 
     @app.get("/sources", response_class=HTMLResponse)
     async def sources_page(days: int = 7) -> HTMLResponse:
@@ -458,7 +532,7 @@ def create_app(
             sites = sources.site_summary(load_sites(), recent)
         except (OSError, ValueError) as exc:
             raise service.InputError(f"Cannot load the site list: {exc}") from None
-        return render("sources.html.j2", rows=rows, sites=sites, days=days)
+        return render("sources.html.j2", section="sources", rows=rows, sites=sites, days=days)
 
     @app.post("/cases")
     async def create_case(request: Request) -> Response:
@@ -485,10 +559,17 @@ def create_app(
     @app.get("/cases/{case_id}", response_class=HTMLResponse)
     async def case_page(case_id: int) -> HTMLResponse:
         case, report = case_data(case_id)
+        outcomes: Counter[str] = Counter()
+        for item in report.get("sources") or []:  # type: ignore[union-attr]
+            if isinstance(item, dict) and isinstance(item.get("outcomes"), dict):
+                for outcome, count in item["outcomes"].items():  # type: ignore[union-attr]
+                    if isinstance(count, int):
+                        outcomes[outcome] += count
         return render(
             "case.html.j2",
             case=case,
             r=report,
+            outcomes=dict(outcomes),
             scope_kinds=SCOPE_KINDS,
             default_depth=DEFAULT_DEPTH,
             max_depth=MAX_DEPTH,
@@ -578,6 +659,8 @@ def create_app(
         page: int = 1,
     ) -> HTMLResponse:
         case, report = case_data(case_id)
+        with connection() as conn:
+            entity_ids = {label(e): e.id for e in db.list_case_entities(conn, case_id)}
         items = [f for f in report["findings"] if isinstance(f, dict)]  # type: ignore[union-attr]
         choices = {
             name: sorted({str(f.get(name)) for f in items if f.get(name) is not None})
@@ -603,6 +686,8 @@ def create_app(
         return render(
             "findings.html.j2",
             case=case,
+            entity_ids=entity_ids,
+            run_count=len(report.get("runs") or []),  # type: ignore[arg-type]
             findings=shown[(page - 1) * PAGE_SIZE : page * PAGE_SIZE],
             total=len(items),
             matched=len(shown),
@@ -611,6 +696,48 @@ def create_app(
             page=page,
             pages=pages,
             query=lambda n: "?" + urlencode({**query, "page": n}),
+        )
+
+    @app.get("/cases/{case_id}/entities", response_class=HTMLResponse)
+    async def entities_page(case_id: int, type: str = "") -> HTMLResponse:
+        with connection() as conn:
+            case = service.require_case(conn, case_id)
+            entities = db.list_case_entities(conn, case_id)
+            counts = dict(
+                conn.execute(
+                    "SELECT entity_id, COUNT(*) FROM findings WHERE case_id = ? GROUP BY entity_id",
+                    (case_id,),
+                ).fetchall()
+            )
+            run_count = len(db.list_case_runs(conn, case_id))
+        types = Counter(entity.type.value for entity in entities)
+        shown = [e for e in entities if not type or e.type.value == type]
+        shown.sort(key=lambda e: (e.type.value, e.normalized))
+        return render(
+            "entities.html.j2",
+            case=case,
+            entities=shown,
+            total=len(entities),
+            types=dict(sorted(types.items())),
+            type_filter=type,
+            counts=counts,
+            run_count=run_count,
+        )
+
+    @app.get("/cases/{case_id}/entities/{entity_id}", response_class=HTMLResponse)
+    async def entity_page(case_id: int, entity_id: int) -> HTMLResponse:
+        with connection() as conn:
+            case = service.require_case(conn, case_id)
+            view = browse.entity_view(conn, case_id, entity_id)
+            run_count = len(db.list_case_runs(conn, case_id))
+        if view is None:
+            return error(404, "No such entity", f"Case {case_id} has no entity {entity_id}.")
+        return render(
+            "entity.html.j2",
+            case=case,
+            v=view,
+            sharing_note=SHARING_NOTE,
+            run_count=run_count,
         )
 
     @app.get("/cases/{case_id}/graph", response_class=HTMLResponse)

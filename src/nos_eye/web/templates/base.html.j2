@@ -10,20 +10,32 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top">
-<nav aria-label="Main">
-<a class="brand" href="/">nos-eye</a>
+<div class="frame">
+<nav class="side" aria-label="Main">
+<a class="brand" href="/"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" focusable="false"><path d="M2 13 C6 5.5 20 5.5 24 13 C20 20.5 6 20.5 2 13 Z" fill="none" stroke="#e3b23c" stroke-width="2"/><circle cx="13" cy="13" r="4" fill="#e3b23c"/></svg>nos-eye</a>
+<form class="find" method="get" action="/search" role="search" aria-label="Search all cases">
+<label for="side-search">Search all cases</label>
+<input id="side-search" name="q" type="search" maxlength="200" autocomplete="off">
+</form>
+<h2>Workspace</h2>
 <ul>
-<li><a href="/">Cases</a></li>
-<li><a href="/sources">Sources</a></li>
-{% block nav %}{% endblock %}
+<li><a href="/"{% if section == "cases" %} aria-current="page"{% endif %}>Cases</a></li>
+<li><a href="/search"{% if section == "search" %} aria-current="page"{% endif %}>Search</a></li>
+<li><a href="/pivots"{% if section == "pivots" %} aria-current="page"{% endif %}>Pivot links</a></li>
+<li><a href="/sources"{% if section == "sources" %} aria-current="page"{% endif %}>Sources</a></li>
 </ul>
+{% if case is defined and case %}
+<h2>Open case</h2>
+<a class="case-name" href="/cases/{{ case.id }}">{{ case.name }}</a>
+{% endif %}
 {% if busy %}<a class="busy" href="/cases/{{ busy[0] }}/runs/{{ busy[1] }}">A scan is running (case {{ busy[0] }}, run {{ busy[1] }})</a>{% endif %}
 </nav>
-</header>
+<div class="content">
 <main id="main" tabindex="-1">
 {% block main %}{% endblock %}
 </main>
-<footer class="muted">nos-eye {{ version }}. Local only: this page is served on 127.0.0.1 and sends nothing elsewhere.</footer>
+<footer>nos-eye {{ version }}. Local only: served on 127.0.0.1, and this page sends nothing elsewhere.</footer>
+</div>
+</div>
 </body>
 </html>

@@ -3,7 +3,8 @@
 {% block title %}Sources{% endblock %}
 {% block main %}
 <h1>Sources</h1>
-<p class="muted">Recent outcomes cover the last {{ days }} days in every case. API keys are read from environment variables; only whether one is set is shown. Terms and limits are recorded in docs/sources.md.</p>
+<p class="lede">Recent outcomes cover the last {{ days }} days in every case. API keys are read from environment variables; only whether one is set is shown. Terms and limits are recorded in docs/sources.md.</p>
+<div class="table-wrap">
 <table>
 <thead><tr><th scope="col">Source</th><th scope="col">Used for</th><th scope="col">Status</th><th scope="col">API key</th><th scope="col">Rate</th><th scope="col">Storage</th><th scope="col">Commercial use</th><th scope="col">Recent</th><th scope="col">Terms</th></tr></thead>
 <tbody>
@@ -11,7 +12,7 @@
 <tr>
 <td>{{ row.name }}</td>
 <td>{{ row.accepts | join(", ") or row.kind }}</td>
-<td><span class="badge {{ "completed" if row.status == "ready" else "partial" }}">{{ row.status }}</span></td>
+<td><span class="badge {{ "ready" if row.status == "ready" else "partial" }}">{{ row.status }}</span></td>
 <td>{% if row.key.env %}<code>{{ row.key.env }}</code> {{ "set" if row.key.set else "not set" }} ({{ "required" if row.key.required else "optional" }}){% else %}-{% endif %}</td>
 <td>{{ row.rate }}</td>
 <td>{{ row.storage }}</td>
@@ -22,7 +23,10 @@
 {% endfor %}
 </tbody>
 </table>
+</div>
 <h2>Username site list</h2>
+<div class="panel">
 <p>{{ sites.total }} sites: {{ sites.verified }} verified, {{ sites.unverified }} unverified, {{ sites.failed }} failed. A username scan checks only verified sites unless you ask for all.</p>
 <p>Recent: {% for outcome, count in sites.recent.items() %}{{ badge(outcome) }} {{ count }} {% else %}none{% endfor %}</p>
+</div>
 {% endblock %}

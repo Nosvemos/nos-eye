@@ -1,26 +1,28 @@
 {% extends "base.html.j2" %}
-{% from "macros.html.j2" import badge, case_nav with context %}
+{% from "macros.html.j2" import badge, pips, case_tabs with context %}
 {% block title %}Changes: {{ case.name }}{% endblock %}
-{% block nav %}{{ case_nav(case) }}{% endblock %}
 {% macro rows(items, why=False) %}
+<div class="table-wrap">
 <table>
 <thead><tr><th scope="col">Entity</th><th scope="col">Source</th><th scope="col">Kind</th><th scope="col">Confidence</th><th scope="col">Data</th>{% if why %}<th scope="col">Why</th>{% endif %}</tr></thead>
 <tbody>
-{% for f in items %}<tr><td>{{ f.entity }}</td><td>{{ f.source }}</td><td>{{ f.kind }}</td><td>{{ badge(f.confidence) }}</td><td><code>{{ f.data | compact }}</code></td>{% if why %}<td>{{ f.why }}</td>{% endif %}</tr>{% endfor %}
+{% for f in items %}<tr><td class="value">{{ f.entity }}</td><td>{{ f.source }}</td><td>{{ f.kind }}</td><td>{{ pips(f.confidence) }}</td><td><code>{{ f.data | compact }}</code></td>{% if why %}<td>{{ f.why }}</td>{% endif %}</tr>{% endfor %}
 </tbody>
 </table>
+</div>
 {% endmacro %}
 {% block main %}
 <h1>Changes: {{ c.to.kind }} {{ c.to.target }}</h1>
-<p class="muted">Case <a href="/cases/{{ case.id }}">{{ case.name }}</a>:
+{{ case_tabs(case, "changes") }}
+<p class="lede">Case <a href="/cases/{{ case.id }}">{{ case.name }}</a>:
 <a href="/cases/{{ case.id }}/runs/{{ c["from"].id }}">run {{ c["from"].id }}</a> ({{ c["from"].started_at }}, {{ c["from"].status }})
 compared with <a href="/cases/{{ case.id }}/runs/{{ c.to.id }}">run {{ c.to.id }}</a> ({{ c.to.started_at }}, {{ c.to.status }}).</p>
-<ul class="cards">
-<li class="card"><b>{{ c.summary.added }}</b><a href="#added">added</a></li>
-<li class="card"><b>{{ c.summary.gone }}</b><a href="#gone">gone</a></li>
-<li class="card"><b>{{ c.summary.not_rechecked }}</b><a href="#not-rechecked">not rechecked</a></li>
-<li class="card"><b>{{ c.summary.unchanged }}</b>unchanged</li>
-<li class="card"><b>{{ c.summary.confidence_changed }}</b><a href="#confidence">new confidence</a></li>
+<ul class="readout">
+<li><b>{{ c.summary.added }}</b><a href="#added">added</a></li>
+<li><b>{{ c.summary.gone }}</b><a href="#gone">gone</a></li>
+<li><b>{{ c.summary.not_rechecked }}</b><a href="#not-rechecked">not rechecked</a></li>
+<li><b>{{ c.summary.unchanged }}</b><span>unchanged</span></li>
+<li><b>{{ c.summary.confidence_changed }}</b><a href="#confidence">new confidence</a></li>
 </ul>
 <h2 id="added">Added</h2>
 {% if c.added %}{{ rows(c.added) }}{% else %}<p>None.</p>{% endif %}
@@ -32,14 +34,18 @@ compared with <a href="/cases/{{ case.id }}/runs/{{ c.to.id }}">run {{ c.to.id }
 {% if c.not_rechecked %}{{ rows(c.not_rechecked, why=True) }}{% else %}<p>None.</p>{% endif %}
 <h2 id="confidence">Confidence changed</h2>
 {% if c.confidence_changed %}
+<div class="table-wrap">
 <table>
 <thead><tr><th scope="col">Entity</th><th scope="col">Source</th><th scope="col">Kind</th><th scope="col">From</th><th scope="col">To</th></tr></thead>
-<tbody>{% for f in c.confidence_changed %}<tr><td>{{ f.entity }}</td><td>{{ f.source }}</td><td>{{ f.kind }}</td><td>{{ badge(f["from"]) }}</td><td>{{ badge(f.to) }}</td></tr>{% endfor %}</tbody>
+<tbody>{% for f in c.confidence_changed %}<tr><td class="value">{{ f.entity }}</td><td>{{ f.source }}</td><td>{{ f.kind }}</td><td>{{ badge(f["from"]) }}</td><td>{{ badge(f.to) }}</td></tr>{% endfor %}</tbody>
 </table>
+</div>
 {% else %}<p>None.</p>{% endif %}
 <h2>Source outcomes</h2>
+<div class="table-wrap">
 <table>
 <thead><tr><th scope="col">Source</th><th scope="col">Run {{ c["from"].id }}</th><th scope="col">Run {{ c.to.id }}</th></tr></thead>
 <tbody>{% for name, pair in c.sources.items() %}<tr><td>{{ name }}</td><td>{% for o, n in pair["from"].items() %}{{ badge(o) }} {{ n }} {% else %}-{% endfor %}</td><td>{% for o, n in pair.to.items() %}{{ badge(o) }} {{ n }} {% else %}-{% endfor %}</td></tr>{% endfor %}</tbody>
 </table>
+</div>
 {% endblock %}

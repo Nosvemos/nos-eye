@@ -23,7 +23,7 @@ from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
-from nos_eye import __version__, changes, service, sources
+from nos_eye import __version__, browse, changes, service, sources
 from nos_eye.config import DB_ENV_VAR, default_db_path
 from nos_eye.connectors.base import Connector
 from nos_eye.connectors.email import syntax_problems
@@ -46,10 +46,10 @@ from nos_eye.models import Case, EntityType, Outcome
 from nos_eye.net.clock import Clock, SystemClock
 from nos_eye.net.dns import DnsResolver, RecordLookup, Resolver
 from nos_eye.normalize import NormalizationError, normalize, strip_control_characters
-from nos_eye.pivots import SHARING_NOTE, pivot_links
+from nos_eye.pivots import PIVOT_KINDS, SHARING_NOTE, pivot_links
 from nos_eye.report.case import build_case_report
 from nos_eye.report.dorks import dork_report, dorks_html, print_dorks
-from nos_eye.report.html import case_html
+from nos_eye.report.html import case_html, compact
 from nos_eye.report.scan import build_scan_report
 from nos_eye.report.tables import CsvTable, case_csv
 from nos_eye.report.terminal import print_scan_report
@@ -1114,21 +1114,6 @@ def sources_command(
 
 # --- pivots -----------------------------------------------------------------------------
 
-PIVOT_KINDS = {
-    kind.value: kind
-    for kind in (
-        EntityType.DOMAIN,
-        EntityType.HOST,
-        EntityType.IP,
-        EntityType.ASN,
-        EntityType.CERTIFICATE,
-        EntityType.EMAIL,
-        EntityType.USERNAME,
-        EntityType.ORGANIZATION,
-        EntityType.URL,
-    )
-}
-
 
 @app.command("pivots")
 def pivots_command(
@@ -1176,6 +1161,92 @@ def pivots_command(
         )
     console.print(table)
     console.print(SHARING_NOTE, markup=False, highlight=False)
+
+
+# --- search -------------------------------------------------------------------------------
+
+
+@app.command("search")
+def search_command(
+    ctx: typer.Context,
+    text: Annotated[str, typer.Argument(help="Text to look for, e.g. a domain or a site name.")],
+    case_id: Annotated[
+        int | None, typer.Option("--case", help="Search only this case.", show_default=False)
+    ] = None,
+    limit: Annotated[
+        int, typer.Option(help="Most entities and findings to show of each.", min=1, max=5000)
+    ] = browse.SEARCH_LIMIT,
+    as_json: Annotated[bool, typer.Option("--json", help="Print JSON instead of tables.")] = False,
+) -> None:
+    """Search what earlier scans stored, in every case or one. Sends nothing anywhere."""
+    with _database(ctx) as connection:
+        if case_id is not None:
+            service.require_case(connection, case_id)
+        try:
+            hits = browse.search(connection, text, case_id=case_id, limit=limit)
+        except browse.QueryError as exc:
+            raise typer.BadParameter(str(exc), param_hint="text") from None
+    if as_json:
+        payload = {
+            "query": hits.query,
+            "truncated": hits.truncated,
+            "entities": [
+                {
+                    "case": e.case_id,
+                    "id": e.id,
+                    "type": e.type.value,
+                    "value": e.value,
+                    "last_seen": e.last_seen.isoformat(),
+                }
+                for e in hits.entities
+            ],
+            "findings": [
+                {
+                    "case": f.case_id,
+                    "id": f.id,
+                    "entity": (
+                        f"{hits.finding_entities[f.entity_id].type.value}:"
+                        f"{hits.finding_entities[f.entity_id].normalized}"
+                        if f.entity_id in hits.finding_entities
+                        else None
+                    ),
+                    "source": f.source,
+                    "kind": f.kind,
+                    "confidence": f.confidence.value,
+                    "data": dict(f.data),
+                }
+                for f in hits.findings
+            ],
+        }
+        typer.echo(json.dumps(payload, indent=2, ensure_ascii=False))
+        return
+    console = _console()
+    entities = Table(title=Text(f"Entities containing {_clean(hits.query)}"))
+    for column in ("Case", "Type", "Value"):
+        entities.add_column(column, overflow="fold")
+    for e in hits.entities:
+        entities.add_row(Text(str(e.case_id)), Text(e.type.value), Text(_clean(e.value)))
+    findings = Table(title=Text(f"Findings containing {_clean(hits.query)}"))
+    for column in ("Case", "ID", "Entity", "Source", "Kind", "Data"):
+        findings.add_column(column, overflow="fold")
+    for f in hits.findings:
+        entity = hits.finding_entities.get(f.entity_id)
+        findings.add_row(
+            Text(str(f.case_id)),
+            Text(str(f.id)),
+            Text(_clean(f"{entity.type.value}:{entity.normalized}") if entity else ""),
+            Text(f.source),
+            Text(f.kind),
+            Text(compact(f.data)),
+        )
+    console.print(entities)
+    console.print(findings)
+    if hits.truncated:
+        console.print(
+            f"Only the first {hits.limit} of each are shown; use --limit or longer text.",
+            markup=False,
+            highlight=False,
+        )
 
 
 # --- web --------------------------------------------------------------------------------

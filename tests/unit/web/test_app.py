@@ -437,7 +437,7 @@ def test_scope_can_be_added(client: TestClient) -> None:
     )
     assert added.status_code == 303
     page = client.get("/cases/1")
-    assert "domain: example.com" in page.text
+    assert '<tr><td>domain</td><td class="value">example.com</td>' in page.text
     bad = post(client, "/cases/1/scope", {"csrf": token(client), "kind": "domain", "value": "a b"})
     assert bad.status_code == 400
 
@@ -611,3 +611,128 @@ def test_the_case_page_offers_ip_and_deep_scans(client: TestClient) -> None:
     assert 'value="ip"' in page.text
     assert 'name="deep"' in page.text
     check_keyboard(page.text)
+
+
+# --- Dashboard, entities, search, and pivot pages ------------------------------------------------
+
+
+def test_the_dashboard_shows_totals_and_recent_scans(
+    db_path: Path, client: TestClient, mocked: Any
+) -> None:
+    invoke(db_path, "case", "create", "Mail audit", "--purpose", "self-audit")
+    invoke(db_path, "scan", "email", "someone@example.com", "--case", "1")
+    page = client.get("/")
+    assert page.status_code == 200
+    assert 'href="/cases/1/runs/1"' in page.text
+    assert 'aria-current="page"' in page.text
+    assert 'class="tally"' in page.text
+    check_keyboard(page.text)
+
+
+def test_the_entity_list_and_entity_page(db_path: Path, client: TestClient, mocked: Any) -> None:
+    invoke(db_path, "case", "create", "Mail audit", "--purpose", "self-audit")
+    invoke(db_path, "scan", "email", "someone@example.com", "--case", "1")
+    with closing(db.open_database(db_path)) as connection:
+        entity = db.find_entity(connection, 1, EntityType.EMAIL, "someone@example.com")
+    assert entity is not None
+
+    listing = client.get("/cases/1/entities")
+    assert listing.status_code == 200
+    assert f'href="/cases/1/entities/{entity.id}"' in listing.text
+    check_keyboard(listing.text)
+    only_email = client.get("/cases/1/entities", params={"type": "email"})
+    assert "someone@example.com" in only_email.text
+
+    page = client.get(f"/cases/1/entities/{entity.id}")
+    assert page.status_code == 200
+    assert "someone@example.com" in page.text
+    assert "ExampleShop" in page.text
+    # Pivot links are offered, with the note that opening one shares the value.
+    assert "keys.openpgp.org" in page.text
+    assert "nos-eye does not open these links" in page.text
+    assert 'rel="noopener noreferrer"' in page.text
+    check_keyboard(page.text)
+
+    findings = client.get("/cases/1/findings")
+    assert f'href="/cases/1/entities/{entity.id}"' in findings.text
+
+
+def test_an_entity_of_another_case_is_not_shown(
+    db_path: Path, client: TestClient, mocked: Any
+) -> None:
+    invoke(db_path, "case", "create", "One", "--purpose", "t")
+    invoke(db_path, "case", "create", "Two", "--purpose", "t")
+    invoke(db_path, "scan", "email", "someone@example.com", "--case", "1")
+    with closing(db.open_database(db_path)) as connection:
+        entity = db.find_entity(connection, 1, EntityType.EMAIL, "someone@example.com")
+    assert entity is not None
+    assert client.get(f"/cases/2/entities/{entity.id}").status_code == 404
+    assert client.get("/cases/9/entities").status_code == 404
+
+
+def test_search_finds_entities_and_findings_across_cases(
+    db_path: Path, client: TestClient, mocked: Any
+) -> None:
+    invoke(db_path, "case", "create", "Mail audit", "--purpose", "self-audit")
+    invoke(db_path, "scan", "email", "someone@example.com", "--case", "1")
+
+    empty = client.get("/search")
+    assert empty.status_code == 200
+    check_keyboard(empty.text)
+
+    page = client.get("/search", params={"q": "someone@"})
+    assert page.status_code == 200
+    assert 'role="status"' in page.text
+    assert "/cases/1/entities/" in page.text
+    check_keyboard(page.text)
+
+    breach = client.get("/search", params={"q": "exampleshop"})
+    assert "/cases/1/findings#finding-" in breach.text
+
+    scoped = client.get("/search", params={"q": "exampleshop", "case": "1"})
+    assert "in case 1" in scoped.text
+    assert client.get("/search", params={"q": "exampleshop", "case": "9"}).status_code == 404
+
+    short = client.get("/search", params={"q": "a"})
+    assert short.status_code == 200
+    assert 'role="alert"' in short.text
+
+
+def test_search_treats_wildcards_as_text(db_path: Path, client: TestClient, mocked: Any) -> None:
+    invoke(db_path, "case", "create", "Mail audit", "--purpose", "self-audit")
+    invoke(db_path, "scan", "email", "someone@example.com", "--case", "1")
+    page = client.get("/search", params={"q": "%%"})
+    assert "0 entities and 0 findings" in page.text
+    page = client.get("/search", params={"q": "__"})
+    assert "0 entities and 0 findings" in page.text
+
+
+def test_the_pivot_page_builds_links_without_calling_them(client: TestClient) -> None:
+    with respx.mock(assert_all_called=False) as mock:
+        page = client.get("/pivots", params={"kind": "domain", "value": "Example.COM"})
+        assert not mock.calls
+    assert page.status_code == 200
+    assert "https://crt.sh/?q=example.com" in page.text
+    assert "nos-eye does not open these links" in page.text
+    check_keyboard(page.text)
+
+    form = client.get("/pivots")
+    assert form.status_code == 200
+    check_keyboard(form.text)
+
+    assert client.get("/pivots", params={"kind": "nope", "value": "x"}).status_code == 400
+    assert client.get("/pivots", params={"kind": "ip", "value": "not an ip"}).status_code == 400
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("2026-12-17T12:00:00+00:00", "2026-12-17 12:00 UTC"),
+        ("2026-12-17T15:00:00+03:00", "2026-12-17 12:00 UTC"),
+        (None, ""),
+        ("", ""),
+        ("not a time", "not a time"),
+    ],
+)
+def test_when_formats_stored_times(value: object, expected: str) -> None:
+    assert web.when(value) == expected

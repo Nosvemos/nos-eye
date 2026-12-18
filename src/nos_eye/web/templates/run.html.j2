@@ -1,14 +1,14 @@
 {% extends "base.html.j2" %}
-{% from "macros.html.j2" import badge, case_nav with context %}
+{% from "macros.html.j2" import badge, pips, tally, case_tabs with context %}
 {% block head %}{% if refresh %}<meta http-equiv="refresh" content="{{ refresh }}">{% endif %}{% endblock %}
 {% block title %}Run {{ run.id }}{% endblock %}
-{% block nav %}{{ case_nav(case) }}{% endblock %}
 {% block main %}
 <h1>Run {{ run.id }}: {{ run.options.get("kind", "") }} {{ run.options.get("target", "") }}</h1>
-<p class="muted">Case <a href="/cases/{{ case.id }}">{{ case.name }}</a> &middot; started {{ run.started_at | date }}{% if run.finished_at %} &middot; finished {{ run.finished_at | date }}{% endif %}</p>
-<div role="status" aria-live="polite" aria-atomic="true">
-<p class="status">Status: {{ badge(run.status) }}
-{% if running %} &middot; {{ calls }} source calls so far, {{ finding_count }} findings.{% else %} &middot; {{ calls }} source calls, {{ finding_count }} findings.{% endif %}</p>
+<p class="lede"><span>Case <a href="/cases/{{ case.id }}">{{ case.name }}</a></span><span>{{ "Deep" if run.options.get("deep") else "Standard" }} scan</span><span>Started {{ run.started_at | date }}</span>{% if run.finished_at %}<span>Finished {{ run.finished_at | date }}</span>{% endif %}</p>
+{{ case_tabs(case, "") }}
+<div role="status" aria-live="polite" aria-atomic="true" class="panel">
+<p class="status">{{ badge(run.status) }} {{ calls }} source calls{{ " so far" if running }}, {{ finding_count }} findings, {{ sources }} sources.</p>
+{{ tally(outcomes) }}
 </div>
 {% if running %}
 {% if refresh %}<p class="muted">This page refreshes every {{ refresh }} seconds while the scan runs. <a href="?refresh=0">Stop refreshing</a></p>
@@ -16,33 +16,33 @@
 {% elif run.status != "completed" %}
 <p class="warn">The run is {{ run.status }}: some sources failed or a limit was reached. The findings below are what was collected.</p>
 {% endif %}
-
 {% if not running %}<p><a href="/cases/{{ case.id }}/changes?to_run={{ run.id }}">Compare with the previous run of this target</a></p>{% endif %}
-<h2>Outcomes</h2>
-{% if outcomes %}
-<ul class="cards">{% for outcome, count in outcomes.items() %}<li class="card"><b>{{ count }}</b>{{ badge(outcome) }}</li>{% endfor %}</ul>
-<p class="muted">{{ sources }} sources called.</p>
-{% else %}<p>No source has answered yet.</p>{% endif %}
+{% if not outcomes %}<p>No source has answered yet.</p>{% endif %}
 
 {% if messages %}
 <h2>Source messages</h2>
+<p class="muted">Calls that did not end in a finding, with the reason each source gave.</p>
+<div class="table-wrap">
 <table>
 <thead><tr><th scope="col">Source</th><th scope="col">Entity</th><th scope="col">Outcome</th><th scope="col">Message</th></tr></thead>
-<tbody>{% for m in messages %}<tr><td>{{ m.source }}</td><td>{{ m.entity }}</td><td>{{ badge(m.outcome.value) }}</td><td>{{ m.message }}</td></tr>{% endfor %}</tbody>
+<tbody>{% for m in messages %}<tr><td>{{ m.source }}</td><td class="value">{{ m.entity }}</td><td>{{ badge(m.outcome.value) }}</td><td>{{ m.message }}</td></tr>{% endfor %}</tbody>
 </table>
+</div>
 {% endif %}
 
 <h2>Latest findings</h2>
 {% if findings %}
+<div class="table-wrap">
 <table>
 <thead><tr><th scope="col">Entity</th><th scope="col">Source</th><th scope="col">Kind</th><th scope="col">Confidence</th></tr></thead>
 <tbody>
 {% for f in findings %}
 {% set entity = entities.get(f.entity_id) %}
-<tr><td>{{ entity.type.value ~ ": " ~ entity.value if entity else f.entity_id }}</td><td>{{ f.source }}</td><td>{{ f.kind }}</td><td>{{ badge(f.confidence.value) }}</td></tr>
+<tr><td>{% if entity %}<a class="value" href="/cases/{{ case.id }}/entities/{{ entity.id }}">{{ entity.type.value ~ ": " ~ entity.value }}</a>{% else %}{{ f.entity_id }}{% endif %}</td><td>{{ f.source }}</td><td>{{ f.kind }}</td><td>{{ pips(f.confidence.value) }}</td></tr>
 {% endfor %}
 </tbody>
 </table>
+</div>
 <p><a href="/cases/{{ case.id }}/findings">All findings of the case</a></p>
 {% else %}<p>No findings yet.</p>{% endif %}
 {% endblock %}

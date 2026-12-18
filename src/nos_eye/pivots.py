@@ -154,6 +154,11 @@ _BUILDERS: dict[EntityType, Callable[[str], list[Pivot]]] = {
     EntityType.ACCOUNT: _url,
 }
 
+# The types a person can ask pivots for by hand. Accounts are URLs, so they share them.
+PIVOT_KINDS: dict[str, EntityType] = {
+    kind.value: kind for kind in _BUILDERS if kind is not EntityType.ACCOUNT
+}
+
 SHARING_NOTE = (
     "nos-eye does not open these links. Opening one sends the value to that site, "
     "and some sites keep or publish what is looked up."

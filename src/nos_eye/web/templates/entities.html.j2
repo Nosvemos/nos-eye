@@ -1,0 +1,36 @@
+{% extends "base.html.j2" %}
+{% from "macros.html.j2" import case_tabs, case_head with context %}
+{% block title %}Entities: {{ case.name }}{% endblock %}
+{% block main %}
+{{ case_head(case) }}
+{{ case_tabs(case, "entities", run_count) }}
+<form method="get" action="/cases/{{ case.id }}/entities" class="filters panel" aria-label="Filter entities">
+<div>
+<label for="entity-type">Type</label>
+<select id="entity-type" name="type">
+<option value="">Any ({{ total }})</option>
+{% for t, n in types.items() %}<option value="{{ t }}"{% if type_filter == t %} selected{% endif %}>{{ t }} ({{ n }})</option>{% endfor %}
+</select>
+</div>
+<div class="actions"><button type="submit">Show</button> <a href="/cases/{{ case.id }}/entities">Clear</a></div>
+</form>
+<p role="status">{{ entities | length }} of {{ total }} entities.</p>
+{% if entities %}
+<div class="table-wrap">
+<table>
+<thead><tr><th scope="col">Type</th><th scope="col">Value</th><th scope="col" class="num">Findings</th><th scope="col">First seen</th><th scope="col">Last seen</th></tr></thead>
+<tbody>
+{% for e in entities %}
+<tr>
+<td>{{ e.type.value }}</td>
+<td><a class="value" href="/cases/{{ case.id }}/entities/{{ e.id }}">{{ e.value }}</a></td>
+<td class="num">{{ counts.get(e.id, 0) }}</td>
+<td>{{ e.first_seen | date }}</td>
+<td>{{ e.last_seen | date }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% else %}<p class="note">No entities yet. Start a scan on the case overview.</p>{% endif %}
+{% endblock %}

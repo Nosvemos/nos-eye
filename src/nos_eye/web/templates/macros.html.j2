@@ -1,7 +1,31 @@
 {% macro csrf_field() %}<input type="hidden" name="csrf" value="{{ csrf }}">{% endmacro %}
-{% macro badge(value) %}<span class="badge {{ value }}">{{ value }}</span>{% endmacro %}
-{% macro case_nav(case) %}
-<li><a href="/cases/{{ case.id }}">Case {{ case.id }}</a></li>
-<li><a href="/cases/{{ case.id }}/findings">Findings</a></li>
-<li><a href="/cases/{{ case.id }}/graph">Graph</a></li>
+
+{% macro badge(value) %}<span class="badge {{ value }}">{{ value | replace("_", " ") }}</span>{% endmacro %}
+
+{% macro pips(confidence) %}{% set n = {"confirmed": 3, "likely": 2, "weak": 1}.get(confidence, 0) %}<span class="pips" aria-hidden="true">{% for i in range(3) %}<i{% if i < n %} class="on"{% endif %}></i>{% endfor %}</span>{{ confidence }}{% endmacro %}
+
+{% macro tally(counts, label="Source outcomes") %}
+{% set OUTCOMES = ["found", "not_found", "blocked", "unknown", "error", "skipped"] %}
+{% set total = counts.values() | sum %}
+{% if total %}
+{% set ns = namespace(x=0) %}
+<svg class="tally" viewBox="0 0 {{ total }} 1" preserveAspectRatio="none" role="img" aria-label="{{ label }}: {% for o in OUTCOMES if counts.get(o) %}{{ counts[o] }} {{ o | replace('_', ' ') }}{% if not loop.last %}, {% endif %}{% endfor %}">
+{% for o in OUTCOMES if counts.get(o) %}<rect class="{{ o }}" x="{{ ns.x }}" y="0" width="{{ counts[o] }}" height="1"/>{% set ns.x = ns.x + counts[o] %}{% endfor %}
+</svg>
+<ul class="tally-key">{% for o in OUTCOMES if counts.get(o) %}<li>{{ badge(o) }} {{ counts[o] }}</li>{% endfor %}</ul>
+{% endif %}
+{% endmacro %}
+
+{% macro case_tabs(case, current, run_count=0) %}
+<ul class="tabs" aria-label="Case sections">
+{% for key, label, href in [("overview", "Overview", ""), ("findings", "Findings", "/findings"), ("entities", "Entities", "/entities"), ("graph", "Graph", "/graph")] %}
+<li><a href="/cases/{{ case.id }}{{ href }}"{% if current == key %} aria-current="page"{% endif %}>{{ label }}</a></li>
+{% endfor %}
+{% if run_count >= 2 or current == "changes" %}<li><a href="/cases/{{ case.id }}/changes"{% if current == "changes" %} aria-current="page"{% endif %}>Changes</a></li>{% endif %}
+</ul>
+{% endmacro %}
+
+{% macro case_head(case) %}
+<h1>{{ case.name }}</h1>
+<p class="lede"><span>Case {{ case.id }}</span><span>Purpose: {{ case.purpose }}</span><span>Data kept until {{ case.expires_at | date }}</span>{% if case.authorization_note %}<span>Authorization: {{ case.authorization_note }}</span>{% endif %}</p>
 {% endmacro %}

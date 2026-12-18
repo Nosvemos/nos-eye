@@ -572,6 +572,97 @@ def list_run_source_messages(connection: sqlite3.Connection, run_id: int) -> lis
     return [_source_message(row) for row in rows]
 
 
+# --- Browsing: one entity, recent runs, search across cases -------------------------------
+
+
+def get_entity(connection: sqlite3.Connection, case_id: int, entity_id: int) -> Entity | None:
+    row = connection.execute(
+        "SELECT * FROM entities WHERE id = ? AND case_id = ?", (entity_id, case_id)
+    ).fetchone()
+    return None if row is None else _entity(row)
+
+
+def find_entity(
+    connection: sqlite3.Connection, case_id: int, type_: EntityType, normalized: str
+) -> Entity | None:
+    row = connection.execute(
+        "SELECT * FROM entities WHERE case_id = ? AND type = ? AND normalized = ?",
+        (case_id, type_.value, normalized),
+    ).fetchone()
+    return None if row is None else _entity(row)
+
+
+def list_entity_findings(connection: sqlite3.Connection, entity_id: int) -> list[Finding]:
+    rows = connection.execute(
+        "SELECT * FROM findings WHERE entity_id = ? ORDER BY id", (entity_id,)
+    )
+    return [_finding(row) for row in rows]
+
+
+def list_entity_relations(connection: sqlite3.Connection, entity_id: int) -> list[Relation]:
+    """Relations that start or end at the entity."""
+    rows = connection.execute(
+        "SELECT * FROM relations WHERE src_id = ? OR dst_id = ? ORDER BY id",
+        (entity_id, entity_id),
+    )
+    return [_relation(row) for row in rows]
+
+
+def list_recent_runs(connection: sqlite3.Connection, limit: int) -> list[Run]:
+    rows = connection.execute("SELECT * FROM runs ORDER BY id DESC LIMIT ?", (limit,))
+    return [_run(row) for row in rows]
+
+
+def count_rows(connection: sqlite3.Connection) -> dict[str, int]:
+    """How many cases, runs, entities, and findings the database holds."""
+    return {
+        table: int(connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])
+        for table in ("cases", "runs", "entities", "findings")
+    }
+
+
+def _like(text: str) -> str:
+    escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+def search_entities(
+    connection: sqlite3.Connection, text: str, *, case_id: int | None = None, limit: int
+) -> list[Entity]:
+    """Entities whose value contains the text, case-insensitively."""
+    pattern = _like(text.lower())
+    sql = (
+        "SELECT * FROM entities WHERE (lower(normalized) LIKE ? ESCAPE '\\'"
+        " OR lower(value) LIKE ? ESCAPE '\\')"
+    )
+    params: list[object] = [pattern, pattern]
+    if case_id is not None:
+        sql += " AND case_id = ?"
+        params.append(case_id)
+    sql += " ORDER BY case_id, type, normalized LIMIT ?"
+    params.append(limit)
+    return [_entity(row) for row in connection.execute(sql, params)]
+
+
+def search_findings(
+    connection: sqlite3.Connection, text: str, *, case_id: int | None = None, limit: int
+) -> list[Finding]:
+    """Findings whose kind, data, or evidence link contains the text."""
+    pattern = _like(text.lower())
+    sql = (
+        "SELECT * FROM findings WHERE (lower(data_json) LIKE ? ESCAPE '\\'"
+        " OR lower(coalesce(evidence_url, '')) LIKE ? ESCAPE '\\'"
+        " OR lower(kind) LIKE ? ESCAPE '\\')"
+    )
+    params: list[object] = [pattern, pattern, pattern]
+    if case_id is not None:
+        sql += " AND case_id = ?"
+        params.append(case_id)
+    sql += " ORDER BY id DESC LIMIT ?"
+    params.append(limit)
+    return [_finding(row) for row in connection.execute(sql, params)]
+
+
 # --- Reading a whole case back ----------------------------------------------------------
 
 

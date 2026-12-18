@@ -1,10 +1,10 @@
 {% extends "base.html.j2" %}
-{% from "macros.html.j2" import badge, case_nav with context %}
+{% from "macros.html.j2" import badge, pips, case_tabs, case_head with context %}
 {% block title %}Findings: {{ case.name }}{% endblock %}
-{% block nav %}{{ case_nav(case) }}{% endblock %}
 {% block main %}
-<h1>Findings: {{ case.name }}</h1>
-<form method="get" action="/cases/{{ case.id }}/findings" class="filters" role="search" aria-label="Filter findings">
+{{ case_head(case) }}
+{{ case_tabs(case, "findings", run_count) }}
+<form method="get" action="/cases/{{ case.id }}/findings" class="filters panel" role="search" aria-label="Filter findings">
 {% for name, label in [("source", "Source"), ("kind", "Kind"), ("confidence", "Confidence"), ("entity_type", "Entity type")] %}
 <div>
 <label for="filter-{{ name }}">{{ label }}</label>
@@ -22,24 +22,26 @@
 </form>
 <p role="status">{{ matched }} of {{ total }} findings{% if pages > 1 %}, page {{ page }} of {{ pages }}{% endif %}.</p>
 {% if findings %}
+<div class="table-wrap">
 <table>
 <thead><tr><th scope="col">ID</th><th scope="col">Entity</th><th scope="col">Source</th><th scope="col">Kind</th><th scope="col">Confidence</th><th scope="col">Data</th><th scope="col">Evidence</th><th scope="col">Fetched</th></tr></thead>
 <tbody>
 {% for f in findings %}
 <tr id="finding-{{ f.id }}">
 <td>{{ f.id }}</td>
-<td>{{ f.entity }}</td>
+<td class="entity">{% set eid = entity_ids.get(f.entity) %}{% if eid %}<a class="value" href="/cases/{{ case.id }}/entities/{{ eid }}">{{ f.entity }}</a>{% else %}<span class="value">{{ f.entity }}</span>{% endif %}</td>
 <td>{{ f.source }}</td>
 <td>{{ f.kind }}</td>
-<td>{{ badge(f.confidence) }}<br><span class="muted">{{ f.confidence_reason }}</span></td>
-<td><code>{{ f.data | compact }}</code></td>
+<td>{{ pips(f.confidence) }}<br><span class="muted">{{ f.confidence_reason }}</span></td>
+<td class="data"><code>{{ f.data | compact }}</code></td>
 <td>{% if f.evidence_url %}{{ f.evidence_url | link }}{% endif %}</td>
-<td>{{ f.fetched_at }}</td>
+<td>{{ f.fetched_at | when }}</td>
 </tr>
 {% endfor %}
 </tbody>
 </table>
-{% endif %}
+</div>
+{% else %}<p class="note">No finding matches. Clear the filters to see them all.</p>{% endif %}
 {% if pages > 1 %}
 <nav aria-label="Pages" class="pager">
 {% if page > 1 %}<a href="{{ query(page - 1) }}" rel="prev">Previous page</a>{% endif %}
