@@ -46,8 +46,8 @@ class OpenPgpConnector(Connector):
         api_key_env=None,
         key_required=False,
         storage="transient",
-        commercial_use="unverified",
-        terms_url="https://keys.openpgp.org/about/api",
+        commercial_use="not_stated",
+        terms_url="https://keys.openpgp.org/about/privacy",
         terms_checked_on=date(2026, 12, 18),
     )
 

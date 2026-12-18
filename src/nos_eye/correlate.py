@@ -17,7 +17,7 @@ import ipaddress
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 
 from nos_eye.models import Confidence, Entity, EntityType, Finding, Relation
 
@@ -82,7 +82,8 @@ SHARED_NETWORK_HOLDERS = (
 SHARED_HOSTING_NAMES = 10
 
 # DNS providers that host the zones of very many unrelated customers. Two domains with a
-# name server here have the same provider, not the same owner.
+# name server here have the same provider, not the same owner. An entry with a dot is a
+# domain and matches whole labels; one without is part of a label, as in awsdns-01.com.
 SHARED_DNS_PROVIDERS = (
     "awsdns",
     "azure-dns",
@@ -241,8 +242,12 @@ def ip_exclusion(ip: Entity, data: CaseData, by_id: Mapping[int, Entity]) -> str
 
 
 def _ns_provider(server: str) -> str | None:
+    server = server.lower().rstrip(".")
     for provider in SHARED_DNS_PROVIDERS:
-        if provider in server:
+        if "." in provider:
+            if server == provider or server.endswith("." + provider):
+                return provider
+        elif any(provider in part for part in server.split(".")):
             return provider
     return None
 
@@ -305,7 +310,13 @@ def same_certificate(data: CaseData) -> RuleOutput:
         names = finding.data.get("names")
         if not isinstance(names, list):
             continue
-        clean = sorted({str(name).lower().removeprefix("*.") for name in names if name})
+        clean = sorted(
+            {
+                cleaned
+                for name in names
+                if (cleaned := str(name).lower().strip().removeprefix("*.").strip("."))
+            }
+        )
         domains = tuple(sorted({registered_domain(name, known) for name in clean}))
         if len(domains) < 2:
             continue
@@ -406,9 +417,12 @@ def _is_old(finding: Finding, now: datetime) -> bool:
         if not isinstance(raw, str):
             return finding.confidence is Confidence.WEAK
         try:
-            return datetime.fromisoformat(raw) <= now
+            not_after = datetime.fromisoformat(raw.replace("Z", "+00:00"))
         except ValueError:
             return finding.confidence is Confidence.WEAK
+        if not_after.tzinfo is None:
+            not_after = not_after.replace(tzinfo=UTC)
+        return not_after <= now
     return False
 
 

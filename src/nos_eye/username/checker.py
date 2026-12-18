@@ -95,15 +95,41 @@ async def probe(site: Site, username: str, http: SourceHttp) -> Decision:
     return decide(site, response)
 
 
-def random_username(site: Site | None = None, *, length: int = 14) -> str:
-    """A name nobody uses: lowercase letters and digits, starting with a letter."""
-    alphabet = string.ascii_lowercase + string.digits
-    for _ in range(100):
-        name = secrets.choice(string.ascii_lowercase) + "".join(
-            secrets.choice(alphabet) for _ in range(length - 1)
+def _random_name(shape: str, length: int) -> str:
+    letters, digits = string.ascii_lowercase, string.digits
+    if shape == "digits":
+        return secrets.choice("123456789") + "".join(
+            secrets.choice(digits) for _ in range(length - 1)
         )
-        if site is None or site.accepts(name):
-            return name
+    if shape == "letters":
+        return "".join(secrets.choice(letters) for _ in range(length))
+    if shape == "underscore":
+        half = length // 2
+        left = "".join(secrets.choice(letters) for _ in range(half))
+        right = "".join(secrets.choice(letters) for _ in range(length - half - 1))
+        return f"{left}_{right}"
+    return secrets.choice(letters) + "".join(
+        secrets.choice(letters + digits) for _ in range(length - 1)
+    )
+
+
+_SHAPES = ("mixed", "letters", "digits", "underscore")
+
+
+def random_username(site: Site | None = None, *, length: int = 14) -> str:
+    """A name nobody uses that fits the site's rule.
+
+    Lowercase letters and digits starting with a letter come first. Sites with
+    narrower rules get letters only, digits only, or two parts joined by an
+    underscore, and shorter names, so a site with a strict rule can be checked.
+    """
+    lengths = (length, *(n for n in (12, 10, 8) if n < length))
+    for size in lengths:
+        for shape in _SHAPES:
+            for _ in range(25):
+                name = _random_name(shape, size)
+                if site is None or site.accepts(name):
+                    return name
     raise ValueError("No random username fits this site's rule.")
 
 
@@ -121,7 +147,7 @@ class SiteConnector:
             api_key_env=None,
             key_required=False,
             storage="transient",
-            commercial_use="unverified",
+            commercial_use="forbidden",
             terms_url=None,
             terms_checked_on=TERMS_CHECKED_ON,
             timeout=TIMEOUT,

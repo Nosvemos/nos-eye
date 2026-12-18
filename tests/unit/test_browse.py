@@ -136,3 +136,12 @@ def test_counts_and_recent_runs(conn: sqlite3.Connection) -> None:
         db.insert_run(conn, case, started_at=NOW, options={})
     assert db.count_rows(conn) == {"cases": 1, "runs": 3, "entities": 0, "findings": 0}
     assert [run.id for run in db.list_recent_runs(conn, 2)] == [3, 2]
+
+
+def test_search_ignores_case_beyond_ascii(conn: sqlite3.Connection) -> None:
+    # SQLite's own lower() only folds ASCII letters.
+    case = _case(conn, "One")
+    domain = _entity(conn, case, EntityType.DOMAIN, "example.com")
+    _finding(conn, case, domain, "txt", {"text": "ÉCOLE ΑΒΓ"})
+    assert len(browse.search(conn, "école").findings) == 1
+    assert len(browse.search(conn, "αβγ").findings) == 1

@@ -43,9 +43,9 @@ class WaybackConnector(Connector):
         api_key_env=None,
         key_required=False,
         storage="transient",
-        commercial_use="unverified",
+        commercial_use="forbidden",
         terms_url="https://archive.org/about/terms",
-        terms_checked_on=date(2026, 12, 17),
+        terms_checked_on=date(2026, 12, 18),
         timeout=60.0,
     )
 

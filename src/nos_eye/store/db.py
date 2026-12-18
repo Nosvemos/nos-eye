@@ -72,10 +72,16 @@ def _optional_time(text: str | None) -> datetime | None:
 # --- Connection and migrations ---------------------------------------------------------
 
 
+def _fold(text: str | None) -> str | None:
+    return None if text is None else str(text).casefold()
+
+
 def connect(path: str | Path) -> sqlite3.Connection:
     """Open a connection with foreign keys on. Does not migrate."""
     connection = sqlite3.connect(path, isolation_level=None)
     connection.row_factory = sqlite3.Row
+    # SQLite's lower() folds ASCII letters only; search uses Python's rules instead.
+    connection.create_function("fold", 1, _fold, deterministic=True)
     connection.execute("PRAGMA foreign_keys = ON")
     if connection.execute("PRAGMA foreign_keys").fetchone()[0] != 1:
         connection.close()
@@ -630,10 +636,10 @@ def search_entities(
     connection: sqlite3.Connection, text: str, *, case_id: int | None = None, limit: int
 ) -> list[Entity]:
     """Entities whose value contains the text, case-insensitively."""
-    pattern = _like(text.lower())
+    pattern = _like(text.casefold())
     sql = (
-        "SELECT * FROM entities WHERE (lower(normalized) LIKE ? ESCAPE '\\'"
-        " OR lower(value) LIKE ? ESCAPE '\\')"
+        "SELECT * FROM entities WHERE (fold(normalized) LIKE ? ESCAPE '\\'"
+        " OR fold(value) LIKE ? ESCAPE '\\')"
     )
     params: list[object] = [pattern, pattern]
     if case_id is not None:
@@ -648,11 +654,11 @@ def search_findings(
     connection: sqlite3.Connection, text: str, *, case_id: int | None = None, limit: int
 ) -> list[Finding]:
     """Findings whose kind, data, or evidence link contains the text."""
-    pattern = _like(text.lower())
+    pattern = _like(text.casefold())
     sql = (
-        "SELECT * FROM findings WHERE (lower(data_json) LIKE ? ESCAPE '\\'"
-        " OR lower(coalesce(evidence_url, '')) LIKE ? ESCAPE '\\'"
-        " OR lower(kind) LIKE ? ESCAPE '\\')"
+        "SELECT * FROM findings WHERE (fold(data_json) LIKE ? ESCAPE '\\'"
+        " OR fold(coalesce(evidence_url, '')) LIKE ? ESCAPE '\\'"
+        " OR fold(kind) LIKE ? ESCAPE '\\')"
     )
     params: list[object] = [pattern, pattern, pattern]
     if case_id is not None:

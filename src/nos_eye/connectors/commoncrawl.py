@@ -46,7 +46,7 @@ class CommonCrawlConnector(Connector):
         api_key_env=None,
         key_required=False,
         storage="transient",
-        commercial_use="unverified",
+        commercial_use="not_stated",
         terms_url="https://commoncrawl.org/terms-of-use",
         terms_checked_on=date(2026, 12, 18),
         timeout=60.0,

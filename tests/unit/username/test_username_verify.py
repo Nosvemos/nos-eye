@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
+import httpx
 import respx
 from fakes import FakeClock
 from scanning import pinned, source_resolver
@@ -92,3 +93,53 @@ def test_false_positive_check_keeps_a_good_site() -> None:
         )
     assert check.outcomes == (Outcome.NOT_FOUND,) * 5
     assert check.site.health.state == "verified"
+
+
+def test_site_without_a_fitting_random_name_fails_instead_of_crashing() -> None:
+    site = make_site(health=Health(), username_regex=r"^known_user$")
+    with respx.mock(assert_all_called=False) as mock:
+        answer(mock, {"status_code": 200, "text": '"profile"'}, {"status_code": 404})
+        check = verify(site)
+    assert check.site.health.state == "failed"
+    assert check.outcomes == (Outcome.FOUND,)
+    assert "no random username" in check.note
+
+
+def test_a_network_error_leaves_the_site_unverified() -> None:
+    with respx.mock(assert_all_called=False) as mock:
+        host = pinned("social.example")
+        mock.get(scheme="https", host=host).mock(side_effect=httpx.ConnectError("down"))
+        check = verify()
+    assert check.outcomes == (Outcome.ERROR,)
+    assert check.site.health.state == "unverified"
+    assert "could not be checked" in check.note
+
+
+def test_an_error_on_the_random_name_leaves_the_site_unverified() -> None:
+    with respx.mock(assert_all_called=False) as mock:
+        host = pinned("social.example")
+        mock.get(scheme="https", host=host, path="/u/known_user").respond(
+            status_code=200, text='"profile"'
+        )
+        mock.get(scheme="https", host=host).mock(side_effect=httpx.ConnectError("down"))
+        check = verify()
+    assert check.outcomes == (Outcome.FOUND, Outcome.ERROR)
+    assert check.site.health.state == "unverified"
+
+
+def test_a_second_error_in_a_row_fails_the_site() -> None:
+    earlier = make_site(health=Health(note="could not be checked: social.example timed out."))
+    with respx.mock(assert_all_called=False) as mock:
+        mock.get(scheme="https", host=pinned("social.example")).mock(
+            side_effect=httpx.ConnectError("down")
+        )
+        check = verify(earlier)
+    assert check.site.health.state == "failed"
+    assert check.note.startswith("could not be checked on two runs in a row")
+
+
+def test_false_positive_check_survives_a_site_no_random_name_fits() -> None:
+    narrow = make_site(health=Health(state="verified"), username_regex="^known_user$")
+    [check] = run(lambda gateway: false_positive_check(gateway, [narrow], FakeClock(), names=2))
+    assert check.site.health.state == "failed"
+    assert "random username" in check.note

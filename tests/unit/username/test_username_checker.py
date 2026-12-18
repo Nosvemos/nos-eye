@@ -217,3 +217,26 @@ def test_random_usernames_fit_the_site() -> None:
 def test_invalid_sites_are_rejected(overrides: dict[str, Any]) -> None:
     with pytest.raises(ValueError):
         make_site(**overrides)
+
+
+@pytest.mark.parametrize(
+    "regex",
+    [
+        r"^[A-Za-z0-9]{4,12}$",
+        r"^[0-9]+$",
+        r"\w+_\w+",
+        r"^(?! )[\w -]{1,12}(?<! )$",
+        r"^[a-zA-Z]{1,35}$",
+    ],
+)
+def test_random_usernames_fit_narrow_rules(regex: str) -> None:
+    site = make_site(username_regex=regex)
+    names = {random_username(site) for _ in range(10)}
+    assert len(names) == 10
+    assert all(site.accepts(name) for name in names)
+
+
+def test_random_username_refuses_an_impossible_rule() -> None:
+    site = make_site(username_regex=r"^x$")
+    with pytest.raises(ValueError, match="No random username"):
+        random_username(site)

@@ -55,8 +55,8 @@ class GravatarConnector(Connector):
         api_key_env=KEY_ENV,
         key_required=False,
         storage="transient",
-        commercial_use="unverified",
-        terms_url="https://docs.gravatar.com/rest/api-data-specifications/",
+        commercial_use="allowed",
+        terms_url="https://developer.wordpress.com/guidelines/",
         terms_checked_on=date(2026, 12, 18),
     )
 

@@ -45,9 +45,9 @@ class CrtShConnector(Connector):
         api_key_env=None,
         key_required=False,
         storage="transient",
-        commercial_use="unverified",
+        commercial_use="not_stated",
         terms_url="https://groups.google.com/g/crtsh/c/QXQFoy331pE",
-        terms_checked_on=date(2026, 12, 17),
+        terms_checked_on=date(2026, 12, 18),
         timeout=60.0,
         max_bytes=20 * 1024 * 1024,
     )

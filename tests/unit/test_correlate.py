@@ -212,3 +212,37 @@ def test_correlate_runs_every_rule() -> None:
 )
 def test_registered_domain(name: str, known: list[str], expected: str) -> None:
     assert registered_domain(name, known) == expected
+
+
+def test_certificate_date_without_a_zone_is_read_as_utc() -> None:
+    case = CaseBuilder()
+    old = case.certificate("example.com", ["example.com", "old.example.com"], NOW)
+    old.data["not_after"] = (NOW - timedelta(days=3)).replace(tzinfo=None).isoformat()
+    out = only_in_old_records(case.data())
+    assert ("host:old.example.com",) in [c.members for c in out.correlations]
+
+
+def test_provider_names_match_whole_labels_only() -> None:
+    # "ovh.net" is a shared provider; "notovh.net" is somebody's own name server.
+    case = CaseBuilder()
+    case.name_server("example.com", "ns1.notovh.net")
+    case.name_server("example.net", "ns1.notovh.net")
+    out = same_name_server(case.data())
+    assert out.excluded == []
+    assert len(out.correlations) == 1
+
+
+def test_provider_fragments_still_match_inside_a_label() -> None:
+    case = CaseBuilder()
+    case.name_server("example.com", "ns-12.awsdns-01.com")
+    case.name_server("example.net", "ns-12.awsdns-01.com")
+    assert same_name_server(case.data()).correlations == []
+
+
+def test_a_bare_wildcard_name_is_ignored() -> None:
+    case = CaseBuilder()
+    domain = case.entity(EntityType.DOMAIN, "example.com")
+    names = ["example.com", "www.example.com", "*."]
+    data = {"names": names, "not_after": (NOW + timedelta(days=1)).isoformat()}
+    case.finding(domain, "certificate", data, source="crtsh")
+    assert same_certificate(case.data()).correlations == []

@@ -16,6 +16,7 @@ from pydantic import JsonValue
 from nos_eye.connectors.base import ConnectorMeta
 from nos_eye.net.limiter import Rate
 from nos_eye.store import db
+from nos_eye.username.checker import SOURCE_PREFIX
 from nos_eye.username.schema import SiteList
 
 READY = "ready"
@@ -85,7 +86,8 @@ def site_summary(
     states: Counter[str] = Counter(site.health.state for site in site_list.sites)
     outcomes: Counter[str] = Counter()
     for site in site_list.sites:
-        outcomes.update(recent.get(site.id, {}))
+        # Each site answers under its own source name, as the checker records it.
+        outcomes.update(recent.get(f"{SOURCE_PREFIX}{site.id}", {}))
     return {
         "total": len(site_list.sites),
         "verified": states["verified"],

@@ -148,3 +148,43 @@ def test_shows_the_username_site_list(tmp_path: Path) -> None:
     assert sites["total"] == sites["verified"] + sites["unverified"] + sites["failed"]
     assert sites["total"] > 0
     assert "Username site list" in run(tmp_path / "x.db").stdout
+
+
+def test_every_source_rule_was_checked() -> None:
+    from nos_eye.username.checker import SiteConnector
+    from nos_eye.username.schema import load_sites
+
+    metas = [connector.meta for connector in builtin_connectors().values()]
+    metas += [provider.meta for provider in builtin_providers().values()]
+    metas.append(SiteConnector(load_sites().sites[0]).meta)
+    unchecked = [meta.name for meta in metas if meta.commercial_use == "unverified"]
+    assert unchecked == []
+
+
+@pytest.mark.parametrize(
+    ("name", "commercial_use"),
+    [("wayback", "forbidden"), ("gitlab", "allowed"), ("gravatar", "allowed")],
+)
+def test_published_commercial_rules(name: str, commercial_use: str) -> None:
+    assert builtin_connectors()[name].meta.commercial_use == commercial_use
+
+
+def test_gitlab_stays_under_the_anonymous_hourly_limit() -> None:
+    rate = builtin_connectors()["gitlab"].meta.rate
+    assert rate.requests * 3600 / rate.per_seconds <= 60
+
+
+def test_site_answers_are_counted_under_their_source_name() -> None:
+    from nos_eye import sources
+    from nos_eye.username.checker import SOURCE_PREFIX
+    from nos_eye.username.schema import load_sites
+
+    site_list = load_sites()
+    first, second = site_list.sites[0].id, site_list.sites[1].id
+    recent = {
+        f"{SOURCE_PREFIX}{first}": {"found": 1, "not_found": 2},
+        f"{SOURCE_PREFIX}{second}": {"error": 1},
+        "dns": {"found": 9},
+    }
+    summary = sources.site_summary(site_list, recent)
+    assert summary["recent"] == {"error": 1, "found": 1, "not_found": 2}

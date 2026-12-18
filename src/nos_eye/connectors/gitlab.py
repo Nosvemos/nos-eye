@@ -41,12 +41,12 @@ class GitLabConnector(Connector):
         accepts=frozenset({EntityType.USERNAME}),
         produces=frozenset({EntityType.ACCOUNT}),
         hosts=frozenset({HOST}),
-        rate=Rate(10, per_seconds=60),
+        rate=Rate(1, per_seconds=60),
         api_key_env=None,
         key_required=False,
         storage="transient",
-        commercial_use="unverified",
-        terms_url="https://docs.gitlab.com/api/users/",
+        commercial_use="allowed",
+        terms_url="https://handbook.gitlab.com/handbook/legal/api-terms/",
         terms_checked_on=date(2026, 12, 18),
     )
 

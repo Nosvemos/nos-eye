@@ -53,9 +53,9 @@ class RdapConnector(Connector):
         api_key_env=None,
         key_required=False,
         storage="transient",
-        commercial_use="unverified",
+        commercial_use="not_stated",
         terms_url="https://about.rdap.org/",
-        terms_checked_on=date(2026, 12, 17),
+        terms_checked_on=date(2026, 12, 18),
     )
 
     def __init__(self) -> None:

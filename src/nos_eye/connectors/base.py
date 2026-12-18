@@ -33,7 +33,9 @@ from nos_eye.net.gateway import (
 from nos_eye.net.limiter import Rate
 from nos_eye.normalize import NormalizationError, normalize
 
-CommercialUse = Literal["allowed", "forbidden", "unverified"]
+# "not_stated": the operator's own pages were checked and give no rule.
+# "unverified": not checked yet.
+CommercialUse = Literal["allowed", "forbidden", "not_stated", "unverified"]
 
 
 @dataclass(frozen=True)

@@ -37,6 +37,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--limit", type=int, help="Check at most this many sites.")
     parser.add_argument("--recheck-failed", action="store_true")
     parser.add_argument("--false-positives", type=int, metavar="N")
+    parser.add_argument(
+        "--concurrency", type=int, default=16, help="Sites checked at the same time."
+    )
     parser.add_argument("--dry-run", action="store_true", help="Only list the sites.")
     args = parser.parse_args(argv)
 
@@ -63,7 +66,9 @@ def main(argv: list[str] | None = None) -> int:
                 return await false_positive_check(
                     gateway, chosen, clock, names=args.false_positives, progress=_show
                 )
-            return await verify_sites(gateway, chosen, clock, progress=_show)
+            return await verify_sites(
+                gateway, chosen, clock, concurrency=args.concurrency, progress=_show
+            )
 
     checks = asyncio.run(run())
     updated: dict[str, Site] = {check.site.id: check.site for check in checks}

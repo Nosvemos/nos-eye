@@ -1,31 +1,31 @@
 # Sources
 
-The rules for each source that nos-eye queries, taken from the source's own pages. Each connector copies these values into its `ConnectorMeta`. When a rule could not be found on an official page it is marked `unverified`. That is not a guess in either direction, and the connector uses the stricter setting.
+The rules for each source that nos-eye queries, taken from the source's own pages. Each connector copies these values into its `ConnectorMeta`. When the operator's own pages were checked and state no rule, it is marked `not stated`, with the pages that were read. That is not a guess in either direction, and the connector uses the stricter setting: no disk cache, and no claim that commercial use is allowed. Every source was checked; none is left `unverified`.
 
 `storage` decides whether the gateway may write raw responses to the disk cache. It does not affect findings, which the engine stores in the case database.
 
-Rules were checked on 2026-12-17. The sources added for deep scans (Team Cymru, extra DNS records, Common Crawl, keys.openpgp.org, GitLab, Hacker News) were checked on 2026-12-18.
+Rules were first checked on 2026-12-17. Every rule marked `not stated` or changed below was checked again on 2026-12-18.
 
 ## Summary
 
 | Source | Connector | Rate used by nos-eye | Storage | Commercial use |
 |---|---|---|---|---|
 | DNS | `dns` | Local resolver, no HTTP | not applicable | allowed |
-| crt.sh | `crtsh` | 5 requests per minute | transient (unverified) | unverified |
-| RDAP via rdap.org | `rdap` | 1 request per second per host | transient (unverified) | unverified |
-| Wayback CDX | `wayback` | 15 requests per minute | transient (unverified) | unverified |
-| Cert Spotter | `certspotter` | 10 requests per hour | transient (unverified) | forbidden without an account |
-| Shodan InternetDB | `internetdb` | 1 request per second | transient (unverified) | forbidden |
+| crt.sh | `crtsh` | 5 requests per minute | transient (not stated) | not stated |
+| RDAP via rdap.org | `rdap` | 1 request per second per host | transient (not stated) | not stated |
+| Wayback CDX | `wayback` | 15 requests per minute | transient (no personal data) | forbidden (research only) |
+| Cert Spotter | `certspotter` | 10 requests per hour | transient (not stated) | forbidden without an account |
+| Shodan InternetDB | `internetdb` | 1 request per second | transient (not stated) | forbidden |
 | GitHub REST API | `github` | 1 request per second | allowed | allowed |
-| Team Cymru IP to ASN (DNS) | `asn` | 10 queries per second, through the local resolver | transient | unverified |
+| Team Cymru IP to ASN (DNS) | `asn` | 10 queries per second, through the local resolver | transient | not stated |
 | Extra DNS records | `dnsextra` (deep) | Local resolver, no HTTP | not applicable | allowed |
-| Common Crawl index | `commoncrawl` (deep) | 1 request per 2 seconds | transient (unverified) | unverified |
-| GitLab.com users API | `gitlab` | 10 requests per minute | transient (unverified) | unverified |
-| Hacker News API | `hackernews` | 2 requests per second | transient (unverified) | unverified |
-| Username sites | `site:<id>` | 1 request per second per site | transient | unverified |
+| Common Crawl index | `commoncrawl` (deep) | 1 request per 2 seconds | transient (not stated) | not stated |
+| GitLab.com users API | `gitlab` | 1 request per minute | transient (no bulk collection) | allowed |
+| Hacker News API | `hackernews` | 2 requests per second | transient (not stated) | not stated |
+| Username sites | `site:<id>` | 1 request per second per site | transient | treated as forbidden |
 | Email DNS | `email_dns` | Local resolver, no HTTP | not applicable | allowed |
-| Gravatar | `gravatar` | 1 request per 4 seconds | transient (unverified) | unverified |
-| keys.openpgp.org | `openpgp` | 1 request per minute | transient (unverified) | unverified |
+| Gravatar | `gravatar` | 1 request per 4 seconds | transient (allowed with refresh) | allowed |
+| keys.openpgp.org | `openpgp` | 1 request per minute | transient (not stated) | not stated |
 | Have I Been Pwned | `hibp` | 10 requests per minute | allowed (name, date, data types only) | allowed with a subscription; CC BY 4.0 attribution |
 | Brave Search API | `brave` (dorks) | 1 request per second | forbidden, never stored | allowed under the API terms |
 | Mojeek Search API | `mojeek` (dorks) | 1 request per second | only with storage rights (`--save`) | allowed under the API terms |
@@ -44,7 +44,7 @@ Rules were checked on 2026-12-17. The sources added for deep scans (Team Cymru, 
 - `name_value` can contain email addresses from S/MIME certificates. The connector drops every value that is not a host name.
 - Rate limit: the maintainer stated "The current per-IP address rate limit is 5 requests per minute" in the crt.sh group in June 2023 ([source](https://groups.google.com/g/crtsh/c/QXQFoy331pE)). The same post says HTTP 502 responses are common. No newer limit is published.
 - Terms: no terms page exists on crt.sh. In 2017 the operator wrote that the aim is to make the data "freely available to everyone" and that abusive users may be blocked ([source](https://groups.google.com/g/certificate-transparency/c/6IJ8eVBr9ro)).
-- Storage: `unverified`. Commercial use: `unverified`.
+- Storage and commercial use: not stated. crt.sh has no terms page; the home page was read on 2026-12-17 and answered 502 on 2026-12-18. The 2017 statement above is the only published guidance.
 - Timeout: 60 seconds, because responses are often slow.
 
 ## RDAP via rdap.org
@@ -52,9 +52,9 @@ Rules were checked on 2026-12-17. The sources added for deep scans (Team Cymru, 
 - Endpoint: `GET https://rdap.org/domain/<name>` and `GET https://rdap.org/ip/<address>` ([source](https://about.rdap.org/)). rdap.org answers 302 with the authoritative registry's URL, and the gateway follows it.
 - Redirect targets: the gateway only follows a redirect to a host listed in the IANA bootstrap files ([RFC 9224](https://www.rfc-editor.org/rfc/rfc9224)): `https://data.iana.org/rdap/dns.json`, `ipv4.json`, and `ipv6.json`. The connector downloads the file it needs once per scan.
 - Status codes on rdap.org: 404 means rdap.org knows no authoritative server, which nos-eye reports as `unknown`. A 404 from the registry itself is `not_found`. 429 is a temporary rate limit.
-- Rate limit: "Cloudflare limits clients to a maximum of 10 requests in 10 seconds" ([source](https://about.rdap.org/)). nos-eye sends at most 1 request per second to each host. Registry limits vary and are `unverified`.
-- Terms: rdap.org publishes no terms of use. Registry terms differ per registry and are `unverified`.
-- Storage: `unverified`. Commercial use: `unverified`.
+- Rate limit: "Cloudflare limits clients to a maximum of 10 requests in 10 seconds" ([source](https://about.rdap.org/)). nos-eye sends at most 1 request per second to each host. Each registry sets its own limit; the gateway's per-host limit covers them, and a 429 from any of them is `blocked`.
+- Terms: rdap.org publishes no terms of use; its page says only that individual queries are not logged and that higher limits are available to supporters ([source](https://about.rdap.org/), checked 2026-12-18). Registry terms differ per registry and are shown in each RDAP response's `notices`.
+- Storage and commercial use: not stated.
 - Personal data: only the registrar of a domain and the organization of an IP network are kept. Contact entities (registrant, administrative, technical, abuse) are never stored. For an IP network, the holder's name is kept only when its vCard says `kind: org`.
 
 ## Wayback CDX
@@ -63,8 +63,8 @@ Rules were checked on 2026-12-17. The sources added for deep scans (Team Cymru, 
 - Response: a JSON array whose first row holds the field names. An empty array means no captures.
 - Results are capped at 100 unique URLs per domain.
 - Rate limit: no number is published. The Internet Archive asks automated tools to "Honor `429 Too Many Requests` responses and `Retry-After` headers" ([source](https://archive.org/developers/bots.html)). nos-eye's own limit of 15 requests per minute is a choice, not a published rule.
-- Terms: the [terms of use](https://archive.org/about/terms) could not be loaded on the check date. The 2014 change log quotes the terms as limiting use to "noninfringing or fair use under copyright law" ([source](https://blog.archive.org/2014/12/30/update-to-terms-of-use/)). Whether that text is still current is `unverified`.
-- Storage: `unverified`. Commercial use: `unverified`.
+- Terms: the [terms of use](https://archive.org/about/terms) (dated 31 December 2014, read on 2026-12-18) grant access to the collections "for scholarship and research purposes only" and ask users not to collect or store personal data about anyone.
+- Commercial use: `forbidden`. Storage: nos-eye keeps only archived URLs, capture times, status codes, and MIME types, no page content, and the disk cache stays off (`transient`).
 
 ## Cert Spotter (SSLMate)
 
@@ -72,7 +72,7 @@ Rules were checked on 2026-12-17. The sources added for deep scans (Team Cymru, 
 - Response: a JSON array of issuances with `id`, `tbs_sha256`, `cert_sha256`, `dns_names`, `not_before`, `not_after`, `revoked`, and `issuer.friendly_name`. `cert_sha256` is used as the `certificate` entity.
 - Rate limit: the free plan allows "10 full-domain queries / hour" ([source](https://sslmate.com/ct_search_api/)). nos-eye uses Cert Spotter only as a fallback when crt.sh fails, so one scan normally makes zero or one request.
 - Terms: without an account, queries are allowed "for personal or evaluation purposes" ([source](https://sslmate.com/ct_search_api/)). That is recorded as `commercial_use = forbidden`.
-- Storage: `unverified`.
+- Storage: not stated on the API page or in the [terms](https://sslmate.com/terms) (checked 2026-12-18), so the disk cache stays off.
 
 ## Shodan InternetDB
 
@@ -82,7 +82,7 @@ Rules were checked on 2026-12-17. The sources added for deep scans (Team Cymru, 
 - Rate limit: bursts of up to 10,000 requests per second are allowed ([source](https://book.shodan.io/developer-apis/internetdb/)). nos-eye sends at most 1 request per second.
 - Commercial use: `forbidden`. "It's free for non-commercial use", and making money with it needs an enterprise license ([source](https://internetdb.shodan.io/)).
 - Attribution: Shodan's [terms of service](https://static.shodan.io/legal/terms.html), section 6.7, require attributing included data to Shodan. Reports name the source of every finding.
-- Storage: `unverified`.
+- Storage: not stated on the InternetDB page or in the terms (checked 2026-12-18), so the disk cache stays off.
 
 ## GitHub REST API
 
@@ -97,8 +97,9 @@ Rules were checked on 2026-12-17. The sources added for deep scans (Team Cymru, 
 - Operator: Team Cymru. Free service, queried over DNS as the operator recommends for single lookups ([source](https://www.team-cymru.com/ip-asn-mapping)).
 - Queries: TXT `<reversed IPv4 octets>.origin.asn.cymru.com` (or the reversed IPv6 nibbles under `origin6.asn.cymru.com`) returns `ASN | prefix | country | registry | allocated`. TXT `AS<n>.asn.cymru.com` returns the AS name.
 - Only public addresses are looked up. Private, loopback, and other reserved addresses end as `skipped`.
-- Rate limit: none published for the DNS interface. nos-eye sends at most 10 queries per second. `unverified`.
-- Storage and commercial use: no terms page covers them. `unverified`; findings only keep the mapping itself.
+- Rate limit: none published for the DNS interface. The page recommends DNS for individual lookups and says that hosts which hammer the whois server are null routed. nos-eye sends at most 10 queries per second, through the local resolver, which caches answers.
+- Storage and commercial use: not stated. The page calls the service free and links no terms of use (checked 2026-12-18). Findings keep only the mapping itself.
+- The page warns that country codes are registry data, not locations. Findings keep the code as the registry recorded it and never present it as where an address is.
 - The audit log uses `asn.cymru.com` as the host.
 
 ## Extra DNS records (deep scans)
@@ -113,29 +114,29 @@ Rules were checked on 2026-12-17. The sources added for deep scans (Team Cymru, 
 - Operator: Common Crawl Foundation. Endpoints: `GET https://index.commoncrawl.org/collinfo.json` for the newest collection, then that collection's CDX API with `matchType=domain&output=json&limit=300`.
 - A 404 that says "No Captures found" means `not_found`; any other 404 is an `error`.
 - Terms of use: the data may not be used to invade privacy or for illegal purposes ([source](https://commoncrawl.org/terms-of-use)). nos-eye stores only URLs (without query strings), capture times, HTTP status, and MIME type.
-- Rate limit: none published for the index server; it is known to be slow and to throttle. nos-eye sends 1 request per 2 seconds with a 60-second timeout. `unverified`.
-- Storage and commercial use: `unverified`.
+- Rate limit: no number is published. The [FAQ](https://commoncrawl.org/faq) says the CDX endpoint is heavily rate limited, asks clients to sleep between calls, and says a blocked IP should wait 24 hours. nos-eye sends 1 request per 2 seconds with a 60-second timeout, and reports a 429 or 503 as `blocked`.
+- Storage and commercial use: not stated. The terms (last updated 7 March 2024) forbid collecting personal information for use apart from the crawled content and recommend legal advice before any use, including commercial use (checked 2026-12-18).
 
 ## GitLab.com users API
 
 - Endpoint: `GET https://gitlab.com/api/v4/users?username=<name>` without a token ([source](https://docs.gitlab.com/api/users/)). An empty list means `not_found`.
 - Kept: username, profile URL, numeric ID, and state. The display name and avatar are not stored.
-- Rate limit: the limit for unauthenticated API calls on GitLab.com could not be confirmed on an official page. nos-eye sends 10 requests per minute. `unverified`.
-- Storage and commercial use: `unverified`.
+- Rate limit: [GitLab.com rate limits](https://docs.gitlab.com/user/gitlab_com/rate_limits/) allow unauthenticated traffic from one IP address 500 requests a minute and 60 an hour, whichever is lower. nos-eye sends 1 request per minute, which stays under 60 an hour.
+- Terms: the [GitLab API Terms of Use](https://handbook.gitlab.com/handbook/legal/api-terms/) (modified 2026-08-27) allow building and distributing an integration, forbid exceeding rate limits, and forbid bulk collection or scraping of API data. They do not restrict commercial use. Commercial use: `allowed`. nos-eye looks up one name per scan, and the disk cache stays off. Checked on 2026-12-18.
 
 ## Hacker News API
 
 - Operator: Y Combinator, through Firebase. Endpoint: `GET https://hacker-news.firebaseio.com/v0/user/<id>.json`. `null` means `not_found` ([source](https://github.com/HackerNews/API)).
 - The documentation says "There is currently no rate limit". nos-eye still limits itself to 2 requests per second.
 - Kept: ID, profile URL, creation date, and karma. The free-text `about` field is not stored.
-- Storage and commercial use: not stated. `unverified`.
+- Storage and commercial use: not stated. The README publishes no data terms; the MIT license covers the repository (checked 2026-12-18).
 
 ## Username sites
 
 - Each site in `src/nos_eye/username/data/sites.json` is a connector named `site:<id>`. It sends one GET request to the public profile page (or the probe URL the site list gives) and applies the decision rule in PLAN.md section 9: 403, 429, a challenge header, or a bot-protection page is `blocked`; otherwise the site's `found` and `missing` signals decide, and anything else is `unknown`.
 - The list is imported from Sherlock and Maigret (MIT) by `tools/import_sites.py`. Entries are left out when they need custom headers, POST requests, a login, or a shared forum engine, when upstream marks them as disabled or protected, when they are adult, dating, health, religion, politics, or similar sensitive categories, when they are not https, or when they rank below 100,000 in Maigret. See [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md).
 - Only `verified` sites are checked by default; `--all-sites` adds unverified ones with weak confidence. `tools/check_sites.py` verifies a site when its known username is found and a random username is not, and fails it when a random username is ever found.
-- Rate: nos-eye sends at most one request per second to each site. Site terms differ and are not checked one by one, so storage is `transient` (no disk cache) and commercial use is `unverified`.
+- Rate: nos-eye sends at most one request per second to each site. Site terms differ and are not checked one by one, so storage is `transient` (no disk cache) and commercial use is treated as `forbidden`, the stricter setting. Many large sites forbid commercial use of collected profile data, and nos-eye does not claim otherwise for any of them.
 - A found account means the name is taken on that site, not that it belongs to the same person. Findings say so in their confidence reason.
 
 ## Search APIs for dorks
@@ -146,7 +147,7 @@ Dorks run in `links` mode by default: nos-eye builds search links for the user t
 
 - Endpoint: `GET https://api.search.brave.com/res/v1/web/search` with `q`, `count=20`, and `text_decorations=false`, and the key in the `X-Subscription-Token` header.
 - Key: required, `BRAVE_API_KEY`. Without it every dork is `skipped` with the reason.
-- Rate: nos-eye sends at most 1 request per second, the lowest plan limit. Monthly quotas depend on the plan and are `unverified` here.
+- Rate: nos-eye sends at most 1 request per second, the lowest plan limit. Monthly quotas depend on the plan; the API answers 429 when one is used up, which nos-eye reports as `blocked`.
 - Storage: the [terms of service](https://api-dashboard.search.brave.com/terms-of-service) do not allow storing search results except where a storage-rights plan says so. nos-eye treats Brave results as `transient`: they are printed and may be written to `--out`, but never go into the case database or the disk cache. `--save` is refused.
 - Operators: `site:`, `filetype:`/`ext:`, `intitle:`, `inbody:`, `inpage:`, `-`, quotes, and `OR` ([source](https://search.brave.com/help/operators)). Parentheses are not documented, so dorks that group with parentheses are `skipped` for Brave.
 - Commercial use: allowed under the API terms on a paid plan. Checked on 2026-12-18.
@@ -155,7 +156,7 @@ Dorks run in `links` mode by default: nos-eye builds search links for the user t
 
 - Endpoint: `GET https://api.mojeek.com/search` with `q`, `api_key`, `fmt=json`, and `t=20`. An `ERROR: ... limit ...` status is `blocked`; any other error status is `error`.
 - Key: required, `MOJEEK_API_KEY`.
-- Rate: nos-eye sends at most 1 request per second. Plan quotas are `unverified` here.
+- Rate: nos-eye sends at most 1 request per second. Plan quotas depend on the plan; a limit error is reported as `blocked`.
 - Storage: the [API terms](https://www.mojeek.com/about/legal/api-terms.html) allow storing results only on a plan with storage rights; without them a cache of at most one hour for the same user is allowed. nos-eye never writes Mojeek responses to the disk cache, and writes results to the case only with `--save`, which the user should use only on a plan with storage rights. Saved results are `weak` findings.
 - Operators: `site:`, `intitle:`, `inurl:`, `intext:`, `inanchor:`, `-`, and quotes ([source](https://docs.mojeek.com/search-operators)). No `OR`, no `filetype:`, no parentheses: dorks using them are `skipped`.
 - Commercial use: allowed under the API terms. Checked on 2026-12-18.
@@ -173,24 +174,24 @@ Dorks run in `links` mode by default: nos-eye builds search links for the user t
 ### Gravatar
 
 - Endpoint: `GET https://api.gravatar.com/v3/profiles/<sha256>` ([documentation](https://docs.gravatar.com/rest/api-data-specifications/)). The hash is SHA-256 of the trimmed, lowercased address, as the documentation requires, so the address itself is not sent.
-- Key: optional, `GRAVATAR_API_KEY`, sent as `Authorization: Bearer`. With a key the documented limit is 1,000 profile requests per hour; nos-eye sends at most one request every 4 seconds. The limit without a key is not documented: `unverified`.
+- Key: optional, `GRAVATAR_API_KEY`, sent as `Authorization: Bearer`. With a key the documented limit is 1,000 profile requests per hour; nos-eye sends at most one request every 4 seconds. The limit without a key is not published (checked 2026-12-18).
 - A 404 is `not_found`. A 429 is `blocked`.
 - Kept fields: the hash, profile URL, avatar URL, and the accounts Gravatar lists as verified (service name and URL, hidden ones left out). Display name, location, biography, job, company, and contact details are never stored.
-- Terms: use is governed by Gravatar's "Guidelines for Responsible Use", linked from the documentation. Storage and commercial use are not stated there: both `unverified`, so responses are `transient`. Checked on 2026-12-18.
+- Terms: the documentation links Automattic's [guidelines and API terms](https://developer.wordpress.com/guidelines/) (updated 2026-12-17). They allow caching and storing data if it is refreshed at reasonable intervals and users are told how it is kept. They forbid excessive calls, marketing competing products with the data, and passing data to governments for intelligence or surveillance. Commercial use is not otherwise restricted: `allowed`. nos-eye still keeps the disk cache off, and each new scan fetches the profile again. Checked on 2026-12-18.
 
 ### keys.openpgp.org
 
 - Endpoint: `GET https://keys.openpgp.org/pks/lookup?op=index&options=mr&search=<email>` (HKP machine-readable index) ([source](https://keys.openpgp.org/about/api)).
 - The server only returns keys whose owner confirmed the address, so a match is the owner's own publication.
-- Rate limit: lookups by email address are limited to about 1 per minute with a short burst, and the server answers 429 when the limit is exceeded. nos-eye sends 1 request per minute.
+- Rate limit: "Requests by email address are limited to one request per minute", with a burst window of 50 ([source](https://keys.openpgp.org/about/api)). nos-eye sends 1 request per minute.
 - Kept: fingerprint, algorithm, key size, creation and expiry dates, revocation, and the email addresses on the key. Names in user IDs are dropped.
-- Storage and commercial use: `unverified`.
+- Storage and commercial use: not stated. The site has no terms page (`/about/terms` answers 404); the [privacy policy](https://keys.openpgp.org/about/privacy) says addresses are published only with the owner's double opt-in and can be withdrawn at any time (checked 2026-12-18).
 
 ### Have I Been Pwned (HIBP)
 
 - Endpoint: `GET https://haveibeenpwned.com/api/v3/breachedaccount/<url-encoded address>?truncateResponse=false` with the `hibp-api-key` header and nos-eye's own user agent ([documentation](https://haveibeenpwned.com/API/v3)).
 - Key: required, `HIBP_API_KEY` (a paid subscription). Without it the source is `skipped` with the reason "Set HIBP_API_KEY to use hibp.", and the scan still exits 0.
 - A 404 is `not_found`, reported as "HIBP has no publicly disclosable breach for this address. That does not prove it was never in one.", because HIBP's documentation says a 404 does not prove that. A 401 (rejected key) and a 429 are `blocked`.
-- Rate: depends on the subscription and is returned by HIBP's subscription status API. nos-eye sends at most 10 requests per minute, the lowest plan's rate (`unverified` for other plans).
+- Rate: depends on the subscription and is returned by HIBP's subscription status API. nos-eye sends at most 10 requests per minute, the lowest plan's rate, which every plan allows.
 - Stored fields: only the breach name, breach date, and data types, as PLAN.md section 7 requires. Breaches HIBP marks as unverified or fabricated are kept with `weak` confidence. No breached data is downloaded or searched.
 - License: breach data is CC BY 4.0 and must be attributed to Have I Been Pwned with a link. Every breach finding names haveibeenpwned.com as its evidence and in its confidence reason, and the terminal report titles the table with the source. The [acceptable use](https://haveibeenpwned.com/API/v3#AcceptableUse) rules forbid harming breach victims and impersonating user agents. Checked on 2026-12-18.
