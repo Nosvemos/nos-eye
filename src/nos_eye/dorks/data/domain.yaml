@@ -186,3 +186,278 @@
   scope: authorized
   query: 'site:{domain} (inurl:swagger OR inurl:api-docs OR intitle:"api reference")'
   why: Published API descriptions show which endpoints exist.
+
+# --- Added with the deep-scan release ------------------------------------------------------
+
+- id: documents-presentations
+  title: Slide decks on sharing sites
+  category: documents
+  requires: [domain]
+  query: '"{domain}" (site:slideshare.net OR site:speakerdeck.com OR site:prezi.com)'
+  why: Conference talks and sales decks often show architecture diagrams and team names.
+
+- id: documents-scribd
+  title: Documents on document-sharing sites
+  category: documents
+  requires: [domain]
+  query: '"{domain}" (site:scribd.com OR site:issuu.com OR site:yumpu.com)'
+  why: Brochures, manuals, and reports are often re-uploaded to these sites.
+
+- id: documents-open-formats
+  title: OpenDocument and RTF files
+  category: documents
+  requires: [domain]
+  query: 'site:{domain} (filetype:odt OR filetype:ods OR filetype:odp OR filetype:rtf)'
+  why: Less common office formats are easy to miss in a manual review.
+
+- id: documents-data
+  title: Data files
+  category: documents
+  requires: [domain]
+  query: 'site:{domain} (ext:json OR ext:xml OR ext:yaml OR ext:yml)'
+  why: Data and feed files that a search engine indexed, such as exports or configuration samples.
+
+- id: collab-google-docs
+  title: Shared Google documents
+  category: collaboration
+  requires: [domain]
+  query: '"{domain}" (site:docs.google.com OR site:drive.google.com)'
+  why: Documents shared with "anyone with the link" can end up in search results.
+
+- id: collab-boards
+  title: Public boards and whiteboards
+  category: collaboration
+  requires: [domain]
+  query: '"{domain}" (site:trello.com OR site:miro.com OR site:figma.com)'
+  why: Project boards and design files are sometimes made public by mistake.
+
+- id: collab-wikis
+  title: Public wikis and knowledge bases
+  category: collaboration
+  requires: [domain]
+  query: '"{domain}" (site:notion.site OR site:atlassian.net OR site:gitbook.io)'
+  why: Team wikis published on hosted services can describe internal processes and systems.
+
+- id: collab-forms
+  title: Public forms and spreadsheets
+  category: collaboration
+  requires: [domain]
+  query: '"{domain}" (site:airtable.com OR site:forms.gle OR site:typeform.com)'
+  why: Shared forms and tables show which data an organization collects.
+
+- id: cloud-more-storage
+  title: Other object storage
+  category: cloud
+  requires: [domain]
+  query: '"{domain}" (site:digitaloceanspaces.com OR site:r2.dev OR site:backblazeb2.com OR site:wasabisys.com)'
+  why: Smaller cloud storage providers host public buckets too.
+
+- id: cloud-hosted-apps
+  title: Apps on hosting platforms
+  category: cloud
+  requires: [domain]
+  query: '"{domain}" (site:herokuapp.com OR site:vercel.app OR site:netlify.app OR site:pages.dev)'
+  why: Staging and preview deployments often live on a platform domain rather than the company's own.
+
+- id: cloud-azure-apps
+  title: Azure and Firebase apps
+  category: cloud
+  requires: [domain]
+  query: '"{domain}" (site:azurewebsites.net OR site:firebaseapp.com OR site:web.app)'
+  why: Finds applications hosted on cloud platform domains that mention the domain.
+
+- id: code-bitbucket
+  title: Bitbucket
+  category: code
+  requires: [domain]
+  query: 'site:bitbucket.org "{domain}"'
+  why: Public Bitbucket repositories that name the domain.
+
+- id: code-packages
+  title: Software packages
+  category: code
+  requires: [domain]
+  query: '"{domain}" (site:npmjs.com OR site:pypi.org OR site:hub.docker.com OR site:rubygems.org)'
+  why: Published packages and images name their maintainers and home pages.
+
+- id: code-snippets
+  title: Code playgrounds
+  category: code
+  requires: [domain]
+  query: '"{domain}" (site:codepen.io OR site:jsfiddle.net OR site:replit.com)'
+  why: Small experiments are often posted publicly with real host names in them.
+
+- id: code-ci
+  title: Public build logs
+  category: code
+  requires: [domain]
+  query: '"{domain}" (site:travis-ci.com OR site:app.circleci.com OR site:gitlab.io)'
+  why: Build pages and project sites can show internal host names.
+
+- id: mentions-social
+  title: Social networks
+  category: mentions
+  requires: [domain]
+  query: '"{domain}" (site:linkedin.com OR site:x.com OR site:twitter.com OR site:facebook.com)'
+  why: Posts and pages that link to the domain.
+
+- id: mentions-reddit
+  title: Reddit and Hacker News
+  category: mentions
+  requires: [domain]
+  query: '"{domain}" (site:reddit.com OR site:news.ycombinator.com)'
+  why: Discussions about the site, including outage and support reports.
+
+- id: mentions-video
+  title: Video platforms
+  category: mentions
+  requires: [domain]
+  query: '"{domain}" (site:youtube.com OR site:vimeo.com)'
+  why: Talks, demos, and tutorials that mention the domain.
+
+- id: mentions-news
+  title: News and press releases
+  category: mentions
+  requires: [domain]
+  query: '"{domain}" (press release OR announces OR announced)'
+  why: Press coverage gives dates, partners, and products.
+
+- id: mentions-reviews
+  title: Reviews
+  category: mentions
+  requires: [domain]
+  query: '"{domain}" (site:trustpilot.com OR site:g2.com OR site:capterra.com)'
+  why: Customer reviews describe products, support, and incidents.
+
+- id: mentions-wikipedia
+  title: Wikipedia and Wikidata
+  category: mentions
+  requires: [domain]
+  query: '"{domain}" (site:wikipedia.org OR site:wikidata.org)'
+  why: Encyclopedia entries list the official site, founding dates, and owners.
+
+- id: questions-stackexchange
+  title: Other Stack Exchange sites
+  category: mentions
+  requires: [domain]
+  query: '"{domain}" (site:serverfault.com OR site:superuser.com OR site:stackexchange.com)'
+  why: Administrators ask about their own systems on these sites.
+
+- id: jobs-boards
+  title: Job boards
+  category: mentions
+  requires: [domain]
+  query: '"{domain}" (site:greenhouse.io OR site:lever.co OR site:workable.com OR site:ashbyhq.com)'
+  why: Job ads list the software and tools a team uses.
+
+- id: security-reports
+  title: Security programs and advisories
+  category: security
+  requires: [domain]
+  query: '"{domain}" (site:hackerone.com OR site:bugcrowd.com OR site:intigriti.com)'
+  why: Shows whether the organization runs a disclosure program and which reports are public.
+
+- id: security-advisories
+  title: Published advisories
+  category: security
+  requires: [domain]
+  query: '"{domain}" (advisory OR CVE OR vulnerability) -site:{domain}'
+  why: Third-party advisories that mention the domain.
+
+- id: security-txt
+  title: security.txt and disclosure pages
+  category: security
+  requires: [domain]
+  query: 'site:{domain} (inurl:security.txt OR inurl:responsible-disclosure OR inurl:vulnerability-disclosure)'
+  why: How the organization wants security problems reported.
+
+- id: status-pages
+  title: Status pages
+  category: infrastructure
+  requires: [domain]
+  query: '"{domain}" (site:statuspage.io OR site:status.io OR inurl:status)'
+  why: Status pages list the components and providers a service depends on.
+
+- id: infra-cms
+  title: Content management system paths
+  category: infrastructure
+  requires: [domain]
+  query: 'site:{domain} (inurl:wp-content OR inurl:wp-json OR inurl:sites/default OR inurl:umbraco)'
+  why: Shows which CMS runs the site.
+
+- id: infra-sitemaps
+  title: Sitemaps and feeds
+  category: infrastructure
+  requires: [domain]
+  query: 'site:{domain} (inurl:sitemap OR inurl:rss OR inurl:feed)'
+  why: Sitemaps and feeds list pages that navigation may not link to.
+
+- id: infra-other-tlds
+  title: The same name under other domains
+  category: infrastructure
+  requires: [domain]
+  query: 'inurl:{domain} -site:{domain}'
+  why: Addresses on other sites that contain the domain, such as mirrors, proxies, and look-alikes.
+
+- id: history-cached-copies
+  title: Archived copies on archive.today
+  category: history
+  requires: [domain]
+  query: '"{domain}" (site:archive.ph OR site:archive.today OR site:archive.is)'
+  why: Snapshots made by other people, including pages that are gone now.
+
+- id: exposure-test-sites
+  title: Test and staging pages
+  category: exposure
+  requires: [domain]
+  scope: authorized
+  query: 'site:{domain} (inurl:test OR inurl:staging OR inurl:dev OR inurl:beta)'
+  why: Test copies of a site are often less protected than the main site.
+
+- id: exposure-upload-folders
+  title: Upload folders
+  category: exposure
+  requires: [domain]
+  scope: authorized
+  query: 'site:{domain} (inurl:uploads OR inurl:files OR inurl:attachments)'
+  why: Uploaded files are sometimes reachable without logging in.
+
+- id: exposure-scripts
+  title: Server-side scripts
+  category: exposure
+  requires: [domain]
+  scope: authorized
+  query: 'site:{domain} (ext:php OR ext:asp OR ext:aspx OR ext:jsp OR ext:cgi)'
+  why: Lists dynamic pages, which are the parts of a site that take input.
+
+- id: exposure-default-pages
+  title: Default installation pages
+  category: exposure
+  requires: [domain]
+  scope: authorized
+  query: 'site:{domain} (intitle:"welcome to nginx" OR intitle:"apache2 default page" OR intitle:"iis windows server")'
+  why: A default page means a server was set up and never configured.
+
+- id: exposure-monitoring
+  title: Monitoring dashboards
+  category: exposure
+  requires: [domain]
+  scope: authorized
+  query: 'site:{domain} (intitle:grafana OR intitle:kibana OR intitle:prometheus OR intitle:jenkins)'
+  why: Dashboards for internal tools should not be indexed.
+
+- id: exposure-debug
+  title: Debug and framework error pages
+  category: exposure
+  requires: [domain]
+  scope: authorized
+  query: 'site:{domain} ("debug mode" OR "traceback (most recent call last)" OR "whoops, looks like")'
+  why: Framework debug pages print code and settings.
+
+- id: exposure-robots
+  title: robots.txt and humans.txt
+  category: exposure
+  requires: [domain]
+  scope: authorized
+  query: 'site:{domain} (inurl:robots.txt OR inurl:humans.txt)'
+  why: robots.txt names paths the owner prefers search engines skip.

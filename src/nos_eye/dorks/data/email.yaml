@@ -20,3 +20,54 @@
   requires: [email]
   query: '"{email}" (filetype:pdf OR filetype:docx OR filetype:xlsx)'
   why: Published documents that list the address.
+
+# --- Added with the deep-scan release ------------------------------------------------------
+
+- id: email-mailing-lists
+  title: Mailing list archives
+  category: email
+  requires: [email]
+  query: '"{email}" (site:mail-archive.com OR site:groups.google.com OR site:lists.debian.org OR inurl:pipermail)'
+  why: Public mailing list posts from the address.
+
+- id: email-code-patches
+  title: Patches and commit logs
+  category: email
+  requires: [email]
+  query: '"{email}" (site:lore.kernel.org OR "signed-off-by" OR site:patchwork.kernel.org)'
+  why: Open source contributions often carry the author's address.
+
+- id: email-academic
+  title: Papers and research profiles
+  category: email
+  requires: [email]
+  query: '"{email}" (site:arxiv.org OR site:researchgate.net OR site:orcid.org OR filetype:pdf)'
+  why: Papers list a contact address for the corresponding author.
+
+- id: email-keys
+  title: Key servers and identity proofs
+  category: email
+  requires: [email]
+  query: '"{email}" (site:keys.openpgp.org OR site:keybase.io)'
+  why: Keys and proofs the owner published.
+
+- id: email-packages
+  title: Package metadata
+  category: email
+  requires: [email]
+  query: '"{email}" (site:npmjs.com OR site:pypi.org OR site:rubygems.org OR site:packagist.org)'
+  why: Package registries show the maintainer's address.
+
+- id: email-social
+  title: Social and community pages
+  category: email
+  requires: [email]
+  query: '"{email}" (site:linkedin.com OR site:x.com OR site:reddit.com OR site:medium.com)'
+  why: Pages where the address was posted publicly.
+
+- id: email-websites
+  title: Contact pages
+  category: email
+  requires: [email]
+  query: '"{email}" (contact OR impressum OR imprint OR about)'
+  why: Contact and imprint pages that list the address.

@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from nos_eye.dorks.render import (
+    SEARCH_ENGINES,
     VariableError,
     check_value,
     operators_in,
@@ -29,7 +30,7 @@ def dork(**overrides: object) -> Dork:
 
 def test_shipped_set_has_at_least_30_valid_dorks() -> None:
     dorks = load_dorks()
-    assert len(dorks.dorks) >= 30
+    assert len(dorks.dorks) >= 100
     authorized = [d for d in dorks.dorks if d.scope == "authorized"]
     assert authorized
     assert all("domain" in d.requires for d in authorized)
@@ -122,10 +123,31 @@ def test_yaml_is_loaded_safely() -> None:
 
 def test_search_links_encode_the_query() -> None:
     links = search_links('site:example.com "a b" & c')
-    assert set(links) == {"google", "bing", "duckduckgo"}
+    assert set(links) == set(SEARCH_ENGINES)
     assert links["google"] == ("https://www.google.com/search?q=site%3Aexample.com+%22a+b%22+%26+c")
+    assert links["yandex"] == ("https://yandex.com/search/?text=site%3Aexample.com+%22a+b%22+%26+c")
+    assert all(url.startswith("https://") for url in links.values())
 
 
 def test_operators_are_detected_outside_quotes() -> None:
     used = operators_in('site:example.com -site:www.example.com "inurl:x" (a OR b)')
     assert used == {"site:", "-", '"', "OR", "()"}
+
+
+def test_every_bundled_dork_renders_for_sample_values() -> None:
+    values = {
+        "domain": "example.com",
+        "username": "example_user",
+        "email": "someone@example.com",
+        "organization": "Example Org",
+    }
+    for item in load_dorks().dorks:
+        query = render(item, values)
+        assert "{" not in query and "}" not in query, item.id
+        assert operators_in(query) is not None
+
+
+def test_exposure_dorks_need_authorization() -> None:
+    for item in load_dorks().dorks:
+        if item.category == "exposure":
+            assert item.scope == "authorized", item.id

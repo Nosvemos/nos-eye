@@ -46,6 +46,7 @@ from nos_eye.models import Case, EntityType, Outcome
 from nos_eye.net.clock import Clock, SystemClock
 from nos_eye.net.dns import DnsResolver, RecordLookup, Resolver
 from nos_eye.normalize import NormalizationError, normalize, strip_control_characters
+from nos_eye.pivots import SHARING_NOTE, pivot_links
 from nos_eye.report.case import build_case_report
 from nos_eye.report.dorks import dork_report, dorks_html, print_dorks
 from nos_eye.report.html import case_html
@@ -1109,6 +1110,72 @@ def sources_command(
     console.print(
         "Terms and limits for each source: docs/sources.md.", markup=False, highlight=False
     )
+
+
+# --- pivots -----------------------------------------------------------------------------
+
+PIVOT_KINDS = {
+    kind.value: kind
+    for kind in (
+        EntityType.DOMAIN,
+        EntityType.HOST,
+        EntityType.IP,
+        EntityType.ASN,
+        EntityType.CERTIFICATE,
+        EntityType.EMAIL,
+        EntityType.USERNAME,
+        EntityType.ORGANIZATION,
+        EntityType.URL,
+    )
+}
+
+
+@app.command("pivots")
+def pivots_command(
+    kind: Annotated[
+        str,
+        typer.Argument(
+            help="What the value is: " + ", ".join(PIVOT_KINDS) + ".",
+            show_default=False,
+        ),
+    ],
+    value: Annotated[str, typer.Argument(help="The value, e.g. example.com.")],
+    as_json: Annotated[bool, typer.Option("--json", help="Print JSON instead of a table.")] = False,
+) -> None:
+    """Print links that open a value in public OSINT indexes (crt.sh, Shodan, VirusTotal, ...).
+
+    Nothing is sent anywhere: the links are for you to open. Opening one sends
+    the value to that site.
+    """
+    entity_type = PIVOT_KINDS.get(kind.strip().lower())
+    if entity_type is None:
+        raise typer.BadParameter(f"choose one of: {', '.join(PIVOT_KINDS)}", param_hint="kind")
+    try:
+        links = pivot_links(entity_type, value)
+    except NormalizationError as exc:
+        raise typer.BadParameter(str(exc), param_hint="value") from None
+    if as_json:
+        payload = {
+            "kind": entity_type.value,
+            "value": normalize(entity_type, value),
+            "note": SHARING_NOTE,
+            "links": [
+                {"name": link.name, "category": link.category, "url": link.url} for link in links
+            ],
+        }
+        typer.echo(json.dumps(payload, indent=2, ensure_ascii=False))
+        return
+    console = _console()
+    table = Table(title=Text(f"Pivot links for {_clean(value)}"))
+    table.add_column("Category", no_wrap=True)
+    table.add_column("Site", no_wrap=True)
+    table.add_column("Link", overflow="fold")
+    for link in links:
+        table.add_row(
+            Text(link.category), Text(link.name), Text(link.url, style=f"link {link.url}")
+        )
+    console.print(table)
+    console.print(SHARING_NOTE, markup=False, highlight=False)
 
 
 # --- web --------------------------------------------------------------------------------

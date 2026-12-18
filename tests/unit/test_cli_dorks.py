@@ -22,6 +22,7 @@ from typer.testing import CliRunner, Result
 
 from nos_eye import cli
 from nos_eye.dorks.providers import builtin_providers
+from nos_eye.dorks.render import SEARCH_ENGINES
 
 runner = CliRunner()
 SECRET_TITLE = "Quarterly numbers"
@@ -116,7 +117,7 @@ def test_links_mode_sends_no_network_requests(
     ready = [dork for dork in report["dorks"] if dork["query"]]
     assert len(ready) >= 20
     for dork in ready:
-        assert set(dork["links"]) == {"google", "bing", "duckduckgo"}
+        assert set(dork["links"]) == set(SEARCH_ENGINES)
         assert dork["outcome"] is None
 
 

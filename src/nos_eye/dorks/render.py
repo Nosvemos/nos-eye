@@ -24,6 +24,10 @@ SEARCH_ENGINES: dict[str, str] = {
     "google": "https://www.google.com/search?q=",
     "bing": "https://www.bing.com/search?q=",
     "duckduckgo": "https://duckduckgo.com/?q=",
+    "brave": "https://search.brave.com/search?q=",
+    "startpage": "https://www.startpage.com/do/search?q=",
+    "mojeek": "https://www.mojeek.com/search?q=",
+    "yandex": "https://yandex.com/search/?text=",
 }
 
 _SAFE = {

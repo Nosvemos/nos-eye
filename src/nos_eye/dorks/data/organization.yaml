@@ -27,3 +27,75 @@
   requires: [organization, domain]
   query: '"{organization}" -site:{domain}'
   why: What others publish about the organization.
+
+# --- Added with the deep-scan release ------------------------------------------------------
+
+- id: organization-registries
+  title: Company registries
+  category: organization
+  requires: [organization]
+  query: '"{organization}" (site:opencorporates.com OR site:find-and-update.company-information.service.gov.uk OR site:sec.gov)'
+  why: Official registry entries list the legal name, number, and status.
+
+- id: organization-profiles
+  title: Business profiles
+  category: organization
+  requires: [organization]
+  query: '"{organization}" (site:crunchbase.com OR site:linkedin.com/company OR site:wikipedia.org)'
+  why: Profiles give the industry, size, founders, and related companies.
+
+- id: organization-annual-reports
+  title: Annual and sustainability reports
+  category: organization
+  requires: [organization]
+  query: '"{organization}" ("annual report" OR "sustainability report") filetype:pdf'
+  why: Reports list subsidiaries, sites, and suppliers.
+
+- id: organization-jobs
+  title: Job ads
+  category: organization
+  requires: [organization]
+  query: '"{organization}" (site:greenhouse.io OR site:lever.co OR site:workable.com OR site:indeed.com)'
+  why: Job ads list the technology and tools a team uses.
+
+- id: organization-news
+  title: News and press releases
+  category: organization
+  requires: [organization]
+  query: '"{organization}" (press release OR acquires OR acquired OR partnership)'
+  why: Press coverage gives dates, partners, and acquisitions.
+
+- id: organization-presentations
+  title: Talks and slide decks
+  category: organization
+  requires: [organization]
+  query: '"{organization}" (site:slideshare.net OR site:speakerdeck.com OR site:youtube.com)'
+  why: Conference talks often describe internal architecture.
+
+- id: organization-code-hosts
+  title: Other code hosts
+  category: organization
+  requires: [organization]
+  query: '"{organization}" (site:gitlab.com OR site:bitbucket.org OR site:huggingface.co)'
+  why: Public repositories and models from the organization.
+
+- id: organization-security
+  title: Security programs
+  category: organization
+  requires: [organization]
+  query: '"{organization}" (site:hackerone.com OR site:bugcrowd.com OR site:intigriti.com)'
+  why: Shows whether the organization runs a disclosure program.
+
+- id: organization-reviews
+  title: Employer and product reviews
+  category: organization
+  requires: [organization]
+  query: '"{organization}" (site:glassdoor.com OR site:trustpilot.com OR site:g2.com)'
+  why: Reviews describe products, offices, and incidents.
+
+- id: organization-docs-collab
+  title: Shared documents
+  category: organization
+  requires: [organization]
+  query: '"{organization}" (site:docs.google.com OR site:trello.com OR site:notion.site)'
+  why: Documents shared with "anyone with the link" can end up in search results.

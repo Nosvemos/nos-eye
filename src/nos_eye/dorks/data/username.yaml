@@ -34,3 +34,117 @@
   requires: [username]
   query: '"{username}" (site:pastebin.com OR site:gist.github.com)'
   why: Shows snippets published under or about the name.
+
+# --- Added with the deep-scan release ------------------------------------------------------
+
+- id: username-social
+  title: Large social networks
+  category: username
+  requires: [username]
+  query: '"{username}" (site:x.com OR site:twitter.com OR site:instagram.com OR site:facebook.com)'
+  why: Profile and post pages on large networks.
+
+- id: username-video
+  title: Video and streaming
+  category: username
+  requires: [username]
+  query: '"{username}" (site:youtube.com OR site:twitch.tv OR site:tiktok.com OR site:vimeo.com)'
+  why: Channels and streams that use the name.
+
+- id: username-reddit
+  title: Reddit
+  category: username
+  requires: [username]
+  query: 'site:reddit.com ("u/{username}" OR "user/{username}")'
+  why: Reddit profile pages and mentions of the account.
+
+- id: username-blogs
+  title: Blogging platforms
+  category: username
+  requires: [username]
+  query: '"{username}" (site:medium.com OR site:dev.to OR site:substack.com OR site:hashnode.dev)'
+  why: Articles published under the name.
+
+- id: username-developer
+  title: Developer communities
+  category: username
+  requires: [username]
+  query: '"{username}" (site:stackoverflow.com OR site:news.ycombinator.com OR site:lobste.rs)'
+  why: Questions, answers, and comments by an account with this name.
+
+- id: username-packages
+  title: Package registries
+  category: username
+  requires: [username]
+  query: '"{username}" (site:npmjs.com OR site:pypi.org OR site:hub.docker.com OR site:crates.io)'
+  why: Packages published by a maintainer with this name.
+
+- id: username-data-science
+  title: Data science and ML sites
+  category: username
+  requires: [username]
+  query: '"{username}" (site:kaggle.com OR site:huggingface.co OR site:paperswithcode.com)'
+  why: Notebooks, models, and datasets published under the name.
+
+- id: username-design
+  title: Design and art portfolios
+  category: username
+  requires: [username]
+  query: '"{username}" (site:behance.net OR site:dribbble.com OR site:deviantart.com OR site:artstation.com)'
+  why: Portfolios often reuse the same handle as other accounts.
+
+- id: username-music
+  title: Music platforms
+  category: username
+  requires: [username]
+  query: '"{username}" (site:soundcloud.com OR site:bandcamp.com OR site:mixcloud.com)'
+  why: Music uploads under the name.
+
+- id: username-gaming
+  title: Gaming platforms
+  category: username
+  requires: [username]
+  query: '"{username}" (site:steamcommunity.com OR site:chess.com OR site:lichess.org OR site:speedrun.com)'
+  why: Gaming profiles reuse handles across many sites.
+
+- id: username-link-pages
+  title: Link-in-bio pages
+  category: username
+  requires: [username]
+  query: '"{username}" (site:linktr.ee OR site:about.me OR site:carrd.co OR site:bio.link)'
+  why: These pages list the other accounts a person chose to link.
+
+- id: username-keys
+  title: Key and identity proofs
+  category: username
+  requires: [username]
+  query: '"{username}" (site:keybase.io OR site:keys.openpgp.org)'
+  why: Identity proofs tie one handle to others, by the owner's own choice.
+
+- id: username-fediverse
+  title: Fediverse accounts
+  category: username
+  requires: [username]
+  query: '"@{username}" (mastodon OR fediverse OR pixelfed OR lemmy)'
+  why: Federated accounts appear as @name on many independent servers.
+
+- id: username-code-snippets
+  title: Code playgrounds
+  category: username
+  requires: [username]
+  query: '"{username}" (site:codepen.io OR site:replit.com OR site:jsfiddle.net OR site:glitch.com)'
+  why: Small public projects under the name.
+
+- id: username-q-and-a
+  title: Question-and-answer sites
+  category: username
+  requires: [username]
+  query: '"{username}" (site:quora.com OR site:stackexchange.com)'
+  why: Answers written under the name.
+
+- id: username-archives
+  title: Archived profile pages
+  category: username
+  requires: [username]
+  query: '"{username}" (site:web.archive.org OR site:archive.ph)'
+  why: Old copies of profiles that may have been renamed or removed.
