@@ -65,6 +65,13 @@ HOST_IPS = {
     "isc.sans.edu": "104.17.46.10",
     "api.gleif.org": "104.17.46.11",
     "www.spamhaus.org": "104.17.46.12",
+    "www.virustotal.com": "104.17.47.1",
+    "otx.alienvault.com": "104.17.47.2",
+    "api.abuseipdb.com": "104.17.47.3",
+    "api.greynoise.io": "104.17.47.4",
+    "urlhaus-api.abuse.ch": "104.17.47.5",
+    "threatfox-api.abuse.ch": "104.17.47.6",
+    "safebrowsing.googleapis.com": "104.17.47.7",
 }
 
 

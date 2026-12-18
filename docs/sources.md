@@ -57,6 +57,13 @@ Rules were first checked on 2026-12-17. Every rule marked `not stated` or change
 | Spamhaus DBL (DNS) | `spamhaus-dbl` | 5 queries per second, through the local resolver | transient | forbidden (free for non-commercial use) |
 | Spamhaus ZEN (DNS) | `spamhaus-zen` | 5 queries per second, through the local resolver | transient | forbidden (free for non-commercial use) |
 | Spamhaus DROP | `spamhaus-drop` (deep) | each file at most once an hour per process | transient (kept in memory only) | allowed ("free for any use") |
+| VirusTotal API v3 | `virustotal` (opt-in) | 1 request per 15 seconds | transient (not stated) | forbidden (public API) |
+| AlienVault OTX | `otx` (opt-in) | 2 requests per second | transient (not stated) | forbidden (non-commercial use) |
+| AbuseIPDB API v2 | `abuseipdb` (opt-in) | 1 request per second | transient (no resale) | forbidden (free plan) |
+| GreyNoise Community API | `greynoise` (opt-in, deep) | 1 request per 2 seconds | transient (not stated) | forbidden (free account) |
+| abuse.ch URLhaus | `urlhaus` (opt-in) | 1 request per second | transient (not stated) | forbidden (fair use; commercial use needs a subscription) |
+| abuse.ch ThreatFox | `threatfox` (opt-in) | 1 request per second | transient (not stated) | forbidden (fair use; commercial use needs a subscription) |
+| Google Safe Browsing v4 | `safebrowsing` (opt-in) | 1 request per second | transient (only while the answer's cache time lasts) | forbidden (non-commercial use) |
 | Brave Search API | `brave` (dorks) | 1 request per second | forbidden, never stored | allowed under the API terms |
 | Mojeek Search API | `mojeek` (dorks) | 1 request per second | only with storage rights (`--save`) | allowed under the API terms |
 
@@ -363,6 +370,72 @@ Subdomains and passive DNS names are `weak` evidence: a list can be years old. O
 | Tor bulk exit list | Onionoo answers per address, with relay details. |
 | ip.thc.org reverse DNS | Its JSON shape is not documented. |
 | Robtex address lookups | 10 requests an hour is too few for scans with many addresses. |
+
+## Keyed threat intelligence (opt-in)
+
+Each source here needs a free key and is opt-in: it joins a scan only when its key is set, and is left out of the plan otherwise, so a scan without keys sends nothing to these services. They were checked on 2026-12-18 from each operator's documentation and terms; no endpoint was called.
+
+A lookup is not passive. The service learns which indicator was asked about, and VirusTotal states that every indicator queried through its API "will be scanned and added to the VirusTotal dataset". Do not set these keys for a case whose targets must stay confidential.
+
+A rejected key is `blocked` with the name of the variable to fix. A quota answer (`429`) is retried and then `blocked`. A status nos-eye does not know is `unknown`. None of them is `not_found`.
+
+Where they run: domains get `virustotal`, `otx`, `urlhaus`, `threatfox`, and `safebrowsing`; IP addresses get `abuseipdb`, `otx`, `urlhaus`, and `threatfox`. A deep scan adds `safebrowsing`, `urlhaus`, `threatfox`, and `otx` for hosts, and `virustotal` and `greynoise`, the two smallest quotas, for IP addresses. Private addresses are skipped without a request.
+
+### VirusTotal API v3
+
+- Endpoints: `GET https://www.virustotal.com/api/v3/domains/<name>` and `/ip_addresses/<ip>`, key in the `x-apikey` header (https://docs.virustotal.com/reference/domain-info).
+- nos-eye keeps the last analysis counts (malicious, suspicious, harmless, undetected, timeout), a verdict made from them, the community reputation and votes, the category names, the analysis date, and for an address its AS, network, and country. `404` is `not_found`; `401` is `blocked`.
+- Public API: 500 requests a day and 4 a minute (https://docs.virustotal.com/reference/public-vs-premium-api). nos-eye sends 1 every 15 seconds.
+- Terms: the public API "must not be used in commercial products or services". Commercial use: `forbidden`. The terms page now points to the Google Cloud terms; a storage rule for API answers was not found: `not stated`.
+
+### AlienVault OTX
+
+- Endpoint: `GET https://otx.alienvault.com/api/v1/indicators/<domain|hostname|IPv4|IPv6>/<value>/general`, key in `X-OTX-API-KEY` (https://otx.alienvault.com/assets/static/external_api.html; the header name comes from the official Python SDK).
+- nos-eye keeps each pulse's name, dates, tags, and link, and the allow lists that name the indicator. No pulse is `not_found`, and the message names any allow list. Pulses are written by users and not reviewed, so the finding is `weak`.
+- The field names `pulse_info` and `validation` come from the SDK and responses described by the vendor, not from a published schema: `unverified`. A different shape is reported as an error.
+- Rate: a LevelBlue blog post gives 10,000 requests an hour with a key; nos-eye sends 2 a second.
+- Terms (https://www.levelblue.com/terms/otx-eula): "free to end users for non-commercial use". Commercial use: `forbidden`. Storage: `not stated`.
+
+### AbuseIPDB API v2
+
+- Endpoint: `GET https://api.abuseipdb.com/api/v2/check?ipAddress=<ip>&maxAgeInDays=90`, key in the `Key` header, `Accept: application/json` (https://docs.abuseipdb.com/).
+- nos-eye keeps the confidence score, report and reporter counts, the last report date, the allow-list flag, usage type, ISP, domain, Tor flag, and country. No reports in 90 days is `not_found`. A score below 50 is `weak`.
+- Free plan: 1,000 checks a day; `429` with `Retry-After` over the limit.
+- Terms (https://www.abuseipdb.com/legal): free plans may not be used for commercial purposes, and the data may not be resold. Commercial use: `forbidden`.
+
+### GreyNoise Community API
+
+- Endpoint: `GET https://api.greynoise.io/v3/community/<ipv4>`, key in the `key` header (https://docs.greynoise.io/docs/using-the-greynoise-community-api). IPv6 is skipped.
+- `404` means GreyNoise has not seen the address scanning and it is not a known business service: `not_found`. nos-eye keeps `noise`, `riot`, the classification, the name, and the last seen date.
+- A free account has 50 lookups a week, shared with the web UI, and needs a business email address for API access. So it runs in deep scans only.
+- Terms (https://www.greynoise.io/terms): free subscriptions are for non-commercial purposes. Commercial use: `forbidden`.
+
+### abuse.ch URLhaus and ThreatFox
+
+- One key, `ABUSECH_AUTH_KEY`, from the abuse.ch Authentication Portal, sent in the `Auth-Key` header.
+- URLhaus: `POST https://urlhaus-api.abuse.ch/v1/host/` with the form field `host` (https://urlhaus-api.abuse.ch/). `no_results` is `not_found`. nos-eye keeps up to 100 URLs with their status, date, threat, and tags, the online count, and the DBL and SURBL listings. The documented sample misspells `query_status` as `query_staus`; both are read.
+- ThreatFox: `POST https://threatfox-api.abuse.ch/api/v1/` with `{"query": "search_ioc", "search_term": <value>, "exact_match": true}` (https://threatfox.abuse.ch/api/). The value for no match is not documented; `no_result` and `no_results` are read as `not_found`, any other status is `unknown`. Indicators stored as `ip:port` may not match an exact search for the address alone: `unverified`.
+- Rate: no number is documented; the terms ask for volumes reasonable for non-commercial use. nos-eye sends 1 request a second to each.
+- Terms (https://abuse.ch/terms-of-use/): free of charge under fair use; commercial use may need a paid subscription. nos-eye records commercial use as `forbidden` to be safe.
+
+### Google Safe Browsing Lookup API v4
+
+- Endpoint: `POST https://safebrowsing.googleapis.com/v4/threatMatches:find?key=<key>` (https://developers.google.com/safe-browsing/v4/lookup-api). The key can only go in the query string; nos-eye registers it as a secret, so the gateway and every log record show it redacted.
+- nos-eye checks the site's home page over HTTP and HTTPS for malware, social engineering, unwanted software, and potentially harmful applications. An empty answer is `not_found`. A `400` with `API_KEY_INVALID` is `blocked`.
+- Quota: shown only in the Cloud console: `unverified`.
+- Terms (https://developers.google.com/safe-browsing/v4/usage-limits): non-commercial use only; commercial use goes through the Web Risk API. A warning must credit Google and link the advisory, and is valid only while the answer's cache time lasts. The finding carries the advisory link and its date.
+
+### urlscan.io with a key
+
+`urlscan` works without a key. With `URLSCAN_API_KEY` set it sends the key in the `api-key` header, so the search uses the account's own quota. A rejected key is `blocked`. The rules above for urlscan.io still apply.
+
+### Left out
+
+| Source | Why |
+|---|---|
+| SecurityTrails | Its terms, pricing, and account pages refused automated reading (403) on 2026-12-18, so the free plan's quota and its commercial and storage rules could not be checked. |
+| CrowdSec CTI | No terms page was found (every candidate returned 404). The free community key allows 120 lookups a month. |
+| Shodan host lookups | The help pages say an IP lookup needs at least a paid Membership, and the terms page returned 404. InternetDB already covers free IP lookups. |
 | Google Custom Search JSON API | Closed to new customers and shut down on 2027-01-01. |
 
 ## Username sites

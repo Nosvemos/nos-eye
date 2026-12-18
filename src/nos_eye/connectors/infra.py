@@ -11,7 +11,7 @@ answers with a limit, a refusal, or a shape nos-eye does not know ends as
 | thc          | domain       | subdomains from ip.thc.org                        |
 | robtex       | domain       | passive DNS records from Robtex                   |
 | mnemonic     | domain, ip   | passive DNS records from mnemonic                 |
-| urlscan      | domain       | public urlscan.io scans of the domain             |
+| urlscan      | domain       | public urlscan.io scans (optional key)            |
 | entra        | domain       | the Microsoft Entra tenant that owns the domain   |
 | tranco       | domain       | the domain's rank in the Tranco list              |
 | ripestat     | ip           | the announced prefix, its origin, abuse contacts  |
@@ -69,6 +69,7 @@ def _meta(
     commercial: CommercialUse = "not_stated",
     max_bytes: int | None = None,
     timeout: float | None = None,
+    api_key_env: str | None = None,
 ) -> ConnectorMeta:
     extra: dict[str, Any] = {}
     if max_bytes is not None:
@@ -81,7 +82,7 @@ def _meta(
         produces=frozenset(produces),
         hosts=frozenset(hosts),
         rate=rate,
-        api_key_env=None,
+        api_key_env=api_key_env,
         key_required=False,
         storage=storage,
         commercial_use=commercial,
@@ -431,10 +432,15 @@ class MnemonicConnector(Connector):
 
 
 class UrlscanConnector(Connector):
-    """urlscan.io search without a key: public scans that loaded a page on the domain."""
+    """urlscan.io search: public scans that loaded a page on the domain.
+
+    It works without a key. With URLSCAN_API_KEY set, the search runs under the
+    account's own quota instead of the small quota for unauthenticated calls.
+    """
 
     HOST = "urlscan.io"
     SIZE = 100
+    KEY_ENV = "URLSCAN_API_KEY"
     meta = _meta(
         "urlscan",
         {HOST},
@@ -443,6 +449,7 @@ class UrlscanConnector(Connector):
         rate=Rate(1, per_seconds=2),
         terms_url="https://urlscan.io/terms/",
         commercial="forbidden",
+        api_key_env=KEY_ENV,
     )
 
     async def run(self, entity: Entity, ctx: Context) -> AsyncIterator[Result]:
@@ -451,7 +458,12 @@ class UrlscanConnector(Connector):
         response = await http.get(
             f"https://{self.HOST}/api/v1/search/",
             params={"q": f"domain:{domain}", "size": str(self.SIZE)},
+            headers={"api-key": http.api_key} if http.api_key else None,
         )
+        if response.status == 401 and http.api_key:
+            raise BlockedError(
+                f"urlscan.io rejected the key in {self.KEY_ENV}.", host=self.HOST, status=401
+            )
         check_status(response)
         body = _json_object(response, "urlscan.io", self.HOST)
         results = body.get("results")

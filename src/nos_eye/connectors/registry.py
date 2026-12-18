@@ -28,6 +28,7 @@ from nos_eye.connectors.openpgp import OpenPgpConnector
 from nos_eye.connectors.profiles import PROFILE_API_CONNECTORS
 from nos_eye.connectors.rdap import RdapConnector
 from nos_eye.connectors.reputation import REPUTATION_CONNECTORS
+from nos_eye.connectors.threatintel import THREAT_INTEL_CONNECTORS
 from nos_eye.connectors.wayback import WaybackConnector
 
 
@@ -59,5 +60,6 @@ def builtin_connectors() -> dict[str, Connector]:
         *(cls() for cls in PROFILE_API_CONNECTORS),
         *(cls() for cls in INFRA_CONNECTORS),
         *(cls() for cls in REPUTATION_CONNECTORS),
+        *(cls() for cls in THREAT_INTEL_CONNECTORS),
     ]
     return {connector.meta.name: connector for connector in connectors}

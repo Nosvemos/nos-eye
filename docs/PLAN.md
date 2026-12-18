@@ -237,8 +237,10 @@ The username checker is the only component that contacts a large set of hosts. I
 | [HIBP v3](https://haveibeenpwned.com/API/v3) | Breaches and public pastes that include an email address; stealer log websites for an address on an authorized domain | Needs a subscription key (stealer logs need Pro and a verified domain). Store only the breach's name, title, domain, dates, size, flags, and data types; for a paste only its site, title, date, and size, never its id or link; for stealer logs only website names. |
 | [HIBP v3 domain search](https://haveibeenpwned.com/API/v3) | Addresses on an authorized domain that are in breaches or stealer logs, each breach joined with the public catalog; how many customer accounts stealer logs hold for the domain's website | Needs a subscription key (stealer logs need Pro) and a domain verified in the HIBP dashboard. Runs only on a domain marked authorized in the case scope. Store only the part before the @ and the breach or website names; for customer accounts only the count and their email domains. |
 | [VirusTotal](https://docs.virustotal.com/reference/public-vs-premium-api) | Domain and IP reputation | Public API: 500 requests per day, 4 per minute. Not allowed in commercial products. |
+| Opt-in threat intelligence (AlienVault OTX, AbuseIPDB, GreyNoise, URLhaus, ThreatFox, Google Safe Browsing) | Domain, host, and IP reputation, pulses, abuse reports, malware URLs, indicators of compromise | Free keys, non-commercial use only. Opt-in: a source joins the plan only when its key is set. A lookup discloses the indicator to the service. Rules per source in `docs/sources.md`. |
 | [Gravatar](https://docs.gravatar.com/rest/api-data-specifications/) | Email hash to public profile | 1,000 requests per hour with a key |
-| Shodan, urlscan.io with a key | Domain and IP details | Terms not checked yet. Check them before adding either source. urlscan.io search without a key is in the keyless table. |
+| urlscan.io with a key | Domain scans under the account's own quota | Optional: urlscan works without a key. |
+| Shodan, SecurityTrails, CrowdSec | Domain and IP details | Left out: their terms could not be read on 2026-12-18, and Shodan IP lookups need a paid Membership. |
 
 ### Search providers
 

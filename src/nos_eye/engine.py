@@ -19,7 +19,12 @@ domains, dnsextra and dnsfilter for hosts, and isc, mnemonic, and
 spamhaus-drop for IP addresses.
 
 An opt-in connector (a keyed threat-intelligence source) joins the plan only
-when its key is set. A connector marked `needs_authorization` runs only on a domain, or an email
+when its key is set: virustotal, otx, urlhaus, threatfox, and safebrowsing for
+domains; abuseipdb, otx, urlhaus, and threatfox for IP addresses. A deep scan
+adds safebrowsing, urlhaus, threatfox, and otx for hosts, and virustotal and
+greynoise (the sources with the smallest quotas) for IP addresses.
+
+A connector marked `needs_authorization` runs only on a domain, or an email
 address whose domain, equals or lies below a domain marked authorized in the
 case scope. Otherwise it is `skipped` with the reason.
 
@@ -80,9 +85,27 @@ DOMAIN_SOURCES = (
     "dnsfilter",
     "anubis",
     "thc",
+    # Opt-in: they run only when their key is set.
+    "virustotal",
+    "otx",
+    "urlhaus",
+    "threatfox",
+    "safebrowsing",
 )
 HOST_SOURCES = ("dns",)
-IP_SOURCES = ("rdap", "internetdb", "asn", "ripestat", "tor", "spamhaus-zen")
+IP_SOURCES = (
+    "rdap",
+    "internetdb",
+    "asn",
+    "ripestat",
+    "tor",
+    "spamhaus-zen",
+    # Opt-in: they run only when their key is set.
+    "abuseipdb",
+    "otx",
+    "urlhaus",
+    "threatfox",
+)
 DEEP_DOMAIN_SOURCES = (
     "dnsextra",
     "commoncrawl",
@@ -92,8 +115,8 @@ DEEP_DOMAIN_SOURCES = (
     "mnemonic",
     "urlscan",
 )
-DEEP_HOST_SOURCES = ("dnsextra", "dnsfilter")
-DEEP_IP_SOURCES = ("isc", "mnemonic", "spamhaus-drop")
+DEEP_HOST_SOURCES = ("dnsextra", "dnsfilter", "safebrowsing", "urlhaus", "threatfox", "otx")
+DEEP_IP_SOURCES = ("isc", "mnemonic", "spamhaus-drop", "virustotal", "greynoise")
 # A deep scan checks a username that a profile has proven on the profile APIs.
 DEEP_USERNAME_SOURCES = PROFILE_SOURCES
 FALLBACKS = {"crtsh": "certspotter"}
