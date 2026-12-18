@@ -66,6 +66,8 @@ def test_normal_response_keeps_catalog_fields_only() -> None:
         "added_date": "2021-05-01T00:00:00Z",
         "accounts": 1234,
         "data_classes": ["Email addresses", "Passwords"],
+        "exposes_credentials": True,
+        "domain": "example.com",
         "flags": ["Verified"],
     }
     assert "description" not in first.data

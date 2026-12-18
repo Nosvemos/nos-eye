@@ -68,6 +68,9 @@ def scan(tmp_path: Path, address: str) -> tuple[Result, dict[str, Any], list[Any
     out = tmp_path / "report.json"
     with respx.mock(assert_all_called=False) as mock:
         mock.get(scheme="https", host=pinned("api.gravatar.com")).respond(json=GRAVATAR)
+        mock.get(
+            scheme="https", host=pinned("haveibeenpwned.com"), path__startswith="/api/v3/paste"
+        ).respond(404)
         mock.get(scheme="https", host=pinned("haveibeenpwned.com")).respond(json=BREACHES)
         mock.get(scheme="https", host=pinned("keys.openpgp.org")).respond(404)
         result = runner.invoke(

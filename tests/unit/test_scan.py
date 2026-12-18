@@ -423,7 +423,12 @@ def test_authorization_gated_source_runs_on_an_authorized_domain(
         (EntityType.HOST, "mail.example.com", True),
         (EntityType.DOMAIN, "example.org", False),
         (EntityType.DOMAIN, "badexample.com", False),
-        (EntityType.EMAIL, "someone@example.com", False),
+        # An address is authorized through its domain.
+        (EntityType.EMAIL, "someone@example.com", True),
+        (EntityType.EMAIL, "someone@mail.example.com", True),
+        (EntityType.EMAIL, "someone@example.org", False),
+        (EntityType.EMAIL, "example.com@example.org", False),
+        (EntityType.USERNAME, "example.com", False),
     ],
 )
 def test_authorization_rules(kind: EntityType, value: str, expected: bool) -> None:

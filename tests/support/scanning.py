@@ -107,7 +107,12 @@ class ConnectorHarness:
         self.lookup = lookup or FakeLookup()
         self.audit = MemoryAuditSink()
 
-    def run(self, connector: Connector, entity: Entity) -> list[Result]:
+    def run(
+        self, connector: Connector, entity: Entity, *, into: list[Result] | None = None
+    ) -> list[Result]:
+        """The connector's results. With `into`, results already yielded survive an error."""
+        results = into if into is not None else []
+
         async def main() -> list[Result]:
             async with Gateway(resolver=self.resolver, clock=self.clock) as gateway:
                 policy = connector.meta.policy()
@@ -120,7 +125,9 @@ class ConnectorHarness:
                     self.lookup, source=connector.meta.name, clock=self.clock, audit=self.audit
                 )
                 ctx = Context(http=http, dns=dns, clock=self.clock)
-                return [result async for result in connector.run(entity, ctx)]
+                async for result in connector.run(entity, ctx):
+                    results.append(result)
+                return results
 
         return asyncio.run(main())
 

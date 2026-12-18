@@ -1,7 +1,8 @@
 """Have I Been Pwned: names of known breaches that include an email address.
 
-Only the breach name, its date, and the types of data it exposed are stored,
-as PLAN.md section 7 requires. No breached data is downloaded or searched.
+Only the breach's name, title, domain, dates, size, flags, and the types of
+data it exposed are stored, as PLAN.md section 7 requires. No breached data
+is downloaded or searched.
 Data from HIBP is licensed CC BY 4.0 and reports name it as the source.
 """
 
@@ -10,8 +11,6 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from datetime import date
 from urllib.parse import quote
-
-from pydantic import JsonValue
 
 from nos_eye.connectors.base import (
     Connector,
@@ -22,13 +21,14 @@ from nos_eye.connectors.base import (
     check_status,
     ref,
 )
+from nos_eye.connectors.hibpmodel import breach_record, trusted
 from nos_eye.models import Confidence, Entity, EntityType, Outcome
 from nos_eye.net.errors import BlockedError, MalformedResponseError
 from nos_eye.net.limiter import Rate
 
 HOST = "haveibeenpwned.com"
 KEY_ENV = "HIBP_API_KEY"
-SOURCE_URL = "https://haveibeenpwned.com/"
+BREACH_URL = f"https://{HOST}/api/v3/breach/"
 MAX_BREACHES = 500
 
 
@@ -77,31 +77,20 @@ class HibpConnector(Connector):
         findings = []
         now = ctx.clock.now()
         for item in body[:MAX_BREACHES]:
-            if not isinstance(item, dict) or not isinstance(item.get("Name"), str):
-                raise MalformedResponseError("HIBP returned a breach without a name.", host=HOST)
-            classes = item.get("DataClasses")
-            data: dict[str, JsonValue] = {
-                "name": item["Name"][:200],
-                "breach_date": item["BreachDate"]
-                if isinstance(item.get("BreachDate"), str)
-                else None,
-                "data_classes": [str(c)[:100] for c in classes]
-                if isinstance(classes, list)
-                else [],
-            }
-            trusted = item.get("IsVerified") is not False and item.get("IsFabricated") is not True
+            data = breach_record(item)
+            is_trusted = trusted(item)
             findings.append(
                 NewFinding(
                     subject=ref(entity),
                     kind="breach",
                     data=data,
-                    evidence_url=SOURCE_URL,
+                    evidence_url=f"{BREACH_URL}{quote(str(data['name']), safe='')}",
                     fetched_at=now,
-                    confidence=Confidence.CONFIRMED if trusted else Confidence.WEAK,
+                    confidence=Confidence.CONFIRMED if is_trusted else Confidence.WEAK,
                     confidence_reason=(
                         "Have I Been Pwned lists this address in the breach "
                         "(data from haveibeenpwned.com, CC BY 4.0)."
-                        if trusted
+                        if is_trusted
                         else "Have I Been Pwned lists this address, but marks the breach "
                         "as unverified or fabricated (data from haveibeenpwned.com, CC BY 4.0)."
                     ),

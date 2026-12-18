@@ -12,12 +12,12 @@ of PLAN.md section 10 allow it:
 | host within scope   | dns                                                |
 | ip                  | rdap, internetdb, asn                              |
 
-A deep scan (`SourcePlan.of(deep=True)`) adds dnsextra, commoncrawl, and
-hibp-stealer for domains and dnsextra for hosts.
+A deep scan (`SourcePlan.of(deep=True)`) adds dnsextra, commoncrawl,
+hibp-stealer, and hibp-stealer-customers for domains and dnsextra for hosts.
 
-A connector marked `needs_authorization` runs only on a domain that equals, or
-lies below, a domain marked authorized in the case scope. Otherwise it is
-`skipped` with the reason.
+A connector marked `needs_authorization` runs only on a domain, or an email
+address whose domain, equals or lies below a domain marked authorized in the
+case scope. Otherwise it is `skipped` with the reason.
 
 A username or email address is scanned only as the scan target, by every
 connector that accepts its type. Everything else is recorded but not scanned.
@@ -63,7 +63,7 @@ DEEP_MAX_REQUESTS = 3000
 DOMAIN_SOURCES = ("dns", "crtsh", "rdap", "wayback", "hibp-catalog", "hibp-domain")
 HOST_SOURCES = ("dns",)
 IP_SOURCES = ("rdap", "internetdb", "asn")
-DEEP_DOMAIN_SOURCES = ("dnsextra", "commoncrawl", "hibp-stealer")
+DEEP_DOMAIN_SOURCES = ("dnsextra", "commoncrawl", "hibp-stealer", "hibp-stealer-customers")
 DEEP_HOST_SOURCES = ("dnsextra",)
 FALLBACKS = {"crtsh": "certspotter"}
 FAILED = frozenset({Outcome.ERROR, Outcome.BLOCKED, Outcome.UNKNOWN})
@@ -151,13 +151,18 @@ def in_scope(entity: EntityRef, scope: Iterable[ScopeEntry]) -> bool:
 
 
 def authorized(entity: EntityRef, scope: Iterable[ScopeEntry]) -> bool:
-    """Whether a domain or host equals, or lies below, an authorized scope domain."""
-    if entity.type not in (EntityType.DOMAIN, EntityType.HOST):
+    """Whether a domain or host, or an email address's domain, equals or lies below an
+    authorized scope domain."""
+    if entity.type is EntityType.EMAIL:
+        value = entity.value.rpartition("@")[2]
+    elif entity.type in (EntityType.DOMAIN, EntityType.HOST):
+        value = entity.value
+    else:
         return False
     return any(
         entry.authorized
         and entry.kind is EntityType.DOMAIN
-        and (entity.value == entry.value or entity.value.endswith("." + entry.value))
+        and (value == entry.value or value.endswith("." + entry.value))
         for entry in scope
     )
 
@@ -258,7 +263,10 @@ class Engine:
         if meta.needs_authorization and not authorized(ref(job.entity), self._scope):
             result = Result(
                 Outcome.SKIPPED,
-                message=f"{meta.name} runs only on a domain marked authorized in the case scope.",
+                message=(
+                    f"{meta.name} runs only on a domain, or an address on a domain, "
+                    "marked authorized in the case scope."
+                ),
             )
             self._store(job, result, [])
             return result.outcome

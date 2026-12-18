@@ -47,17 +47,26 @@ def run() -> list:  # type: ignore[type-arg]
     return ConnectorHarness(api_key=KEY).run(HibpConnector(), ADDRESS)
 
 
-def test_normal_response_keeps_only_name_date_and_data_types() -> None:
+def test_normal_response_keeps_only_catalog_fields() -> None:
     with respx.mock(assert_all_called=False) as mock:
         sent = route(mock).respond(json=BREACHES)
         [result] = run()
     assert result.outcome is Outcome.FOUND
     first, second = result.findings
     assert first.data == {
-        "name": "ExampleShop",
+        "title": "Example Shop",
         "breach_date": "2019-05-01",
         "data_classes": ["Email addresses", "Passwords"],
+        "exposes_credentials": True,
+        "accounts": 1000,
+        "name": "ExampleShop",
+        "domain": "shop.example",
+        "added_date": None,
+        "flags": ["Verified"],
     }
+    assert second.data["exposes_credentials"] is False
+    assert second.data["title"] == "Doubtful"
+    assert first.evidence_url == "https://haveibeenpwned.com/api/v3/breach/ExampleShop"
     assert first.confidence is Confidence.CONFIRMED
     assert second.confidence is Confidence.WEAK
     assert "haveibeenpwned.com" in first.confidence_reason

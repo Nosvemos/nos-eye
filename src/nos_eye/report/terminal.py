@@ -153,6 +153,9 @@ def print_scan_report(console: Console, report: Mapping[str, JsonValue]) -> None
         )
 
 
+EMAIL_SOURCES = ("email_dns", "gravatar", "hibp", "hibp-pastes", "hibp-stealer-email")
+
+
 def _print_email(
     console: Console,
     findings: list[dict[str, JsonValue]],
@@ -177,7 +180,7 @@ def _print_email(
 
     by_kind: dict[str, list[dict[str, JsonValue]]] = {}
     for finding in findings:
-        if finding.get("source") in ("email_dns", "gravatar", "hibp"):
+        if finding.get("source") in EMAIL_SOURCES:
             by_kind.setdefault(str(finding.get("kind")), []).append(finding)
     if not by_kind:
         return
@@ -226,18 +229,53 @@ def _print_email(
     breaches = by_kind.get("breach", [])
     if breaches:
         table = Table(title="Breaches (source: Have I Been Pwned, haveibeenpwned.com)")
-        for column in ("Breach", "Date", "Data types", "Confidence"):
-            table.add_column(column)
+        for column in ("Breach", "Date", "Data types", "Sign-in data", "Confidence"):
+            table.add_column(column, overflow="fold")
         for breach in breaches:
             info = data(breach)
             classes = info.get("data_classes")
             table.add_row(
-                _text(info.get("name")),
+                _text(info.get("title") or info.get("name")),
                 _text(info.get("breach_date")),
                 _text(", ".join(str(c) for c in classes) if isinstance(classes, list) else ""),
+                _text("exposed" if info.get("exposes_credentials") else "no"),
                 _text(breach.get("confidence")),
             )
         console.print(table)
+        exposed = sum(1 for b in breaches if data(b).get("exposes_credentials"))
+        if exposed:
+            console.print(
+                _text(
+                    f"{exposed} of these breaches exposed passwords or other sign-in data: "
+                    "change that password everywhere it was used and turn on two-factor sign-in."
+                )
+            )
+
+    pastes = by_kind.get("paste", [])
+    if pastes:
+        table = Table(title="Pastes (source: Have I Been Pwned, haveibeenpwned.com)")
+        for column in ("Paste site", "Title", "Date", "Addresses in paste"):
+            table.add_column(column, overflow="fold")
+        for paste in pastes:
+            info = data(paste)
+            table.add_row(
+                _text(info.get("site")),
+                _text(info.get("title") or ""),
+                _text(info.get("date") or "unknown"),
+                _text(info.get("addresses_in_paste")),
+            )
+        console.print(table)
+
+    for stealer in by_kind.get("stealer_log_websites", []):
+        info = data(stealer)
+        sites = info.get("websites")
+        names = ", ".join(str(site) for site in sites) if isinstance(sites, list) else ""
+        console.print(
+            _text(
+                f"Infostealer logs (source: Have I Been Pwned): credentials for "
+                f"{info.get('count')} websites were captured: {names}"
+            )
+        )
 
 
 SHOWN_ALIASES = 10
@@ -262,6 +300,39 @@ def _print_breach_exposure(console: Console, findings: list[dict[str, JsonValue]
                     ", ".join(str(c) for c in classes) if isinstance(classes, list) else "",
                 )
             )
+        elif kind == "domain_breach":
+            classes = info.get("data_classes")
+            aliases = info.get("aliases")
+            names = [str(a) for a in aliases] if isinstance(aliases, list) else []
+            count = info.get("addresses")
+            more = (count if isinstance(count, int) else len(names)) - SHOWN_ALIASES
+            shown = ", ".join(names[:SHOWN_ALIASES]) + (f", and {more} more" if more > 0 else "")
+            sign_in = " (sign-in data exposed)" if info.get("exposes_credentials") else ""
+            rows.append(
+                (
+                    subject,
+                    f"{info.get('title') or info.get('name')}, {info.get('breach_date') or '?'}: "
+                    f"{info.get('addresses')} addresses{sign_in}",
+                    shown,
+                    ", ".join(str(c) for c in classes) if isinstance(classes, list) else "",
+                )
+            )
+        elif kind == "stealer_log_customers":
+            domains = info.get("email_domains")
+            top = (
+                ", ".join(f"{name} ({count})" for name, count in list(domains.items())[:5])
+                if isinstance(domains, dict)
+                else ""
+            )
+            rows.append(
+                (
+                    subject,
+                    f"Customer accounts in stealer logs: {info.get('accounts')}",
+                    "Credentials captured while signing in to this website; "
+                    "the addresses are in your HIBP dashboard.",
+                    top,
+                )
+            )
         elif kind in ("breached_accounts", "stealer_log_accounts"):
             field = "breaches" if kind == "breached_accounts" else "websites"
             label = "Addresses in breaches" if field == "breaches" else "Addresses in stealer logs"
@@ -279,7 +350,13 @@ def _print_breach_exposure(console: Console, findings: list[dict[str, JsonValue]
                 if isinstance(totals, dict)
                 else ""
             )
-            rows.append((subject, f"{label}: {info.get('accounts')}", shown, top))
+            title = f"{label}: {info.get('accounts')}"
+            if isinstance(info.get("credential_accounts"), int):
+                title += f", {info.get('credential_accounts')} with sign-in data exposed"
+            latest = info.get("latest_breach")
+            if isinstance(latest, dict):
+                title += f"; latest breach {latest.get('name')} ({latest.get('breach_date')})"
+            rows.append((subject, title, shown, top))
     if not rows:
         return
     table = Table(title="Breach exposure (source: Have I Been Pwned, haveibeenpwned.com)")

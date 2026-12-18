@@ -230,8 +230,8 @@ The username checker is the only component that contacts a large set of hosts. I
 
 | Source | Use | Limits |
 |---|---|---|
-| [HIBP v3](https://haveibeenpwned.com/API/v3) | Names of breaches that include an email address | Needs a subscription key. Store only the breach name, date, and data types. |
-| [HIBP v3 domain search](https://haveibeenpwned.com/API/v3) | Addresses on an authorized domain that are in breaches or stealer logs | Needs a subscription key (stealer logs need Pro) and a domain verified in the HIBP dashboard. Runs only on a domain marked authorized in the case scope. Store only the part before the @ and the breach or website names. |
+| [HIBP v3](https://haveibeenpwned.com/API/v3) | Breaches and public pastes that include an email address; stealer log websites for an address on an authorized domain | Needs a subscription key (stealer logs need Pro and a verified domain). Store only the breach's name, title, domain, dates, size, flags, and data types; for a paste only its site, title, date, and size, never its id or link; for stealer logs only website names. |
+| [HIBP v3 domain search](https://haveibeenpwned.com/API/v3) | Addresses on an authorized domain that are in breaches or stealer logs, each breach joined with the public catalog; how many customer accounts stealer logs hold for the domain's website | Needs a subscription key (stealer logs need Pro) and a domain verified in the HIBP dashboard. Runs only on a domain marked authorized in the case scope. Store only the part before the @ and the breach or website names; for customer accounts only the count and their email domains. |
 | [VirusTotal](https://docs.virustotal.com/reference/public-vs-premium-api) | Domain and IP reputation | Public API: 500 requests per day, 4 per minute. Not allowed in commercial products. |
 | [Gravatar](https://docs.gravatar.com/rest/api-data-specifications/) | Email hash to public profile | 1,000 requests per hour with a key |
 | Shodan, urlscan.io | Domain and IP details | Terms not checked yet. Check them before adding either source. |
@@ -325,7 +325,7 @@ Automatic expansion applies only to infrastructure entities:
 
 | Discovered | Automatic follow-up |
 |---|---|
-| domain | DNS, crt.sh, RDAP, Wayback, HIBP breach catalog; HIBP domain search if the domain is authorized |
+| domain | DNS, crt.sh, RDAP, Wayback, HIBP breach catalog; HIBP domain search if the domain is authorized (a deep scan adds the stealer log searches) |
 | host within scope | DNS |
 | ip | RDAP, InternetDB |
 | email, username, account, organization | None. The user starts a separate scan. |
@@ -404,7 +404,7 @@ Each phase gets its own branch and its own PR. Do not start a phase until the pr
 **Acceptance:** `links` mode sends no network requests. An `authorized` dork does not run against an unauthorized domain. Brave results are absent from the database and from `--out` files, which get only result counts. Injection tests pass.
 
 ### Phase 6: Email
-- Syntax, MX, SPF, DMARC, Gravatar, and HIBP.
+- Syntax, MX, SPF, DMARC, Gravatar, and HIBP: breaches, pastes, and, for an address on an authorized domain, stealer log websites.
 
 **Acceptance:** No request goes to any site's login, sign-up, or password-reset address. Without an HIBP key, the result is `skipped` and the reason is shown.
 
@@ -443,4 +443,4 @@ Shodan and urlscan.io, scheduled rescans with change reports, 300 verified sites
 |---|---|---|
 | Repo license | None chosen, not published | MIT or Apache 2.0 would suit an open-source release |
 | Pay for a search API? | No, `links` mode only | Storing results requires Mojeek Business |
-| HIBP subscription | None | The email breach check and the domain searches (`hibp-domain`, `hibp-stealer`) stay `skipped`; the breach catalog (`hibp-catalog`) needs no key |
+| HIBP subscription | None | The email checks (`hibp`, `hibp-pastes`, `hibp-stealer-email`) and the domain searches (`hibp-domain`, `hibp-stealer`, `hibp-stealer-customers`) stay `skipped`; the breach catalog (`hibp-catalog`) needs no key |
