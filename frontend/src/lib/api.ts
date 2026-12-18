@@ -69,7 +69,70 @@ export interface Session {
   scan_kinds: string[];
   scope_kinds: string[];
   pivot_kinds: string[];
-  defaults: { depth: number; max_depth: number; max_requests: number; retention_days: number };
+  defaults: {
+    depth: number;
+    max_depth: number;
+    max_requests: number;
+    max_entities: number;
+    deep_max_entities: number;
+    username_concurrency: number;
+    max_username_concurrency: number;
+    retention_days: number;
+  };
+}
+
+export interface Dork {
+  id: string;
+  title: string;
+  category: string;
+  requires: string[];
+  query: string;
+  scope: "any" | "authorized";
+  why: string;
+}
+
+export interface SearchApi {
+  name: string;
+  key_env: string | null;
+  has_key: boolean;
+  results_storable: boolean;
+  storage_note: string;
+}
+
+export interface DorkCatalog {
+  kinds: string[];
+  categories: string[];
+  dorks: Dork[];
+  engines: string[];
+  providers: SearchApi[];
+  max_requests: number;
+}
+
+export interface DorkAnswerItem {
+  id: string;
+  title: string;
+  category: string;
+  scope: "any" | "authorized";
+  why: string;
+  query: string | null;
+  outcome: Outcome | null;
+  reason: string | null;
+  links: Record<string, string>;
+  result_count: number;
+  results: { title: string; url: string; snippet: string }[];
+}
+
+export interface DorkAnswer {
+  mode: "links" | "api";
+  target: string;
+  provider: string | null;
+  results_withheld: string | null;
+  dorks: DorkAnswerItem[];
+  run: number | null;
+  saved: number;
+  storage_note: string | null;
+  counts: { total: number; ready: number; skipped: number; not_authorized: number };
+  files: { json: string; html: string };
 }
 
 export interface Dashboard {

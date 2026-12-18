@@ -1,5 +1,5 @@
 import type { ColumnDef } from "@tanstack/react-table";
-import { Download, ExternalLink, GitCompareArrows, Radar, Trash2 } from "lucide-react";
+import { Download, ExternalLink, GitCompareArrows, Radar, TextSearch, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
@@ -877,6 +877,12 @@ function CaseView({
         actions={
           <>
             <ScanDialog caseId={c.id} onStarted={reload} startOpen={startScan && !report.running_run} />
+            <Button variant="outline" asChild>
+              <Link to={`/dorks?case=${c.id}`}>
+                <TextSearch />
+                Dorks
+              </Link>
+            </Button>
             <ExportMenu caseId={c.id} />
             <DeleteCase report={report} />
           </>

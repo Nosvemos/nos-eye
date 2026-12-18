@@ -101,6 +101,7 @@ MAIGRET: dict[str, Any] = {
         "Unranked": maigret_site(alexaRank=None),
         "Tokened": maigret_site(headers={"x-token": "abc"}),
         "GitHub": maigret_site(),
+        "HudsonRock": maigret_site(),
         "Odd": maigret_site(url="https://odd.example/{username}/{lang}"),
     }
 }
@@ -129,6 +130,7 @@ def test_only_allowed_entries_are_imported() -> None:
         "maigret: unranked or low rank",
         "maigret: uses headers",
         "maigret: has a dedicated connector",
+        "maigret: searches leaked data",
         "maigret: unknown placeholder",
         "sherlock: adult content",
         "sherlock: not a plain GET",

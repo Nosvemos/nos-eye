@@ -87,6 +87,9 @@ export function ScanDialog({
         max_requests: numberField(form, "max_requests", defaults?.max_requests ?? 1000),
         all_sites: kind === "username" && !deep && allSites,
         deep: kind !== "email" && deep,
+        max_entities: numberField(form, "max_entities", defaults?.max_entities ?? 500),
+        sites: kind === "username" ? String(form.get("sites") ?? "").trim() : "",
+        concurrency: numberField(form, "concurrency", defaults?.username_concurrency ?? 8),
       });
       setOpen(false);
       refresh();
@@ -174,6 +177,54 @@ export function ScanDialog({
                   How many steps away from the start value to follow.
                 </p>
               </div>
+            ) : null}
+            {kind === "domain" || kind === "ip" ? (
+              <div className="grid gap-1.5">
+                <Label htmlFor="scan-entities">Entity limit</Label>
+                <Input
+                  id="scan-entities"
+                  name="max_entities"
+                  type="number"
+                  min={1}
+                  defaultValue={defaults?.max_entities ?? 500}
+                  aria-describedby="scan-entities-help"
+                />
+                <p id="scan-entities-help" className="text-xs text-muted-foreground">
+                  New hosts and addresses stop being recorded after this many.
+                  {defaults ? ` A deep scan uses at least ${defaults.deep_max_entities}.` : ""}
+                </p>
+              </div>
+            ) : null}
+            {kind === "username" ? (
+              <>
+                <div className="grid gap-1.5 sm:col-span-2">
+                  <Label htmlFor="scan-sites">Only these sites (optional)</Label>
+                  <Input
+                    id="scan-sites"
+                    name="sites"
+                    autoComplete="off"
+                    spellCheck={false}
+                    placeholder="github, gitlab, reddit"
+                    className="font-mono"
+                    aria-describedby="scan-sites-help"
+                  />
+                  <p id="scan-sites-help" className="text-xs text-muted-foreground">
+                    Site ids from the username site list, separated by commas. Named sites are checked even if
+                    unverified.
+                  </p>
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="scan-concurrency">Sites at once</Label>
+                  <Input
+                    id="scan-concurrency"
+                    name="concurrency"
+                    type="number"
+                    min={1}
+                    max={defaults?.max_username_concurrency ?? 32}
+                    defaultValue={defaults?.username_concurrency ?? 8}
+                  />
+                </div>
+              </>
             ) : null}
             <div className="grid gap-1.5">
               <Label htmlFor="scan-requests">Request budget</Label>

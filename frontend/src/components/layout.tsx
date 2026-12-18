@@ -1,4 +1,4 @@
-import { ChevronRight, FolderSearch, Link2, Menu, Radar, Search, ServerCog } from "lucide-react";
+import { ChevronRight, FolderSearch, Link2, Menu, Radar, Search, ServerCog, TextSearch } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from "react-router";
 
@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 const NAV = [
   { to: "/", label: "Cases", icon: FolderSearch, end: true },
   { to: "/search", label: "Search", icon: Search, end: false },
+  { to: "/dorks", label: "Dorks", icon: TextSearch, end: false },
   { to: "/pivots", label: "Pivot links", icon: Link2, end: false },
   { to: "/sources", label: "Sources", icon: ServerCog, end: false },
 ];

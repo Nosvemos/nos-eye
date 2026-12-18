@@ -15,6 +15,7 @@ import { CasesPage } from "@/pages/cases";
 import { ChangesPage } from "@/pages/changes";
 import { EntityPage } from "@/pages/entity";
 import { NotFoundPage } from "@/pages/not-found";
+import { DorksPage } from "@/pages/dorks";
 import { PivotsPage } from "@/pages/pivots";
 import { RunPage } from "@/pages/run";
 import { SearchPage } from "@/pages/search";
@@ -35,6 +36,7 @@ const router = createBrowserRouter([
       { path: "cases/:caseId/entities/:entityId", element: <EntityPage /> },
       { path: "cases/:caseId/changes", element: <ChangesPage /> },
       { path: "search", element: <SearchPage /> },
+      { path: "dorks", element: <DorksPage /> },
       { path: "pivots", element: <PivotsPage /> },
       { path: "sources", element: <SourcesPage /> },
       { path: "*", element: <NotFoundPage /> },

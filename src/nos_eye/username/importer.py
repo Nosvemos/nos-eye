@@ -8,6 +8,7 @@ The rules come from PLAN.md section 9:
   a protection label.
 - No adult, dating, health, political, or religious sites: membership can
   reveal special categories of personal data.
+- No service that searches breach or infostealer data.
 - Every imported entry starts as `unverified`.
 """
 
@@ -49,6 +50,9 @@ EXCLUDED_TAGS = frozenset(
 # Sites with a dedicated connector, and religious sites whose upstream category
 # ("education", "social") does not say so.
 EXCLUDED_IDS = frozenset({"github", "bible-com", "gloria-tv"})
+# Services that look a name up in breach or infostealer data. Searching leaked
+# data is a hard limit (AGENTS.md), whatever the upstream category says.
+LEAK_DATA_IDS = frozenset({"hudsonrock"})
 BLOCK_WORDS = ("captcha", "bot", "block", "denied", "rate", "limit", "too many", "verif")
 DEFAULT_MAX_RANK = 100_000
 # Written as code points so this file stays ASCII.
@@ -243,6 +247,8 @@ def _finish(values: dict[str, Any]) -> Site:
             raise Skip("unknown placeholder")
     if probe is not None and "{" in probe["url"].replace(PLACEHOLDER, ""):
         raise Skip("unknown placeholder")
+    if values["id"] in LEAK_DATA_IDS:
+        raise Skip("searches leaked data")
     if values["id"] in EXCLUDED_IDS:
         raise Skip("has a dedicated connector")
     if any(letter in repr(values) for letter in _TURKISH_LETTERS):

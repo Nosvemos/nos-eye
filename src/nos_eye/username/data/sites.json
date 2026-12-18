@@ -9512,42 +9512,6 @@
    }
   },
   {
-   "id": "hudsonrock",
-   "name": "HudsonRock",
-   "category": "other",
-   "profile_url": "https://cavalier.hudsonrock.com/api/json/v2/osint-tools/search-by-username?username={username}",
-   "probe": null,
-   "username_regex": null,
-   "found": {
-    "status": [
-     200
-    ],
-    "body_any": [],
-    "body_none": [
-     "This username is not associated"
-    ]
-   },
-   "missing": {
-    "status": [],
-    "body_any": [
-     "This username is not associated"
-    ],
-    "body_none": []
-   },
-   "blocked_body_any": [],
-   "known_username": "testadmin",
-   "source": {
-    "project": "sherlock",
-    "license": "MIT",
-    "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
-   },
-   "health": {
-    "state": "verified",
-    "checked_at": "2026-12-18T01:34:08.685868Z",
-    "note": "known username found, random username not found"
-   }
-  },
-  {
    "id": "hugging-face",
    "name": "Hugging Face",
    "category": "other",

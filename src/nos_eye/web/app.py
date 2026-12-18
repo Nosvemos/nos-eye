@@ -28,7 +28,7 @@ import re
 import secrets
 import sqlite3
 from collections import Counter
-from collections.abc import AsyncIterator, Callable, Iterator, Mapping
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager, contextmanager, suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -46,12 +46,16 @@ from nos_eye.connectors.base import Connector
 from nos_eye.connectors.email import syntax_problems
 from nos_eye.connectors.registry import builtin_connectors
 from nos_eye.dorks.providers import builtin_providers
+from nos_eye.dorks.render import SEARCH_ENGINES
+from nos_eye.dorks.runner import NOT_AUTHORIZED, DorkResult
+from nos_eye.dorks.schema import DorkFileError, load_dorks
 from nos_eye.engine import (
     DEEP_DEPTH,
     DEEP_MAX_ENTITIES,
     DEEP_MAX_REQUESTS,
     DEFAULT_CONCURRENCY,
     DEFAULT_DEPTH,
+    DEFAULT_MAX_ENTITIES,
     DEFAULT_MAX_REQUESTS,
     ScanLimits,
     SourcePlan,
@@ -60,6 +64,7 @@ from nos_eye.models import EntityType, Outcome
 from nos_eye.normalize import NormalizationError, normalize
 from nos_eye.pivots import PIVOT_KINDS, SHARING_NOTE, pivot_links
 from nos_eye.report.case import build_case_report
+from nos_eye.report.dorks import dork_report, dorks_html
 from nos_eye.report.graph import Graph, layout, legend
 from nos_eye.report.html import case_html
 from nos_eye.report.tables import CsvTable, case_csv
@@ -68,7 +73,7 @@ from nos_eye.username.checker import site_connectors
 from nos_eye.username.schema import load_sites
 
 if TYPE_CHECKING:
-    from nos_eye.cli import ScanEnvironment
+    from nos_eye.cli import DorkEnvironment, ScanEnvironment
 
 # Outcomes that leave a question open: never shown as "nothing found".
 NOT_ANSWERED = frozenset({Outcome.BLOCKED, Outcome.UNKNOWN, Outcome.ERROR})
@@ -80,6 +85,9 @@ RECENT_RUNS = 8
 RUN_FINDINGS = 20
 MAX_DEPTH = 5
 USERNAME_CONCURRENCY = 8
+MAX_USERNAME_CONCURRENCY = 32
+DORK_MAX_REQUESTS = 50
+DORK_MODES = ("links", "api")
 SCAN_KINDS = {
     "domain": EntityType.DOMAIN,
     "ip": EntityType.IP,
@@ -144,8 +152,9 @@ class WebState:
     db_path: Path
     port: int
     environment: Callable[[], ScanEnvironment]
+    dork_environment: Callable[[], DorkEnvironment]
     token: str = field(default_factory=lambda: secrets.token_urlsafe(32))
-    task: asyncio.Task[None] | None = None
+    task: asyncio.Task[Any] | None = None
     running: tuple[int, int] | None = None  # (case id, run id)
 
     @property
@@ -239,11 +248,15 @@ def plan_scan(
     max_requests: int,
     all_sites: bool,
     deep: bool = False,
+    max_entities: int = DEFAULT_MAX_ENTITIES,
+    sites: str = "",
+    concurrency: int = USERNAME_CONCURRENCY,
 ) -> ScanPlan:
     """Which connectors and limits a scan uses; the same choices as the CLI makes.
 
-    A deep scan raises the depth and request budget to at least the deep
-    defaults, adds the deep sources, and checks every username site.
+    A deep scan raises the depth, entity limit and request budget to at least
+    the deep defaults, adds the deep sources, and checks every username site.
+    `sites` names the username sites to check, as `--sites` does.
     """
     entity_type = SCAN_KINDS.get(kind)
     if entity_type is None:
@@ -262,11 +275,11 @@ def plan_scan(
         limits = (
             ScanLimits(
                 depth=max(depth, DEEP_DEPTH),
-                max_entities=DEEP_MAX_ENTITIES,
+                max_entities=max(max_entities, DEEP_MAX_ENTITIES),
                 max_requests=max(max_requests, DEEP_MAX_REQUESTS),
             )
             if deep
-            else ScanLimits(depth=depth, max_requests=max_requests)
+            else ScanLimits(depth=depth, max_entities=max_entities, max_requests=max_requests)
         )
         return ScanPlan(
             entity_type,
@@ -300,20 +313,35 @@ def plan_scan(
     except (OSError, ValueError) as exc:
         raise service.InputError(f"Cannot load the site list: {exc}") from None
     states = {"verified", "unverified"} if all_sites else {"verified"}
-    chosen = {site.id: site for site in site_list.sites if site.health.state in states}
+    wanted: set[str] | None = None
+    if sites.strip():
+        wanted = {name.strip() for name in sites.split(",") if name.strip()}
+        unknown = sorted(
+            wanted - {site.id for site in site_list.sites} - set(environment.connectors)
+        )
+        if unknown:
+            raise service.InputError(f"Unknown site ids: {', '.join(unknown)}.")
+        states = {"verified", "unverified"}
+    chosen = {
+        site.id: site
+        for site in site_list.sites
+        if site.health.state in states and (wanted is None or site.id in wanted)
+    }
     connectors = {
         name: connector
         for name, connector in environment.connectors.items()
-        if EntityType.USERNAME in connector.meta.accepts
+        if EntityType.USERNAME in connector.meta.accepts and (wanted is None or name in wanted)
     }
     connectors.update(site_connectors(chosen))
+    if not connectors:
+        raise service.InputError("No site to check. Turn on unverified sites or name the sites.")
     options.update({"sites": len(chosen), "all_sites": all_sites})
     return ScanPlan(
         entity_type,
         value,
         connectors,
         ScanLimits(depth=1, max_requests=max_requests),
-        USERNAME_CONCURRENCY,
+        concurrency,
         options,
     )
 
@@ -413,6 +441,75 @@ def _label(entity: Any) -> str:
     return f"{entity.type.value}:{entity.normalized}"
 
 
+def _dork_values(data: Mapping[str, Any]) -> tuple[str, dict[str, str]]:
+    """The dork target kind and the values its templates may use."""
+    kind = _text(data, "kind")
+    if kind not in service.DORK_KINDS:
+        raise service.InputError("Choose domain, username, email, or organization.")
+    value = _text(data, "value").strip()
+    if not value:
+        raise service.InputError("Enter a value to build the dorks for.")
+    values = {kind: value}
+    organization = _text(data, "organization").strip()
+    if kind == "domain" and organization:
+        values["organization"] = organization
+    return kind, values
+
+
+def _categories(data: Mapping[str, Any], known: Sequence[str]) -> list[str] | None:
+    raw = data.get("categories")
+    if raw is None or raw == []:
+        return None
+    if not isinstance(raw, list) or not all(isinstance(item, str) for item in raw):
+        raise service.InputError("categories must be a list of names.")
+    unknown = sorted(set(raw) - set(known))
+    if unknown:
+        raise service.InputError(f"Unknown categories: {', '.join(unknown)}.")
+    return list(raw)
+
+
+def dork_answer(
+    results: Sequence[DorkResult],
+    *,
+    mode: str,
+    target: str,
+    provider: Any | None,
+    save: bool,
+    saved: int,
+    run_id: int | None,
+) -> dict[str, JsonValue]:
+    """What the dorks page shows, and the files it offers, as `--out` writes them.
+
+    The page shows the results once, as the CLI prints them. The files keep
+    them only where they may be kept: links mode, or `--save` on a provider
+    whose terms allow storage. Elsewhere the files get only result counts.
+    """
+    name = None if provider is None else provider.meta.name
+    keep = provider is None or (save and provider.results_storable)
+    shown = dork_report(results, mode=mode, target=target, provider=name)
+    skipped = [result for result in results if result.query is None]
+    return {
+        **shown,
+        "run": run_id,
+        "saved": saved,
+        "storage_note": None if provider is None else provider.storage_note,
+        "counts": {
+            "total": len(results),
+            "ready": len(results) - len(skipped),
+            "skipped": len(skipped),
+            "not_authorized": sum(1 for r in skipped if r.reason == NOT_AUTHORIZED),
+        },
+        "files": {
+            "json": json.dumps(
+                dork_report(results, mode=mode, target=target, provider=name, keep_results=keep),
+                indent=2,
+                ensure_ascii=False,
+            ),
+            "html": dorks_html(results, target=target, provider=name, keep_results=keep),
+        },
+    }
+
+
 # --- The application ----------------------------------------------------------------------
 
 
@@ -421,10 +518,20 @@ def create_app(
     *,
     port: int,
     environment: Callable[[], ScanEnvironment],
+    dork_environment: Callable[[], DorkEnvironment] | None = None,
 ) -> FastAPI:
     # Create or migrate the database once, before the first request.
     db.open_database(db_path).close()
-    state = WebState(db_path=db_path, port=port, environment=environment)
+    if dork_environment is None:
+
+        def dork_environment() -> DorkEnvironment:
+            from nos_eye import cli
+
+            return cli.dork_environment()
+
+    state = WebState(
+        db_path=db_path, port=port, environment=environment, dork_environment=dork_environment
+    )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -508,6 +615,10 @@ def create_app(
                     "depth": DEFAULT_DEPTH,
                     "max_depth": MAX_DEPTH,
                     "max_requests": DEFAULT_MAX_REQUESTS,
+                    "max_entities": DEFAULT_MAX_ENTITIES,
+                    "deep_max_entities": DEEP_MAX_ENTITIES,
+                    "username_concurrency": USERNAME_CONCURRENCY,
+                    "max_username_concurrency": MAX_USERNAME_CONCURRENCY,
                     "retention_days": 90,
                 },
             }
@@ -787,6 +898,49 @@ def create_app(
             }
         )
 
+    def dork_set() -> Any:
+        try:
+            return load_dorks()
+        except DorkFileError as exc:
+            raise service.InputError(str(exc)) from None
+
+    @app.get("/api/dorks")
+    async def dork_catalog() -> JSONResponse:
+        """Every dork and search API, as `nos-eye dorks list` and `--provider` know them."""
+        catalog = dork_set()
+        environment = state.dork_environment()
+        return _json(
+            {
+                "kinds": list(service.DORK_KINDS),
+                "categories": catalog.categories(),
+                "dorks": [
+                    {
+                        "id": dork.id,
+                        "title": dork.title,
+                        "category": dork.category,
+                        "requires": list(dork.requires),
+                        "query": dork.query,
+                        "scope": dork.scope,
+                        "why": dork.why,
+                    }
+                    for dork in catalog.dorks
+                ],
+                "engines": list(SEARCH_ENGINES),
+                "providers": [
+                    {
+                        "name": provider.meta.name,
+                        "key_env": provider.meta.api_key_env,
+                        "has_key": not provider.meta.api_key_env
+                        or provider.meta.api_key_env in environment.keys,
+                        "results_storable": provider.results_storable,
+                        "storage_note": provider.storage_note,
+                    }
+                    for provider in environment.providers.values()
+                ],
+                "max_requests": DORK_MAX_REQUESTS,
+            }
+        )
+
     @app.get("/api/sources")
     async def source_list(days: int = 7) -> JSONResponse:
         days = min(max(days, 1), 3650)
@@ -852,9 +1006,106 @@ def create_app(
             max_requests=_int(data, "max_requests", DEFAULT_MAX_REQUESTS, 0, 100_000),
             all_sites=_flag(data, "all_sites"),
             deep=_flag(data, "deep"),
+            max_entities=_int(data, "max_entities", DEFAULT_MAX_ENTITIES, 1, 1_000_000),
+            sites=_text(data, "sites"),
+            concurrency=_int(
+                data, "concurrency", USERNAME_CONCURRENCY, 1, MAX_USERNAME_CONCURRENCY
+            ),
         )
         run_id = await start_scan(state, case_id, plan)
         return _json({"case": case_id, "run": run_id}, 202)
+
+    @app.post("/api/cases/{case_id}/dorks")
+    async def run_dorks(case_id: int, request: Request) -> JSONResponse:
+        """Dorks for a target, as `nos-eye dorks KIND VALUE --case ID` makes them.
+
+        links mode builds search links and sends nothing. api mode sends the
+        queries to a search API; like a scan, only one runs at a time.
+        """
+        data = await read_json(request, state)
+        kind, values = _dork_values(data)
+        mode = _text(data, "mode") or "links"
+        if mode not in DORK_MODES:
+            raise service.InputError("mode must be links or api.")
+        catalog = dork_set()
+        categories = _categories(data, catalog.categories())
+        save = _flag(data, "save")
+        provider_name = _text(data, "provider")
+        if mode == "links":
+            if provider_name or save:
+                raise service.InputError("A search API and saving need api mode.")
+            with connection() as conn:
+                results = service.plan_dorks(
+                    conn,
+                    case_id=case_id,
+                    values=values,
+                    dorks=catalog.dorks,
+                    categories=categories,
+                )
+            return _json(
+                dork_answer(
+                    results,
+                    mode=mode,
+                    target=values[kind],
+                    provider=None,
+                    save=False,
+                    saved=0,
+                    run_id=None,
+                )
+            )
+        environment = state.dork_environment()
+        name = provider_name or "brave"
+        provider = environment.providers.get(name)
+        if provider is None:
+            raise service.InputError(
+                f"Unknown search API {name}; choose {', '.join(environment.providers)}."
+            )
+        max_requests = _int(data, "max_requests", DORK_MAX_REQUESTS, 0, 1000)
+        busy = state.busy()
+        if busy is not None:
+            raise ScanBusyError(*busy)
+        env = provider.meta.api_key_env
+
+        async def job() -> service.DorkRun:
+            conn = db.connect(state.db_path)
+            try:
+                return await service.run_dorks_api(
+                    conn,
+                    case_id=case_id,
+                    target_kind=kind,
+                    values=values,
+                    dorks=catalog.dorks,
+                    provider=provider,
+                    api_key=environment.keys.get(env) if env else None,
+                    resolver=environment.resolver,
+                    clock=environment.clock,
+                    max_requests=max_requests,
+                    categories=categories,
+                    save=save,
+                )
+            finally:
+                conn.close()
+
+        # Claim the scan slot, so dork requests and scans never share a rate limit.
+        state.running = (case_id, 0)
+        task = asyncio.create_task(job())
+        state.task = task
+        try:
+            dork_run = await task
+        finally:
+            if state.running is not None and state.running[0] == case_id:
+                state.running = None
+        return _json(
+            dork_answer(
+                dork_run.results,
+                mode=mode,
+                target=values[kind],
+                provider=provider,
+                save=save,
+                saved=dork_run.saved,
+                run_id=None if dork_run.run is None else dork_run.run.id,
+            )
+        )
 
     @app.post("/api/cases/{case_id}/extend")
     async def extend(case_id: int, request: Request) -> JSONResponse:
