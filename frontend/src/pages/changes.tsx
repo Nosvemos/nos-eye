@@ -1,4 +1,5 @@
 import { GitCompareArrows } from "lucide-react";
+import { useRef } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 
 import { PageHeader } from "@/components/layout";
@@ -44,7 +45,15 @@ export function ChangesPage() {
   const [params, setParams] = useSearchParams();
   const from = params.get("from");
   const to = params.get("to");
-  const { data, error, loading, reload } = useApi<Changes>(`/api/cases/${id}/changes${query({ from_run: from, to_run: to })}`);
+  const { data: fresh, error, loading, reload } = useApi<Changes>(
+    `/api/cases/${id}/changes${query({ from_run: from, to_run: to })}`,
+  );
+  // When a chosen pair of runs cannot be compared, keep showing the last comparison and its
+  // run pickers, with the reason above them, so another pair can be chosen.
+  const lastGood = useRef<Changes>(undefined);
+  if (fresh) lastGood.current = fresh;
+  const data = fresh ?? (error instanceof ApiError && error.status === 400 ? lastGood.current : undefined);
+  const pickError = !fresh && data ? error : undefined;
 
   const crumbs = [
     { to: "/", label: "Cases" },
@@ -112,6 +121,11 @@ export function ChangesPage() {
           ))}
         </div>
       </PageHeader>
+      {pickError ? (
+        <p role="alert" className="mb-4 rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm">
+          {pickError.message} The comparison below is still the previous one.
+        </p>
+      ) : null}
       <dl className="mb-6 grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-5">
         {[
           ["New", s.added],

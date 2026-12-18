@@ -24,13 +24,16 @@ from nos_eye.connectors.base import (
 )
 from nos_eye.connectors.dns import dns_finding
 from nos_eye.models import Confidence, Entity, EntityType, Outcome
-from nos_eye.net.dns import DnsError, NameNotFoundError
+from nos_eye.net.dns import NameNotFoundError
+from nos_eye.net.errors import GatewayError
 from nos_eye.net.limiter import Rate
 
 # RFC 5322 dot-atom: what nearly every mail system accepts in a local part.
 _ATEXT = r"[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+"
 _DOT_ATOM = re.compile(rf"^{_ATEXT}(?:\.{_ATEXT})*$")
 MAX_ADDRESS_LENGTH = 254
+# How each mail lookup is named in messages; reports match on these labels.
+LOOKUP_LABELS = {"dns_mx": "MX", "dns_txt": "SPF", "dmarc": "DMARC"}
 # Shared mailboxes rather than a person: RFC 2142 and common practice.
 ROLE_ACCOUNTS = frozenset(
     {
@@ -113,12 +116,14 @@ class EmailConnector(Connector):
     async def _lookup(
         self, domain: EntityRef, ctx: Context, rdtype: str, name: str, kind: str
     ) -> Result:
+        what = LOOKUP_LABELS[kind]
         try:
             records = await ctx.dns.query(name, rdtype, audit_host=domain.value)
         except NameNotFoundError:
-            return Result(Outcome.NOT_FOUND, message=f"{name} does not exist.")
-        except DnsError as error:
-            return Result(Outcome.ERROR, message=str(error))
+            return Result(Outcome.NOT_FOUND, message=f"{what}: {name} does not exist.")
+        except GatewayError as error:
+            # The label leads the message, so reports can say which lookup failed.
+            return Result(error.outcome, message=f"{what}: {error}")
         now = ctx.clock.now()
         findings = [
             finding
@@ -128,6 +133,5 @@ class EmailConnector(Connector):
             and finding.kind != "dns_txt"
         ]
         if not findings:
-            what = {"dns_mx": "MX", "dns_txt": "SPF", "dmarc": "DMARC"}[kind]
-            return Result(Outcome.NOT_FOUND, message=f"{domain.value} has no {what} record.")
+            return Result(Outcome.NOT_FOUND, message=f"{what}: {domain.value} has no record.")
         return Result(Outcome.FOUND, tuple(findings))

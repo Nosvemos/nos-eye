@@ -25,6 +25,7 @@ from nos_eye.net.gateway import (
     DEFAULT_TIMEOUT,
     AuditEntry,
     AuditSink,
+    Gateway,
     Response,
     SourceHttp,
     SourcePolicy,
@@ -133,21 +134,39 @@ class Result:
 
 
 class AuditedDns:
-    """`ctx.dns`: record lookups that leave an audit entry like HTTP calls do."""
+    """`ctx.dns`: record lookups that leave an audit entry like HTTP calls do.
+
+    With a gateway, each lookup counts against the scan's request budget and
+    waits for the source's rate limit, as HTTP requests do.
+    """
 
     def __init__(
-        self, lookup: RecordLookup, *, source: str, clock: Clock, audit: AuditSink
+        self,
+        lookup: RecordLookup,
+        *,
+        source: str,
+        clock: Clock,
+        audit: AuditSink,
+        gateway: Gateway | None = None,
+        rate: Rate | None = None,
     ) -> None:
         self._lookup = lookup
         self._source = source
         self._clock = clock
         self._audit = audit
+        self._gateway = gateway
+        self._rate = rate
 
     async def query(self, name: str, rdtype: str, *, audit_host: str) -> list[str]:
         """Look up records. `audit_host` is the name recorded in the audit log."""
         started = self._clock.monotonic()
         outcome: Outcome | None = None
         try:
+            if self._gateway is not None:
+                self._gateway.take_request(audit_host)
+                if self._rate is not None:
+                    await self._gateway.limiter(self._source, "dns", self._rate).acquire()
+                started = self._clock.monotonic()
             return await self._lookup.query(name, rdtype)
         except GatewayError as error:
             outcome = error.outcome

@@ -252,7 +252,14 @@ class Engine:
         )
         ctx = Context(
             http=http,
-            dns=AuditedDns(self._lookup, source=meta.name, clock=self._clock, audit=audit),
+            dns=AuditedDns(
+                self._lookup,
+                source=meta.name,
+                clock=self._clock,
+                audit=audit,
+                gateway=self._gateway,
+                rate=meta.rate,
+            ),
             clock=self._clock,
         )
         used = 0

@@ -90,7 +90,24 @@ export function EntityPage() {
             ) : null}
           </h2>
           {data.findings.length === 0 ? (
-            <Empty title="No findings about this entity">It was reached through a link from another entity.</Empty>
+            data.problems.length ? (
+              <Empty title="No findings, but some checks got no answer">
+                <span className="grid gap-1 text-left">
+                  <span>Missing answers are not negative results.</span>
+                  {data.problems.slice(0, 6).map((problem) => (
+                    <span key={`${problem.source}:${problem.message}`} className="text-xs">
+                      <span className="font-medium text-foreground">{problem.source}</span> ({problem.outcome}):{" "}
+                      {problem.message}
+                    </span>
+                  ))}
+                </span>
+              </Empty>
+            ) : (
+              <Empty title="No findings about this entity">
+                No source returned anything about it. If it was reached through a link, it may not have been scanned
+                itself: it was outside the case scope or beyond the depth limit.
+              </Empty>
+            )
           ) : (
             <ul className="grid gap-3">
               {data.findings.map((finding) => (

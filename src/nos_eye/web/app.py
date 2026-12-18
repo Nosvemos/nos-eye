@@ -70,6 +70,8 @@ from nos_eye.username.schema import load_sites
 if TYPE_CHECKING:
     from nos_eye.cli import ScanEnvironment
 
+# Outcomes that leave a question open: never shown as "nothing found".
+NOT_ANSWERED = frozenset({Outcome.BLOCKED, Outcome.UNKNOWN, Outcome.ERROR})
 logger = logging.getLogger(__name__)
 
 LOCALHOST = "127.0.0.1"
@@ -358,7 +360,12 @@ async def start_scan(state: WebState, case_id: int, plan: ScanPlan) -> int:
                 logger.exception("The scan of case %s failed", case_id)
         finally:
             connection.close()
+            if state.running is not None and state.running[0] == case_id:
+                state.running = None
 
+    # Claim the slot before the task starts: until the run exists its id is 0, and a
+    # second scan or a delete of this case is refused in the meantime.
+    state.running = (case_id, 0)
     state.task = asyncio.create_task(job())
     return await started
 
@@ -475,6 +482,12 @@ def create_app(
                     case=exc.case_id,
                     run=exc.run_id,
                 )
+            except Exception:
+                # The UI expects JSON; the details stay in the log, never in the page.
+                logger.exception("Request %s %s failed", request.method, request.url.path)
+                response = problem(
+                    500, "Something went wrong", "The request failed. See the nos-eye log."
+                )
         for name, value in SECURITY_HEADERS.items():
             response.headers.setdefault(name, value)
         return response
@@ -487,7 +500,7 @@ def create_app(
         return _json(
             {
                 "version": __version__,
-                "busy": None if busy is None else {"case": busy[0], "run": busy[1]},
+                "busy": None if busy is None else {"case": busy[0], "run": busy[1] or None},
                 "scan_kinds": list(SCAN_KINDS),
                 "scope_kinds": list(SCOPE_KINDS),
                 "pivot_kinds": list(PIVOT_KINDS),
@@ -510,6 +523,7 @@ def create_app(
             )
             totals = db.count_rows(conn)
             recent_runs = db.list_recent_runs(conn, RECENT_RUNS)
+            last_runs = db.last_run_per_case(conn)
             recent = sources.recent_outcomes(conn, now - timedelta(days=7))
         outcomes: Counter[str] = Counter()
         for per_source in recent.values():
@@ -522,6 +536,7 @@ def create_app(
                         **_record(case),
                         "findings": int(counts.get(case.id, 0)),
                         "expired": case.expires_at <= now,
+                        "last_run": _record(last_runs[case.id]) if case.id in last_runs else None,
                     }
                     for case in cases
                 ],
@@ -559,7 +574,7 @@ def create_app(
                 "scope": [_record(entry) for entry in scope],
                 "outcomes": dict(sorted(outcomes.items())),
                 "entity_ids": entity_ids,
-                "running_run": busy[1] if busy is not None and busy[0] == case_id else None,
+                "running_run": busy[1] or None if busy is not None and busy[0] == case_id else None,
             }
         )
 
@@ -576,11 +591,15 @@ def create_app(
             latest = findings[-RUN_FINDINGS:][::-1]
             entities = {e.id: e for e in db.get_entities(conn, {f.entity_id for f in latest})}
         outcomes = Counter(call.outcome.value for call in calls)
+        busy = state.busy()
         return _json(
             {
                 "run": _record(run),
                 "case_name": case.name,
                 "running": run.status == service.RunStatus.RUNNING,
+                # Whether this server is running the scan now. A run left "running"
+                # by the CLI, or by a server that stopped, is not live here.
+                "live": busy is not None and busy[1] == run_id,
                 "calls": len(calls),
                 "sources": len({call.source for call in calls}),
                 "outcomes": dict(sorted(outcomes.items())),
@@ -634,8 +653,19 @@ def create_app(
         with connection() as conn:
             case = service.require_case(conn, case_id)
             view = browse.entity_view(conn, case_id, entity_id)
+            messages = db.list_case_source_messages(conn, case_id)
         if view is None:
             return problem(404, "No such entity", f"Case {case_id} has no entity {entity_id}.")
+        # Checks of this entity that got no usable answer: without them an empty
+        # finding list would read as a negative result.
+        problems: dict[tuple[str, str], dict[str, JsonValue]] = {}
+        for message in messages:
+            if message.entity == view.entity.normalized and message.outcome in NOT_ANSWERED:
+                problems[(message.source, message.message)] = {
+                    "source": message.source,
+                    "outcome": message.outcome.value,
+                    "message": message.message,
+                }
         return _json(
             {
                 "entity": _record(view.entity),
@@ -654,6 +684,7 @@ def create_app(
                     {"name": p.name, "category": p.category, "url": p.url} for p in view.pivots
                 ],
                 "sources": view.sources,
+                "problems": list[JsonValue](problems.values()),
                 "sharing_note": SHARING_NOTE,
             }
         )
@@ -824,6 +855,14 @@ def create_app(
         )
         run_id = await start_scan(state, case_id, plan)
         return _json({"case": case_id, "run": run_id}, 202)
+
+    @app.post("/api/cases/{case_id}/extend")
+    async def extend(case_id: int, request: Request) -> JSONResponse:
+        data = await read_json(request, state)
+        days = _int(data, "days", 30, 1, service.MAX_RETENTION_DAYS)
+        with connection() as conn:
+            case = service.extend_case(conn, case_id, timedelta(days=days), _now())
+        return _json(_record(case))
 
     @app.post("/api/cases/{case_id}/delete")
     async def delete(case_id: int, request: Request) -> JSONResponse:

@@ -83,8 +83,8 @@ export function ScanDialog({
       const started = await post<{ case: number; run: number }>(`/api/cases/${caseId}/scans`, {
         kind,
         value: String(form.get("value") ?? ""),
-        depth: Number(form.get("depth") ?? defaults?.depth ?? 1),
-        max_requests: Number(form.get("max_requests") ?? defaults?.max_requests ?? 1000),
+        depth: numberField(form, "depth", defaults?.depth ?? 1),
+        max_requests: numberField(form, "max_requests", defaults?.max_requests ?? 1000),
         all_sites: kind === "username" && !deep && allSites,
         deep: kind !== "email" && deep,
       });
@@ -241,4 +241,10 @@ export function ScanDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+/** A number input's value; an empty field means the default, not 0. */
+function numberField(form: FormData, name: string, fallback: number): number {
+  const text = String(form.get(name) ?? "").trim();
+  return text === "" ? fallback : Number(text);
 }

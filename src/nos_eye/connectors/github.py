@@ -31,7 +31,7 @@ from nos_eye.net.limiter import Rate
 
 HOST = "api.github.com"
 TOKEN_ENV = "GITHUB_TOKEN"
-API_VERSION = "2022-11-28"
+API_VERSION = "2026-03-10"
 # GitHub's rule for user and organization names.
 LOGIN = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$")
 _KEPT = ("login", "id", "type", "html_url", "created_at", "updated_at", "public_repos")

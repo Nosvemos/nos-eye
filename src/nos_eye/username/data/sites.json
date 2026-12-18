@@ -35,9 +35,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:07.291486Z",
-    "note": "known username: blocked. 1337x refused the request (403)."
+    "note": "could not be checked: 1337x refused the request (403)."
    }
   },
   {
@@ -226,9 +226,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:07.307510Z",
-    "note": "known username: blocked. 7Cups refused the request (403)."
+    "note": "could not be checked: 7Cups refused the request (403)."
    }
   },
   {
@@ -261,9 +261,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:41:54.186925Z",
-    "note": "known username: blocked. 9GAG refused the request (403)."
+    "note": "could not be checked: 9GAG refused the request (403)."
    }
   },
   {
@@ -331,9 +331,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:07.503482Z",
-    "note": "known username: blocked. Academia.edu refused the request (403)."
+    "note": "could not be checked: Academia.edu refused the request (403)."
    }
   },
   {
@@ -366,9 +366,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:08.604665Z",
-    "note": "known username: blocked. Acomics answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -582,9 +582,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:07.305474Z",
-    "note": "known username: blocked. AllKPop refused the request (403)."
+    "note": "could not be checked: AllKPop refused the request (403)."
    }
   },
   {
@@ -618,9 +618,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:09.064533Z",
-    "note": "known username: blocked. AllMyLinks answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -776,9 +776,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:09.211622Z",
-    "note": "known username: blocked. Americanthinker answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -992,9 +992,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:10.117538Z",
-    "note": "known username: blocked. Archive of Our Own refused the request (403)."
+    "note": "could not be checked: Archive of Our Own refused the request (403)."
    }
   },
   {
@@ -1183,9 +1183,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:11.030991Z",
-    "note": "known username: blocked. Armorgames refused the request (403)."
+    "note": "could not be checked: Armorgames refused the request (403)."
    }
   },
   {
@@ -1222,9 +1222,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:11.032006Z",
-    "note": "known username: blocked. ArtStation refused the request (403)."
+    "note": "could not be checked: ArtStation refused the request (403)."
    }
   },
   {
@@ -1474,9 +1474,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:11.217478Z",
-    "note": "known username: blocked. Autofrage refused the request (403)."
+    "note": "could not be checked: Autofrage refused the request (403)."
    }
   },
   {
@@ -1516,9 +1516,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:11.569151Z",
-    "note": "known username: blocked. Avizo refused the request (403)."
+    "note": "could not be checked: Avizo refused the request (403)."
    }
   },
   {
@@ -1597,48 +1597,6 @@
     "state": "failed",
     "checked_at": "2026-12-18T01:33:12.541836Z",
     "note": "known username: unknown. BabyBlog.ru answered with neither signal (status 401); cannot tell."
-   }
-  },
-  {
-   "id": "babyblogru",
-   "name": "babyblogRU",
-   "category": "other",
-   "profile_url": "https://www.babyblog.ru/user/{username}",
-   "probe": {
-    "url": "https://www.babyblog.ru/user/{username}",
-    "method": "GET",
-    "follow_redirects": false
-   },
-   "username_regex": null,
-   "found": {
-    "status": [
-     200
-    ],
-    "body_any": [],
-    "body_none": []
-   },
-   "missing": {
-    "status": [
-     301,
-     302,
-     303,
-     307,
-     308
-    ],
-    "body_any": [],
-    "body_none": []
-   },
-   "blocked_body_any": [],
-   "known_username": "blue",
-   "source": {
-    "project": "sherlock",
-    "license": "MIT",
-    "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
-   },
-   "health": {
-    "state": "failed",
-    "checked_at": "2026-12-18T01:33:12.541836Z",
-    "note": "known username: unknown. babyblogRU answered with neither signal (status 401); cannot tell."
    }
   },
   {
@@ -1860,9 +1818,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:13.303457Z",
-    "note": "known username: blocked. Behance refused the request (403)."
+    "note": "could not be checked: Behance refused the request (403)."
    }
   },
   {
@@ -1934,41 +1892,6 @@
    "health": {
     "state": "verified",
     "checked_at": "2026-12-18T01:33:14.944560Z",
-    "note": "known username found, random username not found"
-   }
-  },
-  {
-   "id": "bible-com",
-   "name": "Bible.com",
-   "category": "education",
-   "profile_url": "https://www.bible.com/users/{username}",
-   "probe": null,
-   "username_regex": null,
-   "found": {
-    "status": [
-     200
-    ],
-    "body_any": [],
-    "body_none": []
-   },
-   "missing": {
-    "status": [
-     404,
-     410
-    ],
-    "body_any": [],
-    "body_none": []
-   },
-   "blocked_body_any": [],
-   "known_username": "john",
-   "source": {
-    "project": "maigret",
-    "license": "MIT",
-    "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
-   },
-   "health": {
-    "state": "verified",
-    "checked_at": "2026-12-18T01:33:15.112600Z",
     "note": "known username found, random username not found"
    }
   },
@@ -2404,9 +2327,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:15.598571Z",
-    "note": "known username: blocked. Bookcrossing refused the request (403)."
+    "note": "could not be checked: Bookcrossing refused the request (403)."
    }
   },
   {
@@ -2488,9 +2411,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:15.598571Z",
-    "note": "known username: blocked. BOOTH refused the request (403)."
+    "note": "could not be checked: BOOTH refused the request (403)."
    }
   },
   {
@@ -2997,9 +2920,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:17.701300Z",
-    "note": "known username: blocked. CashApp refused the request (403)."
+    "note": "could not be checked: CashApp refused the request (403)."
    }
   },
   {
@@ -3184,9 +3107,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:20.212835Z",
-    "note": "known username: blocked. CGTrader answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -3256,41 +3179,6 @@
    "health": {
     "state": "verified",
     "checked_at": "2026-12-18T01:33:21.263311Z",
-    "note": "known username found, random username not found"
-   }
-  },
-  {
-   "id": "chaos-social",
-   "name": "chaos.social",
-   "category": "other",
-   "profile_url": "https://chaos.social/@{username}",
-   "probe": null,
-   "username_regex": null,
-   "found": {
-    "status": [
-     200
-    ],
-    "body_any": [],
-    "body_none": []
-   },
-   "missing": {
-    "status": [
-     404,
-     410
-    ],
-    "body_any": [],
-    "body_none": []
-   },
-   "blocked_body_any": [],
-   "known_username": "rixx",
-   "source": {
-    "project": "sherlock",
-    "license": "MIT",
-    "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
-   },
-   "health": {
-    "state": "verified",
-    "checked_at": "2026-12-18T01:33:20.203429Z",
     "note": "known username found, random username not found"
    }
   },
@@ -3437,9 +3325,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:20.203429Z",
-    "note": "known username: blocked. Choice Community answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -3472,9 +3360,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:21.268948Z",
-    "note": "known username: blocked. Chollometro answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -3507,9 +3395,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:41:56.575404Z",
-    "note": "known username: blocked. Clapper refused the request (403)."
+    "note": "could not be checked: Clapper refused the request (403)."
    }
   },
   {
@@ -3580,9 +3468,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:21.270994Z",
-    "note": "known username: blocked. CloudflareCommunity refused the request (403)."
+    "note": "could not be checked: CloudflareCommunity refused the request (403)."
    }
   },
   {
@@ -3722,9 +3610,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:21.884809Z",
-    "note": "known username: blocked. Code Snippet Wiki refused the request (403)."
+    "note": "could not be checked: Code Snippet Wiki refused the request (403)."
    }
   },
   {
@@ -3795,9 +3683,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:22.360734Z",
-    "note": "known username: blocked. Codecademy answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -3984,9 +3872,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:22.361741Z",
-    "note": "known username: blocked. Codepen refused the request (403)."
+    "note": "could not be checked: Codepen refused the request (403)."
    }
   },
   {
@@ -4096,9 +3984,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:22.363289Z",
-    "note": "known username: blocked. CodeSandbox refused the request (403)."
+    "note": "could not be checked: CodeSandbox refused the request (403)."
    }
   },
   {
@@ -4237,9 +4125,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:23.594515Z",
-    "note": "known username: blocked. ColourLovers refused the request (403)."
+    "note": "could not be checked: ColourLovers refused the request (403)."
    }
   },
   {
@@ -4272,9 +4160,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:24.953091Z",
-    "note": "known username: blocked. consumerrights.wiki answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -4349,9 +4237,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:23.745551Z",
-    "note": "known username: blocked. Coroflot refused the request (403)."
+    "note": "could not be checked: Coroflot refused the request (403)."
    }
   },
   {
@@ -4497,48 +4385,6 @@
    }
   },
   {
-   "id": "cracked",
-   "name": "Cracked",
-   "category": "other",
-   "profile_url": "https://www.cracked.com/members/{username}/",
-   "probe": {
-    "url": "https://www.cracked.com/members/{username}/",
-    "method": "GET",
-    "follow_redirects": false
-   },
-   "username_regex": null,
-   "found": {
-    "status": [
-     200
-    ],
-    "body_any": [],
-    "body_none": []
-   },
-   "missing": {
-    "status": [
-     301,
-     302,
-     303,
-     307,
-     308
-    ],
-    "body_any": [],
-    "body_none": []
-   },
-   "blocked_body_any": [],
-   "known_username": "blue",
-   "source": {
-    "project": "sherlock",
-    "license": "MIT",
-    "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
-   },
-   "health": {
-    "state": "failed",
-    "checked_at": "2026-12-18T01:33:25.275124Z",
-    "note": "known username: blocked. Cracked refused the request (403)."
-   }
-  },
-  {
    "id": "cracked-com",
    "name": "cracked.com",
    "category": "movies",
@@ -4570,9 +4416,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:25.275124Z",
-    "note": "known username: blocked. cracked.com refused the request (403)."
+    "note": "could not be checked: cracked.com refused the request (403)."
    }
   },
   {
@@ -4752,9 +4598,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:26.081891Z",
-    "note": "known username: blocked. Crowdin answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -4938,9 +4784,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:26.080877Z",
-    "note": "known username: blocked. Cults3D refused the request (403)."
+    "note": "could not be checked: Cults3D refused the request (403)."
    }
   },
   {
@@ -4972,9 +4818,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:25.923340Z",
-    "note": "known username: blocked. CurseForge refused the request (403)."
+    "note": "could not be checked: CurseForge refused the request (403)."
    }
   },
   {
@@ -5007,9 +4853,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:27.815210Z",
-    "note": "known username: blocked. CyberDefenders answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -5190,9 +5036,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:27.815210Z",
-    "note": "known username: blocked. Dealabs answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -5268,9 +5114,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:28.250492Z",
-    "note": "known username: blocked. Designs99 refused the request (403)."
+    "note": "could not be checked: Designs99 refused the request (403)."
    }
   },
   {
@@ -5454,9 +5300,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:36:58.676425Z",
-    "note": "known username: blocked. Diário do Comércio answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -5525,9 +5371,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:28.708757Z",
-    "note": "known username: blocked. DigitalSpy refused the request (403)."
+    "note": "could not be checked: DigitalSpy refused the request (403)."
    }
   },
   {
@@ -5561,9 +5407,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:28.745019Z",
-    "note": "known username: blocked. Diigo refused the request (403)."
+    "note": "could not be checked: Diigo refused the request (403)."
    }
   },
   {
@@ -5596,9 +5442,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:28.729825Z",
-    "note": "known username: blocked. Discogs refused the request (403)."
+    "note": "could not be checked: Discogs refused the request (403)."
    }
   },
   {
@@ -5742,9 +5588,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:36:59.870071Z",
-    "note": "known username: blocked. DMOJ refused the request (403)."
+    "note": "could not be checked: DMOJ refused the request (403)."
    }
   },
   {
@@ -5816,9 +5662,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:01.918282Z",
-    "note": "known username: blocked. domestika.org answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -5887,9 +5733,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:01.651630Z",
-    "note": "known username: blocked. Donorbox answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -6144,9 +5990,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:03.633613Z",
-    "note": "known username: blocked. eBaumsWorld refused the request (403)."
+    "note": "could not be checked: eBaumsWorld refused the request (403)."
    }
   },
   {
@@ -6179,9 +6025,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:04.608282Z",
-    "note": "known username: blocked. eGPU answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -6217,41 +6063,6 @@
     "state": "failed",
     "checked_at": "2026-12-18T01:37:05.546939Z",
     "note": "random username: unknown. eintracht answered with neither signal (status 500); cannot tell."
-   }
-  },
-  {
-   "id": "eintracht-frankfurt-forum",
-   "name": "Eintracht Frankfurt Forum",
-   "category": "other",
-   "profile_url": "https://community.eintracht.de/fans/{username}",
-   "probe": null,
-   "username_regex": "^[^.]*?$",
-   "found": {
-    "status": [
-     200
-    ],
-    "body_any": [],
-    "body_none": []
-   },
-   "missing": {
-    "status": [
-     404,
-     410
-    ],
-    "body_any": [],
-    "body_none": []
-   },
-   "blocked_body_any": [],
-   "known_username": "mmammu",
-   "source": {
-    "project": "sherlock",
-    "license": "MIT",
-    "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
-   },
-   "health": {
-    "state": "failed",
-    "checked_at": "2026-12-18T01:37:05.783076Z",
-    "note": "random username: unknown. Eintracht Frankfurt Forum answered with neither signal (status 500); cannot tell."
    }
   },
   {
@@ -6321,9 +6132,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:06.071561Z",
-    "note": "known username: blocked. Empretienda AR refused the request (403)."
+    "note": "could not be checked: Empretienda AR refused the request (403)."
    }
   },
   {
@@ -6429,9 +6240,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:06.278261Z",
-    "note": "known username: blocked. exophase refused the request (403)."
+    "note": "could not be checked: exophase refused the request (403)."
    }
   },
   {
@@ -6464,9 +6275,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:06.612200Z",
-    "note": "known username: blocked. Exposure refused the request (403)."
+    "note": "could not be checked: Exposure refused the request (403)."
    }
   },
   {
@@ -6608,9 +6419,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:07.211055Z",
-    "note": "known username: blocked. Fameswap refused the request (403)."
+    "note": "could not be checked: Fameswap refused the request (403)."
    }
   },
   {
@@ -6643,9 +6454,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:07.382262Z",
-    "note": "known username: blocked. Fandom refused the request (403)."
+    "note": "could not be checked: Fandom refused the request (403)."
    }
   },
   {
@@ -6685,9 +6496,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:07.690440Z",
-    "note": "known username: blocked. Fanpop refused the request (403)."
+    "note": "could not be checked: Fanpop refused the request (403)."
    }
   },
   {
@@ -6799,9 +6610,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:08.692494Z",
-    "note": "known username: blocked. Filmow refused the request (403)."
+    "note": "could not be checked: Filmow refused the request (403)."
    }
   },
   {
@@ -6869,9 +6680,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:10.394190Z",
-    "note": "known username: blocked. Finanzfrage refused the request (403)."
+    "note": "could not be checked: Finanzfrage refused the request (403)."
    }
   },
   {
@@ -6907,41 +6718,6 @@
     "state": "failed",
     "checked_at": "2026-12-18T01:37:10.709406Z",
     "note": "known username: unknown. fixya answered with neither signal (status 406); cannot tell."
-   }
-  },
-  {
-   "id": "fl",
-   "name": "fl",
-   "category": "other",
-   "profile_url": "https://www.fl.ru/users/{username}",
-   "probe": null,
-   "username_regex": null,
-   "found": {
-    "status": [
-     200
-    ],
-    "body_any": [],
-    "body_none": []
-   },
-   "missing": {
-    "status": [
-     404,
-     410
-    ],
-    "body_any": [],
-    "body_none": []
-   },
-   "blocked_body_any": [],
-   "known_username": "blue",
-   "source": {
-    "project": "sherlock",
-    "license": "MIT",
-    "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
-   },
-   "health": {
-    "state": "verified",
-    "checked_at": "2026-12-18T01:37:13.904736Z",
-    "note": "known username found, random username not found"
    }
   },
   {
@@ -7097,9 +6873,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:11.234333Z",
-    "note": "known username: blocked. Flightradar24 refused the request (403)."
+    "note": "could not be checked: Flightradar24 refused the request (403)."
    }
   },
   {
@@ -7203,9 +6979,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:13.720979Z",
-    "note": "known username: blocked. FortniteTracker refused the request (403)."
+    "note": "could not be checked: FortniteTracker refused the request (403)."
    }
   },
   {
@@ -7508,9 +7284,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:16.142652Z",
-    "note": "known username: blocked. Fur Affinity refused the request (403)."
+    "note": "could not be checked: Fur Affinity refused the request (403)."
    }
   },
   {
@@ -7544,9 +7320,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:16.274729Z",
-    "note": "known username: blocked. furaffinity refused the request (403)."
+    "note": "could not be checked: furaffinity refused the request (403)."
    }
   },
   {
@@ -7720,9 +7496,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:17.167125Z",
-    "note": "known username: blocked. GameFAQs refused the request (403)."
+    "note": "could not be checked: GameFAQs refused the request (403)."
    }
   },
   {
@@ -7755,9 +7531,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:50.350902Z",
-    "note": "known username: blocked. Gamespot refused the request (403)."
+    "note": "could not be checked: Gamespot refused the request (403)."
    }
   },
   {
@@ -7899,9 +7675,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:50.445186Z",
-    "note": "known username: blocked. gem.wiki refused the request (403)."
+    "note": "could not be checked: gem.wiki refused the request (403)."
    }
   },
   {
@@ -7937,9 +7713,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:50.352429Z",
-    "note": "known username: blocked. genglobal.org refused the request (403)."
+    "note": "could not be checked: genglobal.org refused the request (403)."
    }
   },
   {
@@ -7972,9 +7748,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:50.333900Z",
-    "note": "known username: blocked. Genius (Artists) refused the request (403)."
+    "note": "could not be checked: Genius (Artists) refused the request (403)."
    }
   },
   {
@@ -8007,9 +7783,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:33:50.366244Z",
-    "note": "known username: blocked. Genius (Users) refused the request (403)."
+    "note": "could not be checked: Genius (Users) refused the request (403)."
    }
   },
   {
@@ -8077,9 +7853,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:19.722346Z",
-    "note": "known username: blocked. Gesundheitsfrage refused the request (403)."
+    "note": "could not be checked: Gesundheitsfrage refused the request (403)."
    }
   },
   {
@@ -8147,9 +7923,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:41:58.937608Z",
-    "note": "known username: blocked. Giant Bomb refused the request (403)."
+    "note": "could not be checked: Giant Bomb refused the request (403)."
    }
   },
   {
@@ -8364,9 +8140,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:22.388434Z",
-    "note": "known username: blocked. gizchina.com answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -8440,41 +8216,6 @@
    "health": {
     "state": "verified",
     "checked_at": "2026-12-18T01:37:24.142678Z",
-    "note": "known username found, random username not found"
-   }
-  },
-  {
-   "id": "gloria-tv",
-   "name": "gloria.tv",
-   "category": "social",
-   "profile_url": "https://gloria.tv/{username}",
-   "probe": null,
-   "username_regex": null,
-   "found": {
-    "status": [
-     200
-    ],
-    "body_any": [],
-    "body_none": []
-   },
-   "missing": {
-    "status": [
-     404,
-     410
-    ],
-    "body_any": [],
-    "body_none": []
-   },
-   "blocked_body_any": [],
-   "known_username": "blue",
-   "source": {
-    "project": "maigret",
-    "license": "MIT",
-    "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
-   },
-   "health": {
-    "state": "verified",
-    "checked_at": "2026-12-18T01:37:25.625224Z",
     "note": "known username found, random username not found"
    }
   },
@@ -8707,42 +8448,6 @@
    }
   },
   {
-   "id": "google-play",
-   "name": "Google Play",
-   "category": "other",
-   "profile_url": "https://play.google.com/store/apps/developer?id={username}",
-   "probe": null,
-   "username_regex": null,
-   "found": {
-    "status": [
-     200
-    ],
-    "body_any": [],
-    "body_none": [
-     "the requested URL was not found on this server"
-    ]
-   },
-   "missing": {
-    "status": [],
-    "body_any": [
-     "the requested URL was not found on this server"
-    ],
-    "body_none": []
-   },
-   "blocked_body_any": [],
-   "known_username": "GitHub",
-   "source": {
-    "project": "sherlock",
-    "license": "MIT",
-    "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
-   },
-   "health": {
-    "state": "verified",
-    "checked_at": "2026-12-18T01:37:27.977700Z",
-    "note": "known username found, random username not found"
-   }
-  },
-  {
    "id": "googleplaystore",
    "name": "GooglePlayStore",
    "category": "apps",
@@ -8849,9 +8554,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:29.114755Z",
-    "note": "known username: blocked. Grailed answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -8884,9 +8589,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:28.778725Z",
-    "note": "known username: blocked. grassrootsmotorsports.com refused the request (403)."
+    "note": "could not be checked: grassrootsmotorsports.com refused the request (403)."
    }
   },
   {
@@ -9000,9 +8705,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:30.048998Z",
-    "note": "known username: blocked. Guru refused the request (403)."
+    "note": "could not be checked: Guru refused the request (403)."
    }
   },
   {
@@ -9035,9 +8740,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:29.714015Z",
-    "note": "known username: blocked. Gutefrage refused the request (403)."
+    "note": "could not be checked: Gutefrage refused the request (403)."
    }
   },
   {
@@ -9073,44 +8778,6 @@
     "state": "verified",
     "checked_at": "2026-12-18T01:37:31.162125Z",
     "note": "known username found, random username not found"
-   }
-  },
-  {
-   "id": "hack-md",
-   "name": "Hack MD",
-   "category": "coding",
-   "profile_url": "https://hackmd.io/@{username}",
-   "probe": null,
-   "username_regex": null,
-   "found": {
-    "status": [
-     200
-    ],
-    "body_any": [
-     " - HackMD</title>"
-    ],
-    "body_none": [
-     "<title>404 Not Found - HackMD</title>"
-    ]
-   },
-   "missing": {
-    "status": [],
-    "body_any": [
-     "<title>404 Not Found - HackMD</title>"
-    ],
-    "body_none": []
-   },
-   "blocked_body_any": [],
-   "known_username": "blue",
-   "source": {
-    "project": "maigret",
-    "license": "MIT",
-    "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
-   },
-   "health": {
-    "state": "failed",
-    "checked_at": "2026-12-18T01:37:32.073018Z",
-    "note": "known username: unknown. Hack MD answered with neither signal (status 200); cannot tell."
    }
   },
   {
@@ -9179,9 +8846,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:31.226873Z",
-    "note": "known username: blocked. HackenProof (Hackers) answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -9405,9 +9072,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:33.268165Z",
-    "note": "known username: blocked. HackerSploit answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -9511,9 +9178,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:34:07.260647Z",
-    "note": "known username: blocked. Hackster refused the request (403)."
+    "note": "could not be checked: Hackster refused the request (403)."
    }
   },
   {
@@ -9581,9 +9248,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:34:20.787477Z",
-    "note": "known username: blocked. scholar.harvard.edu answered 503 after 2 retries."
+    "note": "could not be checked: scholar.harvard.edu answered 503 after 2 retries."
    }
   },
   {
@@ -9663,9 +9330,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:34:08.376467Z",
-    "note": "known username: blocked. Hive Blog refused the request (403)."
+    "note": "could not be checked: Hive Blog refused the request (403)."
    }
   },
   {
@@ -9698,9 +9365,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:34:07.269859Z",
-    "note": "known username: blocked. Hoobly refused the request (403)."
+    "note": "could not be checked: Hoobly refused the request (403)."
    }
   },
   {
@@ -9733,44 +9400,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:34:06.445176Z",
-    "note": "known username: blocked. Hot UKdeals answered with a bot-protection page."
-   }
-  },
-  {
-   "id": "hotukdeals",
-   "name": "HotUKdeals",
-   "category": "other",
-   "profile_url": "https://www.hotukdeals.com/profile/{username}",
-   "probe": null,
-   "username_regex": null,
-   "found": {
-    "status": [
-     200
-    ],
-    "body_any": [],
-    "body_none": []
-   },
-   "missing": {
-    "status": [
-     404,
-     410
-    ],
-    "body_any": [],
-    "body_none": []
-   },
-   "blocked_body_any": [],
-   "known_username": "Blue",
-   "source": {
-    "project": "sherlock",
-    "license": "MIT",
-    "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
-   },
-   "health": {
-    "state": "failed",
-    "checked_at": "2026-12-18T01:34:06.930988Z",
-    "note": "known username: blocked. HotUKdeals answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -9945,9 +9577,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:34:08.035841Z",
-    "note": "known username: blocked. Hugging Face answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -10020,9 +9652,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:34:11.182472Z",
-    "note": "known username: blocked. hunting refused the request (403)."
+    "note": "could not be checked: hunting refused the request (403)."
    }
   },
   {
@@ -10545,9 +10177,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:34:10.419790Z",
-    "note": "known username: blocked. infoq.com answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -10619,9 +10251,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:34:10.258423Z",
-    "note": "known username: blocked. Instagram refused the request (403)."
+    "note": "could not be checked: Instagram refused the request (403)."
    }
   },
   {
@@ -10884,44 +10516,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:34:11.528256Z",
-    "note": "known username: blocked. IRC-Galleria refused the request (403)."
-   }
-  },
-  {
-   "id": "irecommend",
-   "name": "irecommend",
-   "category": "other",
-   "profile_url": "https://irecommend.ru/users/{username}",
-   "probe": null,
-   "username_regex": null,
-   "found": {
-    "status": [
-     200
-    ],
-    "body_any": [],
-    "body_none": []
-   },
-   "missing": {
-    "status": [
-     404,
-     410
-    ],
-    "body_any": [],
-    "body_none": []
-   },
-   "blocked_body_any": [],
-   "known_username": "blue",
-   "source": {
-    "project": "sherlock",
-    "license": "MIT",
-    "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
-   },
-   "health": {
-    "state": "failed",
-    "checked_at": "2026-12-18T01:34:12.362214Z",
-    "note": "known username: unknown. irecommend answered with neither signal (status 521); cannot tell."
+    "note": "could not be checked: IRC-Galleria refused the request (403)."
    }
   },
   {
@@ -11029,9 +10626,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:34:12.533480Z",
-    "note": "known username: blocked. iStock refused the request (403)."
+    "note": "could not be checked: iStock refused the request (403)."
    }
   },
   {
@@ -11207,9 +10804,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:34:13.517270Z",
-    "note": "known username: blocked. Jellyfin Weblate refused the request (403)."
+    "note": "could not be checked: Jellyfin Weblate refused the request (403)."
    }
   },
   {
@@ -11246,9 +10843,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:34:13.361170Z",
-    "note": "known username: blocked. jeuxvideo refused the request (403)."
+    "note": "could not be checked: jeuxvideo refused the request (403)."
    }
   },
   {
@@ -11316,9 +10913,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:34:13.518857Z",
-    "note": "known username: blocked. Jimdo refused the request (403)."
+    "note": "could not be checked: Jimdo refused the request (403)."
    }
   },
   {
@@ -11574,9 +11171,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:34:22.829342Z",
-    "note": "known username: blocked. www.kaskus.co.id answered 429 after 2 retries."
+    "note": "could not be checked: www.kaskus.co.id answered 429 after 2 retries."
    }
   },
   {
@@ -11770,9 +11367,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:34:15.816989Z",
-    "note": "known username: blocked. kofi refused the request (403)."
+    "note": "could not be checked: kofi refused the request (403)."
    }
   },
   {
@@ -11841,9 +11438,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:34:16.130647Z",
-    "note": "known username: blocked. kvraudio.com/forum refused the request (403)."
+    "note": "could not be checked: kvraudio.com/forum refused the request (403)."
    }
   },
   {
@@ -12019,9 +11616,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:34:17.166816Z",
-    "note": "known username: blocked. laravel.io/forum answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -12452,9 +12049,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:34:18.808678Z",
-    "note": "known username: blocked. Letterboxd refused the request (403)."
+    "note": "could not be checked: Letterboxd refused the request (403)."
    }
   },
   {
@@ -12537,9 +12134,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:34:18.973297Z",
-    "note": "known username: blocked. Lichess refused the request (403)."
+    "note": "could not be checked: Lichess refused the request (403)."
    }
   },
   {
@@ -12616,42 +12213,6 @@
    }
   },
   {
-   "id": "linktree",
-   "name": "Linktree",
-   "category": "other",
-   "profile_url": "https://linktr.ee/{username}",
-   "probe": null,
-   "username_regex": "^[\\w\\.]{2,30}$",
-   "found": {
-    "status": [
-     200
-    ],
-    "body_any": [],
-    "body_none": [
-     "\"statusCode\":404"
-    ]
-   },
-   "missing": {
-    "status": [],
-    "body_any": [
-     "\"statusCode\":404"
-    ],
-    "body_none": []
-   },
-   "blocked_body_any": [],
-   "known_username": "anne",
-   "source": {
-    "project": "sherlock",
-    "license": "MIT",
-    "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
-   },
-   "health": {
-    "state": "verified",
-    "checked_at": "2026-12-18T01:34:22.211306Z",
-    "note": "known username found, random username not found"
-   }
-  },
-  {
    "id": "linuxfr",
    "name": "Linuxfr",
    "category": "tech",
@@ -12683,41 +12244,6 @@
    "health": {
     "state": "verified",
     "checked_at": "2026-12-18T01:34:20.728595Z",
-    "note": "known username found, random username not found"
-   }
-  },
-  {
-   "id": "linuxfr-org",
-   "name": "LinuxFR.org",
-   "category": "other",
-   "profile_url": "https://linuxfr.org/users/{username}",
-   "probe": null,
-   "username_regex": null,
-   "found": {
-    "status": [
-     200
-    ],
-    "body_any": [],
-    "body_none": []
-   },
-   "missing": {
-    "status": [
-     404,
-     410
-    ],
-    "body_any": [],
-    "body_none": []
-   },
-   "blocked_body_any": [],
-   "known_username": "pylapp",
-   "source": {
-    "project": "sherlock",
-    "license": "MIT",
-    "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
-   },
-   "health": {
-    "state": "verified",
-    "checked_at": "2026-12-18T01:34:20.725548Z",
     "note": "known username found, random username not found"
    }
   },
@@ -12758,9 +12284,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:34:19.410381Z",
-    "note": "known username: blocked. Listal refused the request (403)."
+    "note": "could not be checked: Listal refused the request (403)."
    }
   },
   {
@@ -12945,9 +12471,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:34:20.729117Z",
-    "note": "known username: blocked. lnk.bio refused the request (403)."
+    "note": "could not be checked: lnk.bio refused the request (403)."
    }
   },
   {
@@ -13462,9 +12988,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:34:24.268879Z",
-    "note": "random username: blocked. Medium answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -13679,9 +13205,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:34:26.294435Z",
-    "note": "known username: blocked. Metacritic answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -13879,9 +13405,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:34:26.294435Z",
-    "note": "known username: blocked. Mix answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -13991,9 +13517,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:34:25.384179Z",
-    "note": "known username: blocked. MMORPG Forum refused the request (403)."
+    "note": "could not be checked: MMORPG Forum refused the request (403)."
    }
   },
   {
@@ -14135,9 +13661,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:34:26.646502Z",
-    "note": "known username: blocked. Motorradfrage refused the request (403)."
+    "note": "could not be checked: Motorradfrage refused the request (403)."
    }
   },
   {
@@ -14177,9 +13703,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:34:26.273321Z",
-    "note": "known username: blocked. Mouthshut refused the request (403)."
+    "note": "could not be checked: Mouthshut refused the request (403)."
    }
   },
   {
@@ -14317,9 +13843,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:34:27.851353Z",
-    "note": "known username: blocked. MuseScore refused the request (403)."
+    "note": "could not be checked: MuseScore refused the request (403)."
    }
   },
   {
@@ -14458,9 +13984,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:34:27.935491Z",
-    "note": "known username: blocked. Mydramalist refused the request (403)."
+    "note": "could not be checked: Mydramalist refused the request (403)."
    }
   },
   {
@@ -14496,9 +14022,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:48.161165Z",
-    "note": "known username: blocked. Myinstants refused the request (403)."
+    "note": "could not be checked: Myinstants refused the request (403)."
    }
   },
   {
@@ -14531,9 +14057,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:34:27.871448Z",
-    "note": "known username: blocked. MyMiniFactory refused the request (403)."
+    "note": "could not be checked: MyMiniFactory refused the request (403)."
    }
   },
   {
@@ -14724,9 +14250,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:50.813409Z",
-    "note": "known username: blocked. N4g answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -14794,9 +14320,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:51.081053Z",
-    "note": "known username: blocked. nairaland.com refused the request (403)."
+    "note": "could not be checked: nairaland.com refused the request (403)."
    }
   },
   {
@@ -14829,9 +14355,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:51.554875Z",
-    "note": "known username: blocked. Namuwiki refused the request (403)."
+    "note": "could not be checked: Namuwiki refused the request (403)."
    }
   },
   {
@@ -14865,9 +14391,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:51.435943Z",
-    "note": "known username: blocked. NationStates Nation refused the request (403)."
+    "note": "could not be checked: NationStates Nation refused the request (403)."
    }
   },
   {
@@ -14901,9 +14427,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:51.574097Z",
-    "note": "known username: blocked. NationStates Region refused the request (403)."
+    "note": "could not be checked: NationStates Region refused the request (403)."
    }
   },
   {
@@ -15041,9 +14567,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:56.755911Z",
-    "note": "known username: blocked. Newgrounds refused the request (403)."
+    "note": "could not be checked: Newgrounds refused the request (403)."
    }
   },
   {
@@ -15114,9 +14640,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:56.111229Z",
-    "note": "known username: blocked. Nextcloud Forum refused the request (403)."
+    "note": "could not be checked: Nextcloud Forum refused the request (403)."
    }
   },
   {
@@ -15149,9 +14675,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:56.758959Z",
-    "note": "known username: blocked. NICommunityForum answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -15265,9 +14791,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:57.171525Z",
-    "note": "known username: blocked. NintendoLife refused the request (403)."
+    "note": "could not be checked: NintendoLife refused the request (403)."
    }
   },
   {
@@ -15301,9 +14827,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:57.581041Z",
-    "note": "known username: blocked. NitroType refused the request (403)."
+    "note": "could not be checked: NitroType refused the request (403)."
    }
   },
   {
@@ -15373,41 +14899,6 @@
    "health": {
     "state": "verified",
     "checked_at": "2026-12-18T01:38:00.344675Z",
-    "note": "known username found, random username not found"
-   }
-  },
-  {
-   "id": "nnru",
-   "name": "nnRU",
-   "category": "other",
-   "profile_url": "https://{username}.www.nn.ru/",
-   "probe": null,
-   "username_regex": "^[\\w@-]+?$",
-   "found": {
-    "status": [
-     200
-    ],
-    "body_any": [],
-    "body_none": []
-   },
-   "missing": {
-    "status": [
-     404,
-     410
-    ],
-    "body_any": [],
-    "body_none": []
-   },
-   "blocked_body_any": [],
-   "known_username": "blue",
-   "source": {
-    "project": "sherlock",
-    "license": "MIT",
-    "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
-   },
-   "health": {
-    "state": "verified",
-    "checked_at": "2026-12-18T01:38:00.384419Z",
     "note": "known username found, random username not found"
    }
   },
@@ -15522,9 +15013,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:37:59.773660Z",
-    "note": "known username: blocked. note answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -15745,45 +15236,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:38:08.133601Z",
-    "note": "known username: blocked. observablehq.com answered 429 after 2 retries."
-   }
-  },
-  {
-   "id": "observablehq",
-   "name": "ObservableHQ",
-   "category": "other",
-   "profile_url": "https://observablehq.com/@{username}",
-   "probe": null,
-   "username_regex": null,
-   "found": {
-    "status": [
-     200
-    ],
-    "body_any": [],
-    "body_none": [
-     "Page not found"
-    ]
-   },
-   "missing": {
-    "status": [],
-    "body_any": [
-     "Page not found"
-    ],
-    "body_none": []
-   },
-   "blocked_body_any": [],
-   "known_username": "mbostock",
-   "source": {
-    "project": "sherlock",
-    "license": "MIT",
-    "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
-   },
-   "health": {
-    "state": "failed",
-    "checked_at": "2026-12-18T01:38:07.989583Z",
-    "note": "known username: blocked. observablehq.com answered 429 after 2 retries."
+    "note": "could not be checked: observablehq.com answered 429 after 2 retries."
    }
   },
   {
@@ -15934,41 +15389,6 @@
    }
   },
   {
-   "id": "open-collective",
-   "name": "Open Collective",
-   "category": "other",
-   "profile_url": "https://opencollective.com/{username}",
-   "probe": null,
-   "username_regex": null,
-   "found": {
-    "status": [
-     200
-    ],
-    "body_any": [],
-    "body_none": []
-   },
-   "missing": {
-    "status": [
-     404,
-     410
-    ],
-    "body_any": [],
-    "body_none": []
-   },
-   "blocked_body_any": [],
-   "known_username": "sindresorhus",
-   "source": {
-    "project": "sherlock",
-    "license": "MIT",
-    "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
-   },
-   "health": {
-    "state": "verified",
-    "checked_at": "2026-12-18T01:38:07.974096Z",
-    "note": "known username found, random username not found"
-   }
-  },
-  {
    "id": "open-game-art",
    "name": "Open Game Art",
    "category": "art",
@@ -16037,41 +15457,6 @@
    "health": {
     "state": "verified",
     "checked_at": "2026-12-18T01:38:09.734608Z",
-    "note": "known username found, random username not found"
-   }
-  },
-  {
-   "id": "opengameart",
-   "name": "OpenGameArt",
-   "category": "other",
-   "profile_url": "https://opengameart.org/users/{username}",
-   "probe": null,
-   "username_regex": null,
-   "found": {
-    "status": [
-     200
-    ],
-    "body_any": [],
-    "body_none": []
-   },
-   "missing": {
-    "status": [
-     404,
-     410
-    ],
-    "body_any": [],
-    "body_none": []
-   },
-   "blocked_body_any": [],
-   "known_username": "ski",
-   "source": {
-    "project": "sherlock",
-    "license": "MIT",
-    "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
-   },
-   "health": {
-    "state": "verified",
-    "checked_at": "2026-12-18T01:38:09.548901Z",
     "note": "known username found, random username not found"
    }
   },
@@ -16212,9 +15597,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:42:16.693514Z",
-    "note": "known username: blocked. Oper answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -16539,9 +15924,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:38:14.882543Z",
-    "note": "known username: blocked. paperblog.fr answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -16651,9 +16036,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:38:15.731873Z",
-    "note": "known username: blocked. Partyflock refused the request (403)."
+    "note": "could not be checked: Partyflock refused the request (403)."
    }
   },
   {
@@ -16947,9 +16332,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:38:18.092998Z",
-    "note": "known username: blocked. Pepperdeals refused the request (403)."
+    "note": "could not be checked: Pepperdeals refused the request (403)."
    }
   },
   {
@@ -16982,9 +16367,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:34:52.006848Z",
-    "note": "known username: blocked. PepperealsUS refused the request (403)."
+    "note": "could not be checked: PepperealsUS refused the request (403)."
    }
   },
   {
@@ -17017,9 +16402,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:34:51.999127Z",
-    "note": "known username: blocked. PepperNL refused the request (403)."
+    "note": "could not be checked: PepperNL refused the request (403)."
    }
   },
   {
@@ -17052,9 +16437,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:38:18.422018Z",
-    "note": "known username: blocked. PepperPL refused the request (403)."
+    "note": "could not be checked: PepperPL refused the request (403)."
    }
   },
   {
@@ -17122,9 +16507,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:38:19.800106Z",
-    "note": "known username: blocked. phatwalletforums.com answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -17194,9 +16579,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:38:25.371903Z",
-    "note": "known username: blocked. Physicsforums refused the request (403)."
+    "note": "could not be checked: Physicsforums refused the request (403)."
    }
   },
   {
@@ -17344,9 +16729,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:38:22.348784Z",
-    "note": "known username: blocked. Pinkbike refused the request (403)."
+    "note": "could not be checked: Pinkbike refused the request (403)."
    }
   },
   {
@@ -17452,9 +16837,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:38:25.112170Z",
-    "note": "known username: blocked. pixelfed.social answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -17486,44 +16871,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:38:25.065542Z",
-    "note": "known username: blocked. Platzi answered with a bot-protection page."
-   }
-  },
-  {
-   "id": "playstore",
-   "name": "PlayStore",
-   "category": "other",
-   "profile_url": "https://play.google.com/store/apps/developer?id={username}",
-   "probe": null,
-   "username_regex": null,
-   "found": {
-    "status": [
-     200
-    ],
-    "body_any": [],
-    "body_none": []
-   },
-   "missing": {
-    "status": [
-     404,
-     410
-    ],
-    "body_any": [],
-    "body_none": []
-   },
-   "blocked_body_any": [],
-   "known_username": "Facebook",
-   "source": {
-    "project": "sherlock",
-    "license": "MIT",
-    "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
-   },
-   "health": {
-    "state": "failed",
-    "checked_at": "2026-12-18T01:38:25.371903Z",
-    "note": "known username: not_found. PlayStore answered with its missing signal."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -17665,9 +17015,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:38:26.226415Z",
-    "note": "known username: blocked. Pokecommunity refused the request (403)."
+    "note": "could not be checked: Pokecommunity refused the request (403)."
    }
   },
   {
@@ -17925,9 +17275,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:38:28.539240Z",
-    "note": "known username: blocked. Preisjaeger refused the request (403)."
+    "note": "could not be checked: Preisjaeger refused the request (403)."
    }
   },
   {
@@ -17963,9 +17313,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:38:28.733852Z",
-    "note": "known username: blocked. ProductHunt refused the request (403)."
+    "note": "could not be checked: ProductHunt refused the request (403)."
    }
   },
   {
@@ -18047,9 +17397,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:38:35.419835Z",
-    "note": "known username: blocked. prog.hu answered 429 after 2 retries."
+    "note": "could not be checked: prog.hu answered 429 after 2 retries."
    }
   },
   {
@@ -18083,9 +17433,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:38:30.045402Z",
-    "note": "known username: blocked. programming.dev answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -18118,9 +17468,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:38:30.313718Z",
-    "note": "known username: blocked. Promodescuentos refused the request (403)."
+    "note": "could not be checked: Promodescuentos refused the request (403)."
    }
   },
   {
@@ -18188,9 +17538,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:38:31.051914Z",
-    "note": "known username: blocked. Pronouns.page answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -18266,9 +17616,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:35:06.733493Z",
-    "note": "known username: blocked. PSNProfiles.com refused the request (403)."
+    "note": "could not be checked: PSNProfiles.com refused the request (403)."
    }
   },
   {
@@ -18526,9 +17876,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:38:34.486987Z",
-    "note": "known username: blocked. Rajce.net refused the request (403)."
+    "note": "could not be checked: Rajce.net refused the request (403)."
    }
   },
   {
@@ -18638,9 +17988,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:38:35.019086Z",
-    "note": "known username: blocked. Rate Your Music refused the request (403)."
+    "note": "could not be checked: Rate Your Music refused the request (403)."
    }
   },
   {
@@ -18744,9 +18094,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:35:11.847007Z",
-    "note": "known username: blocked. Realmeye answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -18779,9 +18129,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:35:10.737262Z",
-    "note": "known username: blocked. Redbubble refused the request (403)."
+    "note": "could not be checked: Redbubble refused the request (403)."
    }
   },
   {
@@ -18814,9 +18164,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:35:11.196579Z",
-    "note": "known username: blocked. Reisefrage refused the request (403)."
+    "note": "could not be checked: Reisefrage refused the request (403)."
    }
   },
   {
@@ -18849,44 +18199,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:35:12.597959Z",
-    "note": "known username: blocked. Replit answered with a bot-protection page."
-   }
-  },
-  {
-   "id": "replit-com",
-   "name": "Replit.com",
-   "category": "other",
-   "profile_url": "https://replit.com/@{username}",
-   "probe": null,
-   "username_regex": null,
-   "found": {
-    "status": [
-     200
-    ],
-    "body_any": [],
-    "body_none": []
-   },
-   "missing": {
-    "status": [
-     404,
-     410
-    ],
-    "body_any": [],
-    "body_none": []
-   },
-   "blocked_body_any": [],
-   "known_username": "blue",
-   "source": {
-    "project": "sherlock",
-    "license": "MIT",
-    "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
-   },
-   "health": {
-    "state": "failed",
-    "checked_at": "2026-12-18T01:35:13.265884Z",
-    "note": "known username: blocked. Replit.com answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -18926,9 +18241,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:35:11.191968Z",
-    "note": "known username: blocked. ResearchGate refused the request (403)."
+    "note": "could not be checked: ResearchGate refused the request (403)."
    }
   },
   {
@@ -19290,9 +18605,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:35:13.268968Z",
-    "note": "known username: blocked. Rumble refused the request (403)."
+    "note": "could not be checked: Rumble refused the request (403)."
    }
   },
   {
@@ -19622,41 +18937,6 @@
    }
   },
   {
-   "id": "sessionize",
-   "name": "sessionize",
-   "category": "other",
-   "profile_url": "https://sessionize.com/{username}",
-   "probe": null,
-   "username_regex": null,
-   "found": {
-    "status": [
-     200
-    ],
-    "body_any": [],
-    "body_none": []
-   },
-   "missing": {
-    "status": [
-     404,
-     410
-    ],
-    "body_any": [],
-    "body_none": []
-   },
-   "blocked_body_any": [],
-   "known_username": "jason-mayes",
-   "source": {
-    "project": "sherlock",
-    "license": "MIT",
-    "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
-   },
-   "health": {
-    "state": "verified",
-    "checked_at": "2026-12-18T01:35:14.159990Z",
-    "note": "known username found, random username not found"
-   }
-  },
-  {
    "id": "sessionize-com",
    "name": "sessionize.com",
    "category": "business",
@@ -19904,9 +19184,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:35:15.522649Z",
-    "note": "known username: blocked. Slack refused the request (403)."
+    "note": "could not be checked: Slack refused the request (403)."
    }
   },
   {
@@ -19939,9 +19219,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:35:15.874904Z",
-    "note": "known username: blocked. Slant refused the request (403)."
+    "note": "could not be checked: Slant refused the request (403)."
    }
   },
   {
@@ -19975,9 +19255,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:35:17.859828Z",
-    "note": "known username: blocked. Slashdot answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -20164,9 +19444,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:35:16.396149Z",
-    "note": "known username: blocked. Smule refused the request (403)."
+    "note": "could not be checked: Smule refused the request (403)."
    }
   },
   {
@@ -20530,9 +19810,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:35:18.187865Z",
-    "note": "known username: blocked. Speakerdeck answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -20565,9 +19845,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:42:20.778272Z",
-    "note": "known username: blocked. Speedrun.com refused the request (403)."
+    "note": "could not be checked: Speedrun.com refused the request (403)."
    }
   },
   {
@@ -20670,9 +19950,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:35:18.671074Z",
-    "note": "known username: blocked. Splice answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -20740,9 +20020,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:35:18.693443Z",
-    "note": "known username: blocked. Sporcle refused the request (403)."
+    "note": "could not be checked: Sporcle refused the request (403)."
    }
   },
   {
@@ -20775,9 +20055,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:35:20.228080Z",
-    "note": "known username: blocked. Sportlerfrage refused the request (403)."
+    "note": "could not be checked: Sportlerfrage refused the request (403)."
    }
   },
   {
@@ -21072,78 +20352,6 @@
    }
   },
   {
-   "id": "steam-community-group",
-   "name": "Steam Community (Group)",
-   "category": "other",
-   "profile_url": "https://steamcommunity.com/groups/{username}",
-   "probe": null,
-   "username_regex": null,
-   "found": {
-    "status": [
-     200
-    ],
-    "body_any": [],
-    "body_none": [
-     "No group could be retrieved for the given URL"
-    ]
-   },
-   "missing": {
-    "status": [],
-    "body_any": [
-     "No group could be retrieved for the given URL"
-    ],
-    "body_none": []
-   },
-   "blocked_body_any": [],
-   "known_username": "blue",
-   "source": {
-    "project": "sherlock",
-    "license": "MIT",
-    "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
-   },
-   "health": {
-    "state": "verified",
-    "checked_at": "2026-12-18T01:35:22.227079Z",
-    "note": "known username found, random username not found"
-   }
-  },
-  {
-   "id": "steam-community-user",
-   "name": "Steam Community (User)",
-   "category": "other",
-   "profile_url": "https://steamcommunity.com/id/{username}/",
-   "probe": null,
-   "username_regex": null,
-   "found": {
-    "status": [
-     200
-    ],
-    "body_any": [],
-    "body_none": [
-     "The specified profile could not be found"
-    ]
-   },
-   "missing": {
-    "status": [],
-    "body_any": [
-     "The specified profile could not be found"
-    ],
-    "body_none": []
-   },
-   "blocked_body_any": [],
-   "known_username": "blue",
-   "source": {
-    "project": "sherlock",
-    "license": "MIT",
-    "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
-   },
-   "health": {
-    "state": "verified",
-    "checked_at": "2026-12-18T01:35:21.880826Z",
-    "note": "known username found, random username not found"
-   }
-  },
-  {
    "id": "steam-group",
    "name": "Steam (Group)",
    "category": "gaming",
@@ -21212,9 +20420,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:35:20.468544Z",
-    "note": "known username: blocked. Steamidfinder refused the request (403)."
+    "note": "could not be checked: Steamidfinder refused the request (403)."
    }
   },
   {
@@ -21251,9 +20459,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:35:22.245827Z",
-    "note": "known username: blocked. Steemit answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -21510,9 +20718,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:42:22.381663Z",
-    "note": "known username: blocked. Suomi24 answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -21841,9 +21049,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:35:23.906983Z",
-    "note": "known username: blocked. Tellonym.me refused the request (403)."
+    "note": "could not be checked: Tellonym.me refused the request (403)."
    }
   },
   {
@@ -22060,9 +21268,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:35:24.933932Z",
-    "note": "known username: blocked. ThemeForest refused the request (403)."
+    "note": "could not be checked: ThemeForest refused the request (403)."
    }
   },
   {
@@ -22272,9 +21480,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:35:25.646972Z",
-    "note": "known username: blocked. Tiendanube refused the request (403)."
+    "note": "could not be checked: Tiendanube refused the request (403)."
    }
   },
   {
@@ -22456,9 +21664,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:35:26.568841Z",
-    "note": "known username: blocked. Topmate refused the request (403)."
+    "note": "could not be checked: Topmate refused the request (403)."
    }
   },
   {
@@ -22561,9 +21769,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:42:23.254406Z",
-    "note": "known username: blocked. Trakt refused the request (403)."
+    "note": "could not be checked: Trakt refused the request (403)."
    }
   },
   {
@@ -22634,41 +21842,6 @@
    "health": {
     "state": "verified",
     "checked_at": "2026-12-18T01:38:43.548050Z",
-    "note": "known username found, random username not found"
-   }
-  },
-  {
-   "id": "trashboxru",
-   "name": "TrashboxRU",
-   "category": "other",
-   "profile_url": "https://trashbox.ru/users/{username}",
-   "probe": null,
-   "username_regex": "^[A-Za-z0-9_-]{3,16}$",
-   "found": {
-    "status": [
-     200
-    ],
-    "body_any": [],
-    "body_none": []
-   },
-   "missing": {
-    "status": [
-     404,
-     410
-    ],
-    "body_any": [],
-    "body_none": []
-   },
-   "blocked_body_any": [],
-   "known_username": "blue",
-   "source": {
-    "project": "sherlock",
-    "license": "MIT",
-    "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
-   },
-   "health": {
-    "state": "verified",
-    "checked_at": "2026-12-18T01:38:45.147094Z",
     "note": "known username found, random username not found"
    }
   },
@@ -22921,9 +22094,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:38:51.729373Z",
-    "note": "known username: blocked. tryhackme.com answered 429 after 2 retries."
+    "note": "could not be checked: tryhackme.com answered 429 after 2 retries."
    }
   },
   {
@@ -23071,9 +22244,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:35:29.094307Z",
-    "note": "known username: blocked. TVTropes refused the request (403)."
+    "note": "could not be checked: TVTropes refused the request (403)."
    }
   },
   {
@@ -23145,9 +22318,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:35:29.865341Z",
-    "note": "known username: blocked. Twitch answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -23223,9 +22396,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:35:30.830591Z",
-    "note": "known username: blocked. Typeracer refused the request (403)."
+    "note": "could not be checked: Typeracer refused the request (403)."
    }
   },
   {
@@ -23258,9 +22431,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:42:24.276943Z",
-    "note": "known username: blocked. Ultimate-Guitar answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -23293,9 +22466,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:35:30.821692Z",
-    "note": "known username: blocked. Unsplash refused the request (403)."
+    "note": "could not be checked: Unsplash refused the request (403)."
    }
   },
   {
@@ -23505,9 +22678,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:38:50.552619Z",
-    "note": "known username: blocked. Vero answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -23724,9 +22897,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:38:52.432864Z",
-    "note": "known username: blocked. Vimeo answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -23837,9 +23010,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:38:53.672209Z",
-    "note": "known username: blocked. Vjudge answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -23942,9 +23115,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:38:54.326613Z",
-    "note": "known username: blocked. VSCO refused the request (403)."
+    "note": "could not be checked: VSCO refused the request (403)."
    }
   },
   {
@@ -24161,9 +23334,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:38:59.263072Z",
-    "note": "known username: blocked. Wattpad answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -24273,9 +23446,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:38:57.829121Z",
-    "note": "known username: blocked. Weblancer refused the request (403)."
+    "note": "could not be checked: Weblancer refused the request (403)."
    }
   },
   {
@@ -24308,9 +23481,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:38:58.229273Z",
-    "note": "known username: blocked. Weblate refused the request (403)."
+    "note": "could not be checked: Weblate refused the request (403)."
    }
   },
   {
@@ -24571,9 +23744,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:39:01.101021Z",
-    "note": "known username: blocked. Wikipedia refused the request (403)."
+    "note": "could not be checked: Wikipedia refused the request (403)."
    }
   },
   {
@@ -24606,9 +23779,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:39:02.824443Z",
-    "note": "known username: blocked. wikireality.ru answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {
@@ -24642,9 +23815,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:39:02.150972Z",
-    "note": "known username: blocked. Windowsforum refused the request (403)."
+    "note": "could not be checked: Windowsforum refused the request (403)."
    }
   },
   {
@@ -24972,9 +24145,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:39:07.612097Z",
-    "note": "known username: blocked. Wowhead refused the request (403)."
+    "note": "could not be checked: Wowhead refused the request (403)."
    }
   },
   {
@@ -25147,9 +24320,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:39:11.420897Z",
-    "note": "known username: blocked. Xbox Gamertag refused the request (403)."
+    "note": "could not be checked: Xbox Gamertag refused the request (403)."
    }
   },
   {
@@ -25301,9 +24474,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:35:52.330984Z",
-    "note": "known username: blocked. YouPic refused the request (403)."
+    "note": "could not be checked: YouPic refused the request (403)."
    }
   },
   {
@@ -25443,9 +24616,9 @@
     "commit": "8d04b636979db6f0895c16e2526e7e21f0184526"
    },
    "health": {
-    "state": "failed",
+    "state": "unverified",
     "checked_at": "2026-12-18T01:35:54.539813Z",
-    "note": "known username: blocked. znanylekarz.pl answered with a bot-protection page."
+    "note": "needs a recheck: the earlier bot-page result came from a marker that also matches normal pages"
    }
   },
   {

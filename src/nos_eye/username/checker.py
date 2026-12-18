@@ -38,11 +38,12 @@ TIMEOUT = 15.0
 MAX_BYTES = 2 * 1024 * 1024
 BLOCKED_STATUSES = frozenset({403, 429})
 
-# Text that only bot-protection and challenge pages contain.
+# Text that only bot-protection and challenge pages contain. Script paths that
+# Cloudflare and AWS WAF also add to ordinary pages (/cdn-cgi/challenge-platform/,
+# token.awswaf.com) are left out, because they would mark real profiles as blocked.
 BOT_PAGE_MARKERS = (
     "<title>Just a moment...</title>",
     "cf-browser-verification",
-    "challenge-platform/h/",
     "Attention Required! | Cloudflare",
     "_Incapsula_Resource",
     "Incapsula incident ID",
@@ -50,8 +51,8 @@ BOT_PAGE_MARKERS = (
     "px-captcha",
     "DDoS-Guard",
     "ddos-guard.net/",
-    "/cdn-cgi/challenge-platform/",
-    "awswaf.com",
+    # The AWS WAF challenge and CAPTCHA interstitial; normal pages do not set it.
+    "window.gokuProps",
 )
 
 

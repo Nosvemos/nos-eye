@@ -231,6 +231,20 @@ def case_list(ctx: typer.Context) -> None:
     _console().print(table)
 
 
+@case_app.command("extend")
+def case_extend(
+    ctx: typer.Context,
+    case_id: Annotated[int, typer.Argument(metavar="CASE", help="Case ID.")],
+    expires: Annotated[
+        str, typer.Option("--expires", help="Keep the case this long from today, e.g. 30d.")
+    ] = "30d",
+) -> None:
+    """Keep a case for longer. The period is counted from today and is never shortened."""
+    with _database(ctx) as connection:
+        case = service.extend_case(connection, case_id, service.parse_retention(expires), _now())
+    typer.echo(f"Case {case.id} now expires {_date(case.expires_at)}.")
+
+
 @case_app.command("delete")
 def case_delete(
     ctx: typer.Context,

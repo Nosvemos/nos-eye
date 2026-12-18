@@ -86,6 +86,11 @@ def connect(path: str | Path) -> sqlite3.Connection:
     if connection.execute("PRAGMA foreign_keys").fetchone()[0] != 1:
         connection.close()
         raise SchemaError("this SQLite build cannot enforce foreign keys")
+    # The web UI and the CLI may write to one file at the same time: wait for the
+    # other writer instead of failing at once, and let readers work during a scan.
+    connection.execute("PRAGMA busy_timeout = 5000")
+    if str(path) != ":memory:":
+        connection.execute("PRAGMA journal_mode = WAL")
     return connection
 
 
@@ -210,6 +215,7 @@ def _run(row: sqlite3.Row) -> Run:
         finished_at=_optional_time(row["finished_at"]),
         options=json.loads(row["options_json"]),
         status=row["status"],
+        summary=json.loads(row["summary_json"]),
     )
 
 
@@ -299,6 +305,16 @@ def insert_case(
 
 def get_case(connection: sqlite3.Connection, case_id: int) -> Case | None:
     row = connection.execute("SELECT * FROM cases WHERE id = ?", (case_id,)).fetchone()
+    return None if row is None else _case(row)
+
+
+def set_case_expiry(
+    connection: sqlite3.Connection, case_id: int, expires_at: datetime
+) -> Case | None:
+    row = connection.execute(
+        "UPDATE cases SET expires_at = ? WHERE id = ? RETURNING *",
+        (to_db_time(expires_at), case_id),
+    ).fetchone()
     return None if row is None else _case(row)
 
 
@@ -521,12 +537,17 @@ def insert_source_message(
 
 
 def finish_run(
-    connection: sqlite3.Connection, run_id: int, *, finished_at: datetime, status: str
+    connection: sqlite3.Connection,
+    run_id: int,
+    *,
+    finished_at: datetime,
+    status: str,
+    summary: Mapping[str, JsonValue] | None = None,
 ) -> Run:
     row = _one(
         connection,
-        "UPDATE runs SET finished_at = ?, status = ? WHERE id = ? RETURNING *",
-        (to_db_time(finished_at), status, run_id),
+        "UPDATE runs SET finished_at = ?, status = ?, summary_json = ? WHERE id = ? RETURNING *",
+        (to_db_time(finished_at), status, _json(summary or {}), run_id),
     )
     return _run(row)
 
@@ -617,6 +638,14 @@ def list_entity_relations(connection: sqlite3.Connection, entity_id: int) -> lis
 def list_recent_runs(connection: sqlite3.Connection, limit: int) -> list[Run]:
     rows = connection.execute("SELECT * FROM runs ORDER BY id DESC LIMIT ?", (limit,))
     return [_run(row) for row in rows]
+
+
+def last_run_per_case(connection: sqlite3.Connection) -> dict[int, Run]:
+    """Each case's newest run, however long ago it was."""
+    rows = connection.execute(
+        "SELECT * FROM runs WHERE id IN (SELECT MAX(id) FROM runs GROUP BY case_id)"
+    )
+    return {int(row["case_id"]): _run(row) for row in rows}
 
 
 def count_rows(connection: sqlite3.Connection) -> dict[str, int]:

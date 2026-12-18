@@ -1,5 +1,5 @@
 import { Radar } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 
 import { PageHeader } from "@/components/layout";
@@ -63,18 +63,7 @@ export function RunPage() {
           ) : null
         }
       />
-      {data.running ? (
-        <div className="mb-6 flex items-center gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3" role="status">
-          <Radar aria-hidden className="size-5 animate-spin text-primary [animation-duration:3s]" />
-          <p className="text-sm">
-            Scanning. Results are stored as they arrive, so leaving this page does not stop the scan.
-          </p>
-        </div>
-      ) : run.status === "partial" ? (
-        <p className="mb-6 rounded-lg border border-weak/40 bg-weak/5 px-4 py-3 text-sm">
-          The run finished, but some sources could not be checked. Their answers are missing, not negative.
-        </p>
-      ) : null}
+      <RunBanner run={run} running={data.running} live={data.live} outcomes={data.outcomes} />
       <div className="grid gap-6 xl:grid-cols-[1fr_24rem]">
         <div className="grid content-start gap-6">
           <dl className="grid grid-cols-3 gap-px overflow-hidden rounded-lg border bg-border">
@@ -98,7 +87,13 @@ export function RunPage() {
             </CardHeader>
             <CardContent>
               {data.findings.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Nothing found yet.</p>
+                <p className="text-sm text-muted-foreground">
+                  {data.running
+                    ? "Nothing found yet."
+                    : unanswered(data.outcomes) > 0
+                      ? "No findings, but some sources did not answer, so this is not a negative result."
+                      : "No source found anything for this target."}
+                </p>
               ) : (
                 <ul className="grid divide-y" aria-live="polite">
                   {data.findings.map((finding) => {
@@ -151,6 +146,9 @@ export function RunPage() {
                         <span className="text-xs">
                           <OutcomeLabel outcome={message.outcome} />
                         </span>
+                        <span className="min-w-0 truncate font-mono text-xs text-muted-foreground" title={message.entity}>
+                          {message.entity}
+                        </span>
                       </span>
                       <span className="text-xs break-words text-muted-foreground">{message.message}</span>
                     </li>
@@ -163,4 +161,111 @@ export function RunPage() {
       </div>
     </>
   );
+}
+
+const NOT_ANSWERED = ["blocked", "unknown", "error"];
+
+function unanswered(outcomes: Record<string, number>) {
+  return NOT_ANSWERED.reduce((sum, name) => sum + (outcomes[name] ?? 0), 0);
+}
+
+const LIMIT_NAMES: Record<string, string> = {
+  depth: "the depth limit stopped it from following some links",
+  max_entities: "it reached the entity limit",
+  max_requests: "it used up its request limit",
+};
+
+function Banner({ tone, children }: { tone: "info" | "warn" | "bad"; children: ReactNode }) {
+  const style = {
+    info: "border-primary/30 bg-primary/5",
+    warn: "border-weak/40 bg-weak/5",
+    bad: "border-destructive/40 bg-destructive/5",
+  }[tone];
+  return (
+    <div className={`mb-6 grid gap-1 rounded-lg border px-4 py-3 text-sm ${style}`} role="status">
+      {children}
+    </div>
+  );
+}
+
+/** One message per run status, saying why the run ended as it did. */
+function RunBanner({
+  run,
+  running,
+  live,
+  outcomes,
+}: {
+  run: RunProgress["run"];
+  running: boolean;
+  live: boolean;
+  outcomes: Record<string, number>;
+}) {
+  const summary = run.summary ?? {};
+  if (running && live) {
+    return (
+      <div className="mb-6 flex items-center gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3" role="status">
+        <Radar aria-hidden className="size-5 animate-spin text-primary [animation-duration:3s]" />
+        <p className="text-sm">Scanning. Results are stored as they arrive, so leaving this page does not stop the scan.</p>
+      </div>
+    );
+  }
+  if (running) {
+    return (
+      <Banner tone="warn">
+        <p className="font-medium">This run is marked as running, but this server is not running it.</p>
+        <p className="text-muted-foreground">
+          It was started from the command line, or the server stopped during it. This page keeps checking for
+          new results.
+        </p>
+      </Banner>
+    );
+  }
+  if (run.status === "failed") {
+    return (
+      <Banner tone="bad">
+        <p className="font-medium">The run failed before it finished. Findings stored until then are kept.</p>
+        {summary.error ? <p className="font-mono text-xs break-words text-muted-foreground">{summary.error}</p> : null}
+      </Banner>
+    );
+  }
+  if (run.status === "interrupted") {
+    return (
+      <Banner tone="warn">
+        <p className="font-medium">The run was stopped before it finished.</p>
+        <p className="text-muted-foreground">
+          Findings stored until then are kept. Sources it had not reached were not checked; scan again to finish.
+        </p>
+      </Banner>
+    );
+  }
+  if (run.status === "partial") {
+    const causes: string[] = [];
+    const failed = unanswered(outcomes);
+    if (failed) causes.push(`${failed.toLocaleString()} source ${failed === 1 ? "call" : "calls"} got no usable answer`);
+    for (const limit of summary.limits_reached ?? []) causes.push(LIMIT_NAMES[limit] ?? limit);
+    return (
+      <Banner tone="warn">
+        <p className="font-medium">The run finished, but not everything was checked.</p>
+        {causes.length ? (
+          <ul className="list-disc pl-5 text-muted-foreground">
+            {causes.map((cause) => (
+              <li key={cause}>{cause.charAt(0).toUpperCase() + cause.slice(1)}.</li>
+            ))}
+          </ul>
+        ) : null}
+        <p className="text-muted-foreground">Missing answers are not negative results.</p>
+      </Banner>
+    );
+  }
+  if (summary.out_of_scope) {
+    return (
+      <Banner tone="info">
+        <p className="text-muted-foreground">
+          {summary.out_of_scope.toLocaleString()} discovered {summary.out_of_scope === 1 ? "name was" : "names were"}{" "}
+          outside the case scope and not scanned. Add them to the scope to include them.
+        </p>
+      </Banner>
+    );
+  }
+  return null;
 }

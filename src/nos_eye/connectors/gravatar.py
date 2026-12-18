@@ -100,12 +100,22 @@ class GravatarConnector(Connector):
             label = item.get("service_label") or item.get("service_type")
             accounts.append({"service": str(label)[:100] if label else None, "url": url})
             links.append(Link("verified_account", account))
+        total = body.get("number_verified_accounts")
+        total = total if isinstance(total, int) and not isinstance(total, bool) else None
         data: dict[str, JsonValue] = {
             "hash": digest,
             "profile_url": profile_url,
             "avatar_url": _web_url(body.get("avatar_url")),
             "verified_accounts": accounts,
+            "number_verified_accounts": total,
         }
+        message = None
+        if total is not None and total > len(raw_accounts):
+            # Without an API key Gravatar returns only part of the list.
+            message = (
+                f"Gravatar lists {total} verified accounts but returned {len(raw_accounts)}"
+                + ("." if http.api_key else f"; set {KEY_ENV} to get the rest.")
+            )
         yield Result(
             Outcome.FOUND,
             (
@@ -123,4 +133,5 @@ class GravatarConnector(Connector):
                     links=tuple(links),
                 ),
             ),
+            message,
         )

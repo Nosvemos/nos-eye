@@ -60,12 +60,28 @@ def test_site_that_finds_everyone_fails() -> None:
     assert "random username: found" in check.note
 
 
-def test_blocked_site_fails_and_says_why() -> None:
+def test_a_blocked_site_is_rechecked_before_it_fails() -> None:
+    # A refusal says nothing about the site's signals, so one block is not enough.
     with respx.mock(assert_all_called=False) as mock:
         answer(mock, {"status_code": 403}, {"status_code": 403})
         check = verify()
-    assert check.site.health.state == "failed"
+    assert check.site.health.state == "unverified"
     assert check.outcomes == (Outcome.BLOCKED,)
+    assert check.note.startswith("could not be checked")
+    with respx.mock(assert_all_called=False) as mock:
+        answer(mock, {"status_code": 403}, {"status_code": 403})
+        again = verify(check.site)
+    assert again.site.health.state == "failed"
+    assert again.note.startswith("could not be checked on two runs in a row")
+    assert "403" in again.note
+
+
+def test_a_cloudflare_script_on_a_normal_page_is_not_a_block() -> None:
+    page = '"profile"<script src="/cdn-cgi/challenge-platform/h/b/scripts/jsd/main.js"></script>'
+    with respx.mock(assert_all_called=False) as mock:
+        answer(mock, {"status_code": 200, "text": page}, {"status_code": 404})
+        check = verify()
+    assert check.site.health.state == "verified"
 
 
 def test_network_errors_do_not_crash_the_check() -> None:

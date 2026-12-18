@@ -14,6 +14,7 @@ import json
 import re
 import time
 from contextlib import closing
+from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -195,6 +196,17 @@ def test_start_a_scan_and_follow_its_progress(client: TestClient, mocked: Any) -
     assert client.get("/api/session").json()["busy"] is None
 
 
+def test_each_case_lists_its_own_last_run(client: TestClient, mocked: Any) -> None:
+    scanned = new_case(client, "Scanned")
+    idle = new_case(client, "Idle")
+    send(client, f"/api/cases/{scanned}/scans", {"kind": "email", "value": "someone@example.com"})
+    wait_for_run(client, scanned, 1)
+
+    cases = {item["id"]: item for item in client.get("/api/dashboard").json()["cases"]}
+    assert cases[scanned]["last_run"]["id"] == 1
+    assert cases[idle]["last_run"] is None
+
+
 def test_a_run_of_another_case_is_not_shown(client: TestClient, mocked: Any) -> None:
     first = new_case(client, "One")
     second = new_case(client, "Two")
@@ -210,7 +222,42 @@ def test_a_running_scan_is_reported(client: TestClient, db_path: Path) -> None:
         db.insert_run(connection, case_id, started_at=web._now(), options={}, status="running")
     progress = client.get(f"/api/cases/{case_id}/runs/1").json()
     assert progress["running"] is True
+    # Nothing in this server is running it, for example a CLI scan.
+    assert progress["live"] is False
     assert progress["findings"] == []
+
+
+def test_a_failed_run_explains_itself(client: TestClient, db_path: Path) -> None:
+    case_id = new_case(client)
+    with closing(db.open_database(db_path)) as connection:
+        run = db.insert_run(
+            connection, case_id, started_at=web._now(), options={}, status="running"
+        )
+        db.finish_run(
+            connection,
+            run.id,
+            finished_at=web._now(),
+            status="failed",
+            summary={"error": "OSError: disk full", "requests_used": 3},
+        )
+    progress = client.get(f"/api/cases/{case_id}/runs/{run.id}").json()
+    assert progress["run"]["summary"]["error"] == "OSError: disk full"
+
+
+def test_the_slot_is_held_before_the_run_exists(client: TestClient) -> None:
+    case_id = new_case(client)
+    state = client.app.state.web  # type: ignore[attr-defined]
+    state.task = SimpleNamespace(done=lambda: False)
+    state.running = (case_id, 0)
+    try:
+        assert client.get("/api/session").json()["busy"] == {"case": case_id, "run": None}
+        refused = send(
+            client, f"/api/cases/{case_id}/scans", {"kind": "domain", "value": "example.com"}
+        )
+        assert refused.status_code == 409
+    finally:
+        state.task = None
+        state.running = None
 
 
 def test_only_one_scan_runs_at_a_time(client: TestClient) -> None:
@@ -757,3 +804,17 @@ def test_deep_username_scan_checks_every_site() -> None:
         deep=True,
     )
     assert len(deep.connectors) >= len(standard.connectors)
+
+
+def test_an_expired_case_can_be_extended(client: TestClient, db_path: Path) -> None:
+    case_id = new_case(client)
+    with closing(db.open_database(db_path)) as connection:
+        db.set_case_expiry(connection, case_id, web._now() - timedelta(days=1))
+    refused = send(
+        client, f"/api/cases/{case_id}/scans", {"kind": "domain", "value": "example.com"}
+    )
+    assert refused.status_code == 400
+    assert "expired" in refused.json()["message"]
+    extended = send(client, f"/api/cases/{case_id}/extend", {"days": 30})
+    assert extended.status_code == 200
+    assert extended.json()["expires_at"] > web._now().isoformat()

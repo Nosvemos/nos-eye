@@ -81,6 +81,8 @@ class Run(_Record):
     finished_at: AwareDatetime | None
     options: dict[str, JsonValue]
     status: str
+    # What the run ended with: limits reached, requests used, and why it failed.
+    summary: dict[str, JsonValue] = {}
 
 
 class Finding(_Record):

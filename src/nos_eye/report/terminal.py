@@ -96,7 +96,7 @@ def print_scan_report(console: Console, report: Mapping[str, JsonValue]) -> None
             )
         console.print(table)
 
-    _print_email(console, _items(report, "findings"))
+    _print_email(console, _items(report, "findings"), _items(report, "messages"))
 
     kinds = Counter(
         (str(finding.get("source")), str(finding.get("kind")))
@@ -152,8 +152,28 @@ def print_scan_report(console: Console, report: Mapping[str, JsonValue]) -> None
         )
 
 
-def _print_email(console: Console, findings: list[dict[str, JsonValue]]) -> None:
-    """Mail setup, Gravatar, and breaches, when the scan target was an email address."""
+def _print_email(
+    console: Console,
+    findings: list[dict[str, JsonValue]],
+    messages: list[dict[str, JsonValue]] | None = None,
+) -> None:
+    """Mail setup, Gravatar, and breaches, when the scan target was an email address.
+
+    A lookup that failed or was not sent is shown as not checked, never as none found.
+    """
+    unchecked: dict[str, str] = {}
+    for message in messages or []:
+        outcome = str(message.get("outcome"))
+        if message.get("source") != "email_dns" or outcome in ("found", "not_found"):
+            continue
+        text = str(message.get("message"))
+        labels = [label for label in ("MX", "SPF", "DMARC") if text.startswith(f"{label}:")]
+        for label in labels or ["MX", "SPF", "DMARC"]:
+            unchecked.setdefault(label, f"not checked ({outcome})")
+
+    def missing(label: str) -> str:
+        return unchecked.get(label, "none found")
+
     by_kind: dict[str, list[dict[str, JsonValue]]] = {}
     for finding in findings:
         if finding.get("source") in ("email_dns", "gravatar", "hibp"):
@@ -184,11 +204,13 @@ def _print_email(console: Console, findings: list[dict[str, JsonValue]]) -> None
     mx = [
         str(data(f).get("exchange")) for f in by_kind.get("dns_mx", []) if data(f).get("exchange")
     ]
-    lines.append("Mail servers: " + (", ".join(mx) if mx else "none found"))
+    lines.append("Mail servers: " + (", ".join(mx) if mx else missing("MX")))
     spf = by_kind.get("spf", [])
-    lines.append("SPF: " + (f"present, all={data(spf[0]).get('all')}" if spf else "none found"))
+    lines.append("SPF: " + (f"present, all={data(spf[0]).get('all')}" if spf else missing("SPF")))
     dmarc = by_kind.get("dmarc", [])
-    lines.append("DMARC: " + (f"policy {data(dmarc[0]).get('policy')}" if dmarc else "none found"))
+    lines.append(
+        "DMARC: " + (f"policy {data(dmarc[0]).get('policy')}" if dmarc else missing("DMARC"))
+    )
     for profile in by_kind.get("gravatar_profile", []):
         lines.append(f"Gravatar profile: {data(profile).get('profile_url')}")
         accounts = data(profile).get("verified_accounts")

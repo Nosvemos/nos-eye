@@ -6,9 +6,11 @@ and JSON writers all start from it, so they show the same data.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import datetime
 
 from pydantic import JsonValue
@@ -16,7 +18,7 @@ from pydantic import JsonValue
 from nos_eye import __version__
 from nos_eye.connectors.base import Connector
 from nos_eye.correlate import RULES, CaseData, correlate, label
-from nos_eye.models import Case, Outcome
+from nos_eye.models import Case, Finding, Outcome, Relation
 from nos_eye.report.graph import build_graph
 from nos_eye.store import db
 
@@ -50,6 +52,51 @@ def _time(moment: datetime | None) -> str | None:
     return None if moment is None else moment.isoformat()
 
 
+@dataclass(frozen=True)
+class _Merged:
+    findings: list[Finding]
+    relations: list[Relation]
+    seen: Counter[int]
+    first_fetched: dict[int, datetime]
+
+
+def _merge_rescans(findings: Sequence[Finding], relations: Sequence[Relation]) -> _Merged:
+    """One finding per (entity, source, kind, data), the newest copy kept.
+
+    A rescan stores what it sees again. Counting every copy would inflate the
+    totals and make one certificate look like several, so repeats are merged and
+    the number of times each finding was seen is kept instead.
+    """
+    kept: dict[tuple[int, str, str, str], Finding] = {}
+    alias: dict[int, tuple[int, str, str, str]] = {}
+    seen: Counter[tuple[int, str, str, str]] = Counter()
+    first: dict[tuple[int, str, str, str], datetime] = {}
+    for finding in sorted(findings, key=lambda f: f.id):
+        key = (
+            finding.entity_id,
+            finding.source,
+            finding.kind,
+            json.dumps(finding.data, sort_keys=True, ensure_ascii=False),
+        )
+        kept[key] = finding
+        alias[finding.id] = key
+        seen[key] += 1
+        first.setdefault(key, finding.fetched_at)
+    final = {finding_id: kept[key].id for finding_id, key in alias.items()}
+    merged_relations: dict[tuple[int, int, str], Relation] = {}
+    for relation in sorted(relations, key=lambda r: r.id):
+        target = final.get(relation.finding_id, relation.finding_id)
+        merged_relations[(relation.src_id, relation.dst_id, relation.type)] = relation.model_copy(
+            update={"finding_id": target}
+        )
+    return _Merged(
+        findings=sorted(kept.values(), key=lambda f: f.id),
+        relations=sorted(merged_relations.values(), key=lambda r: r.id),
+        seen=Counter({kept[key].id: count for key, count in seen.items()}),
+        first_fetched={kept[key].id: moment for key, moment in first.items()},
+    )
+
+
 def build_case_report(
     connection: sqlite3.Connection,
     case: Case,
@@ -58,14 +105,15 @@ def build_case_report(
 ) -> dict[str, JsonValue]:
     runs = db.list_case_runs(connection, case.id)
     entities = db.list_case_entities(connection, case.id)
-    findings = db.list_case_findings(connection, case.id)
-    relations = db.list_case_relations(connection, case.id)
+    stored = db.list_case_findings(connection, case.id)
+    merged = _merge_rescans(stored, db.list_case_relations(connection, case.id))
+    findings, relations = merged.findings, merged.relations
     calls = db.list_case_source_calls(connection, case.id)
     messages = db.list_case_source_messages(connection, case.id)
     by_id = {entity.id: entity for entity in entities}
     names = {entity.id: label(entity) for entity in entities}
 
-    inferred = correlate(CaseData(entities, findings, relations, now))
+    inferred = correlate(CaseData(entities, findings, relations, now, calls))
 
     sources: list[JsonValue] = []
     not_checked: list[JsonValue] = []
@@ -113,7 +161,7 @@ def build_case_report(
         ),
         ((c.rule, c.members, c.via) for c in inferred.correlations),
     )
-    partial = any(run.status in ("partial", "failed", "running") for run in runs)
+    partial = any(run.status != "completed" for run in runs)
 
     return {
         "version": CASE_REPORT_VERSION,
@@ -131,6 +179,8 @@ def build_case_report(
             "runs": len(runs),
             "entities": len(entities),
             "findings": len(findings),
+            # Every stored copy, rescans included; "findings" counts each one once.
+            "observations": len(stored),
             "relations": len(relations),
             "inferred_relations": len(inferred.correlations),
             "sources": len(sources),
@@ -160,6 +210,8 @@ def build_case_report(
                 "source": finding.source,
                 "kind": finding.kind,
                 "fetched_at": _time(finding.fetched_at),
+                "first_fetched_at": _time(merged.first_fetched.get(finding.id)),
+                "times_seen": merged.seen.get(finding.id, 1),
                 "confidence": finding.confidence.value,
                 "confidence_reason": finding.confidence_reason,
                 "evidence_url": finding.evidence_url,

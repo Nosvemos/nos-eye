@@ -178,6 +178,42 @@ function ExportMenu({ caseId }: { caseId: number }) {
   );
 }
 
+function ExpiredCase({ caseId, until, onExtended }: { caseId: number; until: string; onExtended: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<Error>();
+
+  async function extend() {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await post(`/api/cases/${caseId}/extend`, { days: 30 });
+      onExtended();
+    } catch (reason) {
+      setError(reason as Error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Alert className="mb-4 border-weak/50">
+      <AlertTitle>This case's retention period ended on {day(until)}</AlertTitle>
+      <AlertDescription>
+        <p>
+          New scans are refused. Its data stays until you delete the case or run{" "}
+          <code className="font-mono text-[0.8125rem]">nos-eye purge --expired</code>.
+        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <Button size="sm" variant="outline" onClick={extend} disabled={busy}>
+            {busy ? "Extending" : "Keep it 30 more days"}
+          </Button>
+          <FormError error={error} />
+        </div>
+      </AlertDescription>
+    </Alert>
+  );
+}
+
 function DeleteCase({ report }: { report: CaseDetail }) {
   const navigate = useNavigate();
   const [typed, setTyped] = useState("");
@@ -308,7 +344,13 @@ function FindingsTab({ report }: { report: CaseDetail }) {
       columns={columns}
       data={rows}
       filterLabel="Filter findings"
-      empty="No findings yet. Start a scan to collect some."
+      empty={
+        report.runs.length === 0
+          ? "No findings yet. Start a scan to collect some."
+          : ["blocked", "unknown", "error"].some((name) => (report.outcomes[name] ?? 0) > 0)
+            ? "No findings. Some sources did not answer, so this is not a negative result; see Sources."
+            : "No source found anything in the scans so far."
+      }
       initialSort={[{ id: "confidence", desc: true }]}
       toolbar={
         <Select value={level} onValueChange={setLevel}>
@@ -705,7 +747,9 @@ function RunsTab({ report, reload }: { report: CaseDetail; reload: () => void })
             Scope
           </h2>
           <p className="text-sm text-muted-foreground">
-            When a scope is set, scans follow only values inside it. Values outside are listed but not scanned.
+            Scans follow a discovered domain or host only when it is in the scope, or lies below a scope domain.
+            Others are listed but not scanned. IP addresses are followed up to the depth limit. Each scan adds its
+            own target here. Authorized entries also allow exposure dorks.
           </p>
         </div>
         {report.scope.length ? (
@@ -718,7 +762,9 @@ function RunsTab({ report, reload }: { report: CaseDetail; reload: () => void })
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-muted-foreground">No scope set: scans follow everything they find, up to the depth.</p>
+          <p className="text-sm text-muted-foreground">
+            No scope yet. Until there is one, scans check their target and follow only IP addresses.
+          </p>
         )}
         <Card>
           <CardContent className="pt-4">
@@ -756,7 +802,13 @@ export function CasePage() {
   const requested = params.get("tab") as Tab | null;
   const tab: Tab = requested && TABS.includes(requested) ? requested : "graph";
   const startScan = params.get("scan") === "1";
-  const { data: report, error, loading, reload } = useApi<CaseDetail>(Number.isInteger(id) ? `/api/cases/${id}` : null);
+  // While a scan of this case runs, the page refreshes itself so new findings show up.
+  const [watching, setWatching] = useState(false);
+  const { data: report, error, loading, reload } = useApi<CaseDetail>(
+    Number.isInteger(id) ? `/api/cases/${id}` : null,
+    watching ? 5000 : undefined,
+  );
+  useEffect(() => setWatching(Boolean(report?.running_run)), [report?.running_run]);
 
   useEffect(() => {
     // The scan form has opened by now; a reload should not open it again.
@@ -839,11 +891,12 @@ function CaseView({
               <Link to={`/cases/${c.id}/runs/${report.running_run}`} className="font-medium text-primary underline">
                 Watch run {report.running_run}
               </Link>
-              . This page shows what was stored when it loaded.
+              . This page refreshes every few seconds until it ends.
             </p>
           </AlertDescription>
         </Alert>
       ) : null}
+      {expired ? <ExpiredCase caseId={c.id} until={c.expires_at} onExtended={reload} /> : null}
       <SummaryStrip report={report} />
       <Tabs
         value={tab}

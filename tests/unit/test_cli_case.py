@@ -306,3 +306,42 @@ def test_database_path_from_environment(tmp_path: Path) -> None:
 
     assert result.exit_code == 0, result.output
     assert path.exists()
+
+
+# --- case extend ----------------------------------------------------------------
+
+
+def test_case_extend_keeps_an_expired_case_from_today(db_path: Path) -> None:
+    case_id = insert_raw_case(db_path, "Old case", datetime(2000, 1, 1, tzinfo=UTC))
+    before = datetime.now(UTC).replace(microsecond=0)
+
+    result = run(db_path, ["case", "extend", str(case_id), "--expires", "30d"])
+
+    assert result.exit_code == 0, result.output
+    connection = db.open_database(db_path)
+    case = db.get_case(connection, case_id)
+    connection.close()
+    assert case is not None
+    assert case.expires_at >= before + timedelta(days=30)
+
+
+def test_case_extend_never_shortens(db_path: Path) -> None:
+    case_id = create_case(db_path)  # 90 days by default
+    result = run(db_path, ["case", "extend", str(case_id), "--expires", "1d"])
+    assert result.exit_code == 0, result.output
+    connection = db.open_database(db_path)
+    case = db.get_case(connection, case_id)
+    connection.close()
+    assert case is not None
+    assert case.expires_at > datetime.now(UTC) + timedelta(days=80)
+
+
+def test_scan_into_an_expired_case_is_refused(db_path: Path) -> None:
+    case_id = insert_raw_case(db_path, "Old case", datetime(2000, 1, 1, tzinfo=UTC))
+
+    result = run(db_path, ["scan", "domain", "example.com", "--case", str(case_id)])
+
+    assert result.exit_code != 0
+    assert "expired" in result.output
+    with sqlite3.connect(db_path) as raw:
+        assert raw.execute("SELECT count(*) FROM runs").fetchone()[0] == 0

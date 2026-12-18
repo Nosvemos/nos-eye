@@ -328,7 +328,7 @@ export function EvidenceGraph({ data, caseId }: { data: GraphData; caseId: numbe
                   role="button"
                   aria-pressed={isSelected}
                   aria-label={`${typeName(node.type)} ${node.value}, ${degree} links`}
-                  className={cn("cursor-pointer outline-none transition-opacity [&:focus-visible>circle.ring]:opacity-100", dim && "opacity-25")}
+                  className={cn("cursor-pointer outline-none transition-opacity [&:focus-visible_circle.ring]:opacity-100", dim && "opacity-25")}
                   onPointerDown={(event) => down(event, node.id)}
                   onPointerEnter={() => setHover(node.id)}
                   onPointerLeave={() => setHover((h) => (h === node.id ? null : h))}
@@ -439,20 +439,20 @@ export function EvidenceGraph({ data, caseId }: { data: GraphData; caseId: numbe
             <p className="text-muted-foreground">
               Click or press Enter on a node to see its links. Hovering lights up its neighbors.
             </p>
-            <dl className="grid gap-2">
-              <div className="flex items-center gap-2">
+            <ul className="grid gap-2" aria-label="Line styles">
+              <li className="flex items-center gap-2">
                 <svg aria-hidden width="28" height="6">
                   <line x1="0" y1="3" x2="28" y2="3" strokeWidth="1.5" className="stroke-foreground/60" />
                 </svg>
-                <dt>Recorded link</dt>
-              </div>
-              <div className="flex items-center gap-2">
+                Recorded link
+              </li>
+              <li className="flex items-center gap-2">
                 <svg aria-hidden width="28" height="6">
                   <line x1="0" y1="3" x2="28" y2="3" strokeWidth="1.5" strokeDasharray="5 4" className="stroke-muted-foreground" />
                 </svg>
-                <dt>Inferred by a rule, check the evidence</dt>
-              </div>
-            </dl>
+                Inferred by a rule, check the evidence
+              </li>
+            </ul>
             {data.dropped > 0 ? (
               <p className="text-muted-foreground">
                 {data.dropped} entities with the fewest links are left out to keep the graph readable. The Entities tab

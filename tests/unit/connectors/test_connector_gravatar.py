@@ -58,6 +58,7 @@ def test_normal_response_keeps_no_personal_details() -> None:
         "profile_url": "https://gravatar.com/inventedperson",
         "avatar_url": f"https://0.gravatar.com/avatar/{HASH}",
         "verified_accounts": [{"service": "GitHub", "url": "https://github.com/invented"}],
+        "number_verified_accounts": None,
     }
     assert finding.confidence is Confidence.CONFIRMED
     assert (
@@ -106,3 +107,14 @@ def test_timeout() -> None:
         route(mock).mock(side_effect=httpx.ReadTimeout("slow"))
         with pytest.raises(RequestTimeoutError):
             ConnectorHarness().run(GravatarConnector(), ADDRESS)
+
+
+def test_a_cut_account_list_is_reported() -> None:
+    # Without a key Gravatar returns only some verified accounts, plus the total.
+    with respx.mock(assert_all_called=False) as mock:
+        route(mock).respond(json={**PROFILE, "number_verified_accounts": 9})
+        [result] = ConnectorHarness().run(GravatarConnector(), ADDRESS)
+    assert result.findings[0].data["number_verified_accounts"] == 9
+    assert result.message is not None
+    assert "9 verified accounts but returned 3" in result.message
+    assert "GRAVATAR_API_KEY" in result.message

@@ -21,6 +21,21 @@ export interface Run {
   finished_at: string | null;
   options: Record<string, Json>;
   status: string;
+  /** What the run ended with: limits reached, requests used, and why it failed. */
+  summary?: RunSummary;
+}
+
+export interface RunSummary {
+  requests_used?: number;
+  request_limit?: number;
+  request_limit_reached?: boolean;
+  limits_reached?: string[];
+  entities_seen?: number;
+  out_of_scope?: number;
+  beyond_depth?: number;
+  dropped_entities?: number;
+  internal_errors?: number;
+  error?: string;
 }
 
 export interface Entity {
@@ -58,7 +73,7 @@ export interface Session {
 }
 
 export interface Dashboard {
-  cases: (Case & { findings: number; expired: boolean })[];
+  cases: (Case & { findings: number; expired: boolean; last_run: Run | null })[];
   totals: Record<string, number>;
   recent_runs: (Run & { case_name: string | null })[];
   outcomes: Record<string, number>;
@@ -145,6 +160,8 @@ export interface RunProgress {
   run: Run;
   case_name: string;
   running: boolean;
+  /** This server is running the scan now; false for a CLI scan or one a stopped server left. */
+  live: boolean;
   calls: number;
   sources: number;
   outcomes: Record<string, number>;
@@ -201,6 +218,8 @@ export interface EntityDetail {
   links: { direction: "out" | "in"; type: string; other: Entity; finding: number }[];
   pivots: Pivot[];
   sources: string[];
+  /** Checks of this entity that got no usable answer. */
+  problems: { source: string; outcome: Outcome; message: string }[];
   sharing_note: string;
 }
 

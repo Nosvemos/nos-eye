@@ -69,15 +69,22 @@ class CertSpotterConnector(Connector):
             return
         message = None
         if len(issuances) > MAX_CERTIFICATES:
-            message = f"Only {MAX_CERTIFICATES} of {len(issuances)} certificates were kept."
-            issuances = issuances[:MAX_CERTIFICATES]
+            # The API lists issuances oldest first; the newest say the most about today.
+            message = (
+                f"Only the newest {MAX_CERTIFICATES} of {len(issuances)} certificates were kept."
+            )
+            issuances = issuances[-MAX_CERTIFICATES:]
         now = ctx.clock.now()
         subject = ref(entity)
         findings = []
         for issuance in issuances:
             names, host_link_list = host_links(subject, issuance["dns_names"])  # type: ignore[arg-type]
             links: list[Link] = []
-            certificate = EntityRef.maybe(EntityType.CERTIFICATE, issuance["cert_sha256"])
+            # cert_sha256 is missing when only a precertificate was logged.
+            sha256 = issuance.get("cert_sha256")
+            certificate = (
+                EntityRef.maybe(EntityType.CERTIFICATE, sha256) if isinstance(sha256, str) else None
+            )
             if certificate is not None:
                 links.append(Link("has_certificate", certificate))
             links.extend(host_link_list)
@@ -115,7 +122,7 @@ def _issuances(body: object) -> list[Mapping[str, object]]:
     for item in body:
         if (
             not isinstance(item, dict)
-            or not isinstance(item.get("cert_sha256"), str)
+            or not isinstance(item.get("cert_sha256"), (str, type(None)))
             or not isinstance(item.get("dns_names"), list)
             or not all(isinstance(name, str) for name in item["dns_names"])
         ):

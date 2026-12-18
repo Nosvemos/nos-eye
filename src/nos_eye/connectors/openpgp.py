@@ -33,6 +33,8 @@ HOST = "keys.openpgp.org"
 URL = f"https://{HOST}/pks/lookup"
 _FINGERPRINT = re.compile(r"^[0-9A-Fa-f]{16,64}$")
 _EMAIL = re.compile(r"<([^<>\s]+@[^<>\s]+)>")
+# Some keys carry the bare address as the whole user ID, without a name or brackets.
+_BARE_EMAIL = re.compile(r"^\s*([^<>\s]+@[^<>\s]+)\s*$")
 
 
 class OpenPgpConnector(Connector):
@@ -117,7 +119,10 @@ def parse_index(text: str) -> list[dict[str, JsonValue]]:
                 raise _malformed()
             emails = current["emails"]
             assert isinstance(emails, list)
-            for match in _EMAIL.finditer(unquote(fields[1])):
+            uid = unquote(fields[1])
+            bare = _BARE_EMAIL.match(uid)
+            found = [bare] if bare is not None else list(_EMAIL.finditer(uid))
+            for match in found:
                 email = match.group(1).lower()
                 if email not in emails:
                     emails.append(email)

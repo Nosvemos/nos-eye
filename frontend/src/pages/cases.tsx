@@ -7,12 +7,12 @@ import { NewCaseButton } from "@/components/new-case";
 import { Empty, ErrorState, Loading } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import type { Dashboard } from "@/lib/api";
+import type { Dashboard, Run } from "@/lib/api";
 import { ago, day, runTarget } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 
-function LastScan({ run }: { run: Dashboard["recent_runs"][number] | undefined }) {
-  if (!run) return <p className="text-xs text-muted-foreground">No recent scan</p>;
+function LastScan({ run }: { run: Run | null }) {
+  if (!run) return <p className="text-xs text-muted-foreground">Not scanned yet</p>;
   const target = runTarget(run.options);
   return (
     <p className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground [&>span]:text-xs">
@@ -38,14 +38,11 @@ export function CasesPage() {
     ["Entities", data.totals.entities ?? 0],
     ["Runs", data.totals.runs ?? 0],
   ];
-  // The list holds the latest runs first, so the first one seen per case is its last scan.
-  const lastRun = new Map<number, Dashboard["recent_runs"][number]>();
-  for (const run of data.recent_runs) if (!lastRun.has(run.case_id)) lastRun.set(run.case_id, run);
   return (
     <>
       <PageHeader
         title="Cases"
-        description="Each case keeps its scans, findings and the evidence for them, until its retention period ends."
+        description="Each case keeps its scans, findings and the evidence for them. When its retention period ends, it takes no new scans and can be purged."
         actions={<NewCaseButton />}
       >
         {data.cases.length ? (
@@ -87,7 +84,7 @@ export function CasesPage() {
                         {item.expired ? <Badge variant="destructive">retention ended</Badge> : null}
                       </p>
                       <p className="line-clamp-1 text-sm text-muted-foreground">{item.purpose}</p>
-                      <LastScan run={lastRun.get(item.id)} />
+                      <LastScan run={item.last_run} />
                     </div>
                     <dl className="flex gap-6 text-sm sm:justify-end">
                       <div className="grid sm:text-right">

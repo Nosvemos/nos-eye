@@ -24,6 +24,8 @@ from nos_eye.store import db
 
 NOT_ANSWERED = frozenset({Outcome.BLOCKED, Outcome.UNKNOWN, Outcome.ERROR, Outcome.SKIPPED})
 Key = tuple[str, str, str, str]
+# Runs that went to the end, so a finding missing from them was really looked for.
+COMPARABLE = frozenset({service.RunStatus.COMPLETED, service.RunStatus.PARTIAL})
 
 
 def _target(run: Run) -> tuple[str, str]:
@@ -45,13 +47,14 @@ def pick_runs(
     for wanted in (from_run, to_run):
         if wanted is not None and wanted not in by_id:
             raise service.InputError(f"Case {case_id} has no run {wanted}.")
-    finished = [run for run in runs if run.status != service.RunStatus.RUNNING]
+    # Interrupted and failed runs stopped part way, so they are compared only on request.
+    finished = [run for run in runs if run.status in COMPARABLE]
     if to_run is not None:
         new = by_id[to_run]
     elif finished:
         new = finished[-1]
     else:
-        raise service.InputError(f"Case {case_id} has no finished run.")
+        raise service.InputError(f"Case {case_id} has no completed run.")
     if from_run is not None:
         if from_run >= new.id:
             raise service.InputError("The earlier run must come before the later one.")
@@ -111,8 +114,10 @@ def _run_info(run: Run) -> dict[str, JsonValue]:
 
 
 def _why_not_rechecked(
-    source: str, entity: str, reached: set[str], outcomes: dict[str, Counter[str]]
+    source: str, entity: str, reached: set[str], outcomes: dict[str, Counter[str]], new: Run
 ) -> str | None:
+    if new.status not in COMPARABLE:
+        return f"run {new.id} is {new.status}, so it did not check everything"
     counts = outcomes.get(source)
     if not counts:
         return f"{source}: not called"
@@ -155,7 +160,7 @@ def run_changes(
                     }
                 )
             continue
-        why = _why_not_rechecked(finding.source, key[0], reached, new_outcomes)
+        why = _why_not_rechecked(finding.source, key[0], reached, new_outcomes, new)
         if why is None:
             gone.append(_row(key, finding))
         else:

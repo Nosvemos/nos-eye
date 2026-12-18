@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import timedelta
 
 import pytest
@@ -15,7 +16,7 @@ from nos_eye.correlate import (
     same_name_server,
     shared_ip,
 )
-from nos_eye.models import Confidence, EntityType
+from nos_eye.models import Confidence, EntityType, Outcome, SourceCall
 
 PUBLIC_IP = "198.51.100.7"  # documentation range: not global, see below
 
@@ -27,8 +28,10 @@ OWN_IP = "203.0.114.10"
 
 def test_hosts_on_the_same_ip_are_related() -> None:
     case = CaseBuilder()
-    case.resolves("www.example.com", OWN_IP)
+    ip = case.resolves("www.example.com", OWN_IP)
     case.resolves("shop.example.org", OWN_IP)
+    holder = case.entity(EntityType.ORGANIZATION, "Example Hosting Ltd")
+    case.relate(ip, holder, "allocated_to", case.finding(ip, "rdap_ip", {}, source="rdap"))
     out = shared_ip(case.data())
     assert len(out.correlations) == 1
     correlation = out.correlations[0]
@@ -36,6 +39,41 @@ def test_hosts_on_the_same_ip_are_related() -> None:
     assert correlation.via == f"ip:{OWN_IP}"
     assert correlation.confidence is Confidence.LIKELY
     assert len(correlation.evidence) == 2
+
+
+def test_unchecked_network_holder_gives_a_weak_relation() -> None:
+    # RDAP and InternetDB never answered for the address, so it may still be a CDN.
+    case = CaseBuilder()
+    case.resolves("www.example.com", OWN_IP)
+    case.resolves("shop.example.org", OWN_IP)
+    out = shared_ip(case.data())
+    assert out.correlations[0].confidence is Confidence.WEAK
+    assert "not checked" in out.correlations[0].reason
+
+
+def test_old_record_reason_says_whether_dns_was_checked() -> None:
+    case = CaseBuilder()
+    case.certificate("example.com", ["example.com", "old.example.com"], NOW - timedelta(days=400))
+    data = case.data()
+
+    def reason(calls: list[SourceCall]) -> str:
+        out = only_in_old_records(replace(data, calls=calls))
+        return next(c.reason for c in out.correlations if c.members == ("host:old.example.com",))
+
+    assert "was not looked up" in reason([])
+    call = SourceCall(
+        id=1,
+        run_id=1,
+        source="dns",
+        host="old.example.com",
+        status=None,
+        outcome=Outcome.NOT_FOUND,
+        duration_ms=1,
+        from_cache=False,
+        at=NOW,
+    )
+    assert "found no record" in reason([call])
+    assert "unknown" in reason([call.model_copy(update={"outcome": Outcome.ERROR})])
 
 
 def test_one_host_on_an_ip_is_not_a_relation() -> None:

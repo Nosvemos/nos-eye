@@ -46,8 +46,9 @@ EXCLUDED_TAGS = frozenset(
         "webcam",
     }
 )
-# Sites with a dedicated connector.
-EXCLUDED_IDS = frozenset({"github"})
+# Sites with a dedicated connector, and religious sites whose upstream category
+# ("education", "social") does not say so.
+EXCLUDED_IDS = frozenset({"github", "bible-com", "gloria-tv"})
 BLOCK_WORDS = ("captcha", "bot", "block", "denied", "rate", "limit", "too many", "verif")
 DEFAULT_MAX_RANK = 100_000
 # Written as code points so this file stays ASCII.
@@ -253,6 +254,13 @@ def _finish(values: dict[str, Any]) -> Site:
         raise Skip("does not fit the schema (for example, not https)") from None
 
 
+def probe_key(site: Site) -> str:
+    """The URL a site is probed at, in a form where spelling variants compare equal."""
+    url = site.probe.url if site.probe is not None and site.probe.url else site.profile_url
+    url = url.lower().removeprefix("https://").removeprefix("http://").removeprefix("www.")
+    return url.rstrip("/")
+
+
 def build_site_list(
     *,
     sherlock: Mapping[str, Any] | None,
@@ -268,6 +276,7 @@ def build_site_list(
     """
     report = ImportReport()
     sites: dict[str, Site] = {}
+    probes: set[str] = set()
 
     def add(project: str, entries: Iterable[tuple[str, Any]], convert: Any) -> None:
         for name, entry in entries:
@@ -284,6 +293,13 @@ def build_site_list(
             if site.id in sites:
                 report.skipped[f"{project}: duplicate id"] += 1
                 continue
+            url = probe_key(site)
+            if url in probes:
+                # Two names for one site would send the same request twice and
+                # count one account as two.
+                report.skipped[f"{project}: same probe URL as another site"] += 1
+                continue
+            probes.add(url)
             sites[site.id] = site
             report.imported[project] += 1
 

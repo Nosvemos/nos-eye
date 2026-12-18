@@ -18,7 +18,9 @@ _BLOCKED_NETWORKS = tuple(
     ipaddress.ip_network(network)
     for network in (
         "168.63.129.16/32",  # Azure platform endpoint
+        "192.88.99.0/24",  # deprecated 6to4 relay anycast (RFC 7526)
         "64:ff9b:1::/48",  # local-use NAT64
+        "fec0::/10",  # deprecated site-local, still routed inside some networks
     )
 )
 _NAT64 = ipaddress.ip_network("64:ff9b::/96")

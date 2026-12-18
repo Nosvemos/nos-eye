@@ -39,6 +39,8 @@ NOT_PUBLIC = [
     "2002:a9fe:a9fe::1",  # 6to4 form of 169.254.169.254
     "ff02::1",
     "2001:db8::1",
+    "192.88.99.1",  # deprecated 6to4 relay anycast
+    "fec0::1",  # deprecated site-local
 ]
 
 

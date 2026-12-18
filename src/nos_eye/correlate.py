@@ -19,7 +19,15 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
-from nos_eye.models import Confidence, Entity, EntityType, Finding, Relation
+from nos_eye.models import (
+    Confidence,
+    Entity,
+    EntityType,
+    Finding,
+    Outcome,
+    Relation,
+    SourceCall,
+)
 
 # --- What counts as shared infrastructure -------------------------------------------------
 
@@ -58,7 +66,9 @@ CDN_NETWORKS = tuple(
 # edge platforms, and large clouds whose front ends serve many sites from one address.
 SHARED_NETWORK_HOLDERS = (
     "akamai",
+    "alibaba",
     "amazon",
+    "automattic",
     "bunny",
     "cdn77",
     "cloudflare",
@@ -67,15 +77,23 @@ SHARED_NETWORK_HOLDERS = (
     "edgio",
     "fastly",
     "github",
+    "godaddy",
     "google",
+    "heroku",
     "imperva",
     "incapsula",
     "limelight",
     "microsoft",
     "netlify",
+    "oracle",
+    "shopify",
+    "squarespace",
     "stackpath",
     "sucuri",
     "vercel",
+    "wix.com",
+    "wp engine",
+    "wpengine",
 )
 
 # An address that InternetDB knows by this many host names is treated as shared hosting.
@@ -85,19 +103,26 @@ SHARED_HOSTING_NAMES = 10
 # name server here have the same provider, not the same owner. An entry with a dot is a
 # domain and matches whole labels; one without is part of a label, as in awsdns-01.com.
 SHARED_DNS_PROVIDERS = (
+    "akam.net",
+    "alidns.com",
     "awsdns",
     "azure-dns",
     "bluehost.com",
     "cloudflare.com",
+    "cloudns.net",
     "digitalocean.com",
     "dnsimple.com",
     "dnsmadeeasy.com",
     "domaincontrol.com",
+    "dnspod.net",
     "dreamhost.com",
+    "dynect.net",
     "gandi.net",
     "godaddy.com",
     "googledomains.com",
+    "he.net",
     "hetzner.com",
+    "hichina.com",
     "hostgator.com",
     "hostinger.com",
     "linode.com",
@@ -105,6 +130,7 @@ SHARED_DNS_PROVIDERS = (
     "namecheaphosting.com",
     "nsone.net",
     "ovh.net",
+    "porkbun.com",
     "registrar-servers.com",
     "squarespacedns.com",
     "ui-dns",
@@ -112,6 +138,7 @@ SHARED_DNS_PROVIDERS = (
     "vercel-dns.com",
     "wixdns.net",
     "wordpress.com",
+    "worldnic.com",
 )
 
 # Certificates of these domains are shared by many customers of one provider.
@@ -134,6 +161,8 @@ class CaseData:
     findings: Sequence[Finding]
     relations: Sequence[Relation]
     now: datetime
+    # Source calls, so a rule can tell "looked up and absent" from "never looked up".
+    calls: Sequence[SourceCall] = ()
 
     def by_id(self) -> dict[int, Entity]:
         return {entity.id: entity for entity in self.entities}
@@ -211,6 +240,15 @@ def _holder_names(ip: Entity, data: CaseData, by_id: Mapping[int, Entity]) -> li
     ]
 
 
+def _holder_checked(ip: Entity, data: CaseData) -> bool:
+    """Whether RDAP or InternetDB said anything about who uses this address."""
+    return any(
+        relation.src_id == ip.id and relation.type == "allocated_to" for relation in data.relations
+    ) or any(
+        finding.entity_id == ip.id and finding.kind == "internetdb" for finding in data.findings
+    )
+
+
 def ip_exclusion(ip: Entity, data: CaseData, by_id: Mapping[int, Entity]) -> str | None:
     """Why an address is not evidence of a relation, or None when it is."""
     try:
@@ -278,17 +316,27 @@ def shared_ip(data: CaseData) -> RuleOutput:
             out.excluded.append(Exclusion("shared_ip", label(ip), names, reason))
             continue
         evidence = tuple(sorted({finding for ids in members.values() for finding in ids}))
+        if _holder_checked(ip, data):
+            confidence = Confidence.LIKELY
+            reason = (
+                f"{len(names)} names resolve to {ip.normalized}, which is not a known "
+                "CDN or shared-hosting address. Shared addresses still happen; "
+                "check before concluding common ownership."
+            )
+        else:
+            # Without RDAP or InternetDB data the address may still be a CDN or shared host.
+            confidence = Confidence.WEAK
+            reason = (
+                f"{len(names)} names resolve to {ip.normalized}. Who holds the address "
+                "was not checked, so it may be a CDN or shared host."
+            )
         out.correlations.append(
             Correlation(
                 rule="shared_ip",
                 members=names,
                 via=label(ip),
-                confidence=Confidence.LIKELY,
-                reason=(
-                    f"{len(names)} names resolve to {ip.normalized}, which is not a known "
-                    "CDN or shared-hosting address. Shared addresses still happen; "
-                    "check before concluding common ownership."
-                ),
+                confidence=confidence,
+                reason=reason,
                 evidence=evidence,
             )
         )
@@ -438,6 +486,10 @@ def only_in_old_records(data: CaseData) -> RuleOutput:
             evidence[relation.dst_id].append(finding)
     for finding in data.findings:
         evidence[finding.entity_id].append(finding)
+    dns_outcomes: dict[str, set[Outcome]] = defaultdict(set)
+    for call in data.calls:
+        if call.source == "dns":
+            dns_outcomes[call.host].add(call.outcome)
     for entity_id in sorted(evidence):
         entity = by_id.get(entity_id)
         if entity is None or entity.type not in (EntityType.HOST, EntityType.DOMAIN):
@@ -446,16 +498,29 @@ def only_in_old_records(data: CaseData) -> RuleOutput:
         if not support or not all(_is_old(finding, data.now) for finding in support):
             continue
         kinds = sorted({finding.kind for finding in support})
+        outcomes = dns_outcomes.get(entity.normalized, set())
+        if outcomes == {Outcome.NOT_FOUND}:
+            reason = (
+                "Seen only in archived pages or expired certificates, and its DNS lookup "
+                "found no record; it may no longer exist."
+            )
+        elif not outcomes:
+            reason = (
+                "Seen only in archived pages or expired certificates. Its DNS was not "
+                "looked up (out of scope or beyond the depth limit), so it may still exist."
+            )
+        else:
+            reason = (
+                "Seen only in archived pages or expired certificates. Its DNS lookup did "
+                "not complete, so whether it still exists is unknown."
+            )
         out.correlations.append(
             Correlation(
                 rule="only_in_old_records",
                 members=(label(entity),),
                 via=", ".join(kinds),
                 confidence=Confidence.WEAK,
-                reason=(
-                    "Seen only in archived pages or expired certificates, with no current "
-                    "DNS record; it may no longer exist."
-                ),
+                reason=reason,
                 evidence=tuple(sorted({finding.id for finding in support})),
             )
         )

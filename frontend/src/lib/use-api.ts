@@ -22,6 +22,7 @@ export function useApi<T>(path: string | null, every?: number): Loaded<T> {
   useEffect(() => {
     if (path === null) return;
     const controller = new AbortController();
+    let timer: number | undefined;
     if (last.current !== path) {
       // A different address: do not show the old page's data under it.
       setData(undefined);
@@ -29,6 +30,9 @@ export function useApi<T>(path: string | null, every?: number): Loaded<T> {
       last.current = path;
     }
     setLoading(true);
+    // With `every`, the next request is scheduled only after this one ends, so a slow
+    // answer is never cut off by the next tick. A 4xx answer stops the polling.
+    let again = Boolean(every);
     get<T>(path, controller.signal)
       .then((value) => {
         setData(value);
@@ -36,19 +40,19 @@ export function useApi<T>(path: string | null, every?: number): Loaded<T> {
       })
       .catch((reason: unknown) => {
         if (controller.signal.aborted) return;
+        if (reason instanceof ApiError && reason.status >= 400 && reason.status < 500) again = false;
         setError(reason instanceof Error ? reason : new Error(String(reason)));
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        if (controller.signal.aborted) return;
+        setLoading(false);
+        if (again) timer = window.setTimeout(reload, every);
       });
-    return () => controller.abort();
-  }, [path, tick]);
-
-  useEffect(() => {
-    if (!every || path === null) return;
-    const timer = window.setInterval(reload, every);
-    return () => window.clearInterval(timer);
-  }, [every, path, reload]);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [path, tick, every, reload]);
 
   return { data, error, loading, reload };
 }

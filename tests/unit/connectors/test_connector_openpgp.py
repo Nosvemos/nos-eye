@@ -97,3 +97,14 @@ def test_timeout() -> None:
         route(mock).mock(side_effect=httpx.ReadTimeout("slow"))
         with pytest.raises(RequestTimeoutError):
             run()
+
+
+def test_bare_address_as_user_id_is_found() -> None:
+    index = (
+        f"info:1:1\npub:{FPR.lower()}:22:256:1700000000::\nuid:sample@example.com:1700000000::\n"
+    )
+    with respx.mock(assert_all_called=False) as mock:
+        route(mock).respond(text=index)
+        [result] = run()
+    assert result.outcome is Outcome.FOUND
+    assert result.findings[0].data["emails"] == ["sample@example.com"]

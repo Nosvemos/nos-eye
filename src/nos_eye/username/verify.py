@@ -1,9 +1,10 @@
 """Site verification (PLAN.md section 9, "Building the list").
 
 A site becomes `verified` when its known username is `found` and a random
-username is `not_found`. A network error proves nothing either way, so the site
-stays `unverified` and the next run checks it again; a site that errors on two
-runs in a row is marked `failed`, because it cannot be checked as listed. The
+username is `not_found`. A network error or a refusal (`blocked`) proves nothing
+about the site's signals, so the site stays `unverified` and the next run checks
+it again; a site that errors or refuses on two runs in a row is marked `failed`,
+because it cannot be checked as listed. The
 false-positive check sends more random names to verified sites; a site that
 reports any of them as found is marked `failed`.
 """
@@ -23,6 +24,8 @@ from nos_eye.username.schema import HealthState, Site, with_health
 
 DEFAULT_CONCURRENCY = 16
 _ERROR_NOTE = "could not be checked"
+# Outcomes that say nothing about whether the site's signals work.
+_RETRY = frozenset({Outcome.ERROR, Outcome.BLOCKED})
 
 
 @dataclass(frozen=True)
@@ -68,7 +71,7 @@ async def verify_sites(
             http = _http(gateway, site)
             known = await _probe(site, site.known_username, http)
             state: HealthState
-            if known.outcome is Outcome.ERROR:
+            if known.outcome in _RETRY:
                 outcomes: tuple[Outcome, ...] = (known.outcome,)
                 state, note = _after_error(site, known.reason)
             elif known.outcome is not Outcome.FOUND:
@@ -84,7 +87,7 @@ async def verify_sites(
                 else:
                     random = await _probe(site, name, http)
                     outcomes = (known.outcome, random.outcome)
-                    if random.outcome is Outcome.ERROR:
+                    if random.outcome in _RETRY:
                         state, note = _after_error(site, random.reason)
                     elif random.outcome is Outcome.NOT_FOUND:
                         state, note = "verified", "known username found, random username not found"

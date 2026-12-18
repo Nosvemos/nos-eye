@@ -196,8 +196,9 @@ def test_request_budget(connection: sqlite3.Connection, case_id: int) -> None:
     assert result.run.status == "partial"
     calls = db.list_run_source_calls(connection, result.run.id)
     assert Outcome.SKIPPED in {call.outcome for call in calls}
-    # Calls that reached a server have a status; refused ones have none.
-    assert sum(1 for call in calls if call.status is not None) == 2
+    # DNS lookups count against the budget like HTTP requests, so exactly two
+    # calls went out and every other one was refused before it was sent.
+    assert sum(1 for call in calls if call.outcome is not Outcome.SKIPPED) == 2
 
 
 def _meta(name: str) -> ConnectorMeta:

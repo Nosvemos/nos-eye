@@ -437,6 +437,9 @@ class SourceHttp:
                     host=target.host,
                     status=exchange.status,
                 )
+            # The attempt keeps its 429 or 503 status, but no outcome of its own: the
+            # call ends with whatever the retry gives, so a source whose retry worked
+            # is not listed as unchecked.
             self._record(target.host, exchange.status, None, duration_ms)
             await self._gateway.clock.sleep(wait)
         raise AssertionError("unreachable")

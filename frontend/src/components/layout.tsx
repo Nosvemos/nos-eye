@@ -1,5 +1,5 @@
 import { ChevronRight, FolderSearch, Link2, Menu, Radar, Search, ServerCog } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from "react-router";
 
 import { Logo } from "@/components/logo";
@@ -17,6 +17,7 @@ const NAV = [
 ];
 
 function SearchBox({ onDone }: { onDone?: () => void }) {
+  const id = useId();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const location = useLocation();
@@ -35,7 +36,9 @@ function SearchBox({ onDone }: { onDone?: () => void }) {
     function onKey(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null;
       const typing = target?.closest("input, textarea, select, [contenteditable=true]");
-      if (event.key === "/" && !typing && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      // The desktop sidebar and the mobile menu each have a box; only a visible one answers.
+      const visible = input.current !== null && input.current.offsetParent !== null;
+      if (event.key === "/" && visible && !typing && !event.metaKey && !event.ctrlKey && !event.altKey) {
         event.preventDefault();
         input.current?.focus();
       }
@@ -54,12 +57,12 @@ function SearchBox({ onDone }: { onDone?: () => void }) {
 
   return (
     <form role="search" onSubmit={submit} className="relative">
-      <label htmlFor="global-search" className="sr-only">
+      <label htmlFor={id} className="sr-only">
         Search every case
       </label>
       <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input
-        id="global-search"
+        id={id}
         ref={input}
         value={text}
         onChange={(event) => setText(event.target.value)}

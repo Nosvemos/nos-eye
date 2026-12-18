@@ -38,11 +38,8 @@ def _domain(value: str) -> list[Pivot]:
     path, param = _path(value), _param(value)
     return [
         Pivot("crt.sh", "certificates", f"https://crt.sh/?q={param}"),
-        Pivot(
-            "Censys",
-            "certificates",
-            f"https://search.censys.io/search?resource=hosts&q={param}",
-        ),
+        # Censys retired search.censys.io in September 2026; the Platform takes a free-text query.
+        Pivot("Censys", "hosts", f"https://platform.censys.io/search?q={param}"),
         Pivot("SecurityTrails", "dns", f"https://securitytrails.com/domain/{path}/dns"),
         Pivot("Hurricane Electric BGP", "dns", f"https://bgp.he.net/dns/{path}"),
         Pivot("MXToolbox", "dns", f"https://mxtoolbox.com/SuperTool.aspx?action=mx%3a{param}"),
@@ -69,7 +66,7 @@ def _ip(value: str) -> list[Pivot]:
     path = _path(value)
     return [
         Pivot("Shodan", "hosts", f"https://www.shodan.io/host/{path}"),
-        Pivot("Censys", "hosts", f"https://search.censys.io/hosts/{path}"),
+        Pivot("Censys", "hosts", f"https://platform.censys.io/search?q={_param(value)}"),
         Pivot("Hurricane Electric BGP", "routing", f"https://bgp.he.net/ip/{path}"),
         Pivot("RIPEstat", "routing", f"https://stat.ripe.net/{path}"),
         Pivot("ipinfo.io", "routing", f"https://ipinfo.io/{path}"),
@@ -95,7 +92,8 @@ def _asn(value: str) -> list[Pivot]:
 def _certificate(value: str) -> list[Pivot]:
     return [
         Pivot("crt.sh", "certificates", f"https://crt.sh/?sha256={value}"),
-        Pivot("Censys", "certificates", f"https://search.censys.io/certificates/{value}"),
+        # A SHA-256 in the Platform search opens that certificate.
+        Pivot("Censys", "certificates", f"https://platform.censys.io/search?q={value}"),
     ]
 
 
@@ -115,7 +113,7 @@ def _username(value: str) -> list[Pivot]:
         Pivot("Keybase", "profiles", f"https://keybase.io/{path}"),
         Pivot("Hacker News", "profiles", f"https://news.ycombinator.com/user?id={param}"),
         Pivot("Reddit", "profiles", f"https://www.reddit.com/user/{path}"),
-        Pivot("GitHub code search", "search", f"https://github.com/search?q={param}&type=users"),
+        Pivot("GitHub user search", "search", f"https://github.com/search?q={param}&type=users"),
     ]
 
 

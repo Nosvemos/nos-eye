@@ -43,7 +43,7 @@ def test_empty_domain_is_not_found_with_a_reason() -> None:
     syntax, mx, spf, dmarc = run(FakeLookup({("example.com", "TXT"): ["unrelated"]}))
     assert syntax.outcome is Outcome.FOUND
     assert (mx.outcome, spf.outcome, dmarc.outcome) == (Outcome.NOT_FOUND,) * 3
-    assert spf.message == "example.com has no SPF record."
+    assert spf.message == "SPF: example.com has no record."
 
 
 def test_missing_domain_is_not_found() -> None:

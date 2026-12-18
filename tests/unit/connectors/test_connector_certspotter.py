@@ -82,3 +82,25 @@ def test_unauthorized_is_blocked() -> None:
         route(mock).respond(401, json={"code": "unauthorized"})
         with pytest.raises(BlockedError):
             ConnectorHarness().run(CertSpotterConnector(), DOMAIN)
+
+
+def test_precertificate_without_hash_is_kept() -> None:
+    issuance = {"id": "1", "cert_sha256": None, "dns_names": ["www.example.com"]}
+    with respx.mock(assert_all_called=False) as mock:
+        route(mock).respond(json=[issuance])
+        [result] = ConnectorHarness().run(CertSpotterConnector(), DOMAIN)
+    [finding] = result.findings
+    assert finding.data["cert_sha256"] is None
+    assert finding.links == (
+        Link("named_in_certificate", EntityRef(EntityType.HOST, "www.example.com")),
+    )
+
+
+def test_the_newest_certificates_are_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("nos_eye.connectors.certspotter.MAX_CERTIFICATES", 2)
+    body = [{"id": str(n), "cert_sha256": None, "dns_names": []} for n in range(5)]
+    with respx.mock(assert_all_called=False) as mock:
+        route(mock).respond(json=body)
+        [result] = ConnectorHarness().run(CertSpotterConnector(), DOMAIN)
+    assert [f.data["certspotter_id"] for f in result.findings] == ["3", "4"]
+    assert result.message is not None and "newest 2 of 5" in result.message

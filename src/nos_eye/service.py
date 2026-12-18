@@ -6,7 +6,7 @@ import asyncio
 import re
 import sqlite3
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
 from pydantic import JsonValue
@@ -28,6 +28,7 @@ from nos_eye.models import Case, Confidence, EntityType, Outcome, Run, ScopeEntr
 from nos_eye.net.clock import Clock
 from nos_eye.net.dns import RecordLookup, Resolver
 from nos_eye.net.gateway import Gateway
+from nos_eye.net.redact import redact
 from nos_eye.normalize import NormalizationError, has_control_characters, normalize
 from nos_eye.store import db
 
@@ -102,6 +103,29 @@ def require_case(connection: sqlite3.Connection, case_id: int) -> Case:
     if case is None:
         raise CaseNotFoundError(case_id)
     return case
+
+
+def require_active_case(connection: sqlite3.Connection, case_id: int, now: datetime) -> Case:
+    """The case, if its retention period has not ended. New data goes only to live cases."""
+    case = require_case(connection, case_id)
+    if case.is_expired(now):
+        raise InputError(
+            f"Case {case_id} expired on {case.expires_at:%Y-%m-%d}. Extend its retention "
+            f"(nos-eye case extend {case_id} --expires 30d) or purge it."
+        )
+    return case
+
+
+def extend_case(
+    connection: sqlite3.Connection, case_id: int, retention: timedelta, now: datetime
+) -> Case:
+    """Keep the case for `retention` from now. Never shortens the period."""
+    case = require_case(connection, case_id)
+    expires_at = max(case.expires_at, now + retention)
+    updated = db.set_case_expiry(connection, case_id, expires_at)
+    if updated is None:
+        raise CaseNotFoundError(case_id)
+    return updated
 
 
 def list_cases(connection: sqlite3.Connection) -> list[Case]:
@@ -195,7 +219,7 @@ async def scan(
     cancelled, the run is marked interrupted and the cancellation goes on.
     ``on_start`` is called with the new run before any source is contacted.
     """
-    require_case(connection, case_id)
+    require_active_case(connection, case_id, clock.now())
     try:
         target = normalize(kind, value)
     except NormalizationError as error:
@@ -206,7 +230,11 @@ async def scan(
         if not any(entry.kind is kind and entry.value == target for entry in scope):
             db.add_scope(connection, case_id, kind, target, authorized=False)
             scope = db.list_scope(connection, case_id)
-        root = db.upsert_entity(connection, case_id, kind, target, now)
+        # The entity keeps the spelling as typed: some sites treat usernames as
+        # case-sensitive, so a username scan probes exactly what was entered.
+        typed = value.strip()
+        root = db.upsert_entity(connection, case_id, kind, typed, now)
+        root = root.model_copy(update={"value": typed})
         run = db.insert_run(
             connection,
             case_id,
@@ -214,6 +242,7 @@ async def scan(
             options={
                 "kind": kind.value,
                 "target": target,
+                **({"spelling": typed} if typed != target else {}),
                 "depth": limits.depth,
                 "max_entities": limits.max_entities,
                 "max_requests": limits.max_requests,
@@ -242,10 +271,10 @@ async def scan(
         async with gateway:
             stats = await engine.run(root)
     except asyncio.CancelledError:
-        _finish(connection, run.id, clock, RunStatus.INTERRUPTED)
+        _finish(connection, run.id, clock, RunStatus.INTERRUPTED, _used(gateway))
         raise
-    except BaseException:
-        _finish(connection, run.id, clock, RunStatus.FAILED)
+    except BaseException as error:
+        _finish(connection, run.id, clock, RunStatus.FAILED, _failure(gateway, error))
         raise
     partial = (
         any(stats.outcomes.get(outcome) for outcome in FAILED)
@@ -253,18 +282,50 @@ async def scan(
         or gateway.request_limit_reached
     )
     status = RunStatus.PARTIAL if partial else RunStatus.COMPLETED
-    return ScanResult(
-        run=_finish(connection, run.id, clock, status),
+    result = ScanResult(
+        run=run,
         stats=stats,
         limits=limits,
         requests_used=gateway.requests_used,
         request_limit_reached=gateway.request_limit_reached,
     )
+    summary: dict[str, JsonValue] = {
+        **_used(gateway),
+        "limits_reached": list(result.limits_reached),
+        "entities_seen": stats.entities_seen,
+        "out_of_scope": stats.out_of_scope,
+        "beyond_depth": stats.beyond_depth,
+        "dropped_entities": stats.dropped_entities,
+        "internal_errors": stats.internal_errors,
+    }
+    return replace(result, run=_finish(connection, run.id, clock, status, summary))
 
 
-def _finish(connection: sqlite3.Connection, run_id: int, clock: Clock, status: str) -> Run:
+def _used(gateway: Gateway) -> dict[str, JsonValue]:
+    return {
+        "requests_used": gateway.requests_used,
+        "request_limit_reached": gateway.request_limit_reached,
+    }
+
+
+def _failure(gateway: Gateway, error: BaseException) -> dict[str, JsonValue]:
+    """Why a run failed, in words that are safe to store and show."""
+    detail = redact(str(error)).strip()
+    reason = f"{type(error).__name__}: {detail}" if detail else type(error).__name__
+    return {**_used(gateway), "error": reason[:500]}
+
+
+def _finish(
+    connection: sqlite3.Connection,
+    run_id: int,
+    clock: Clock,
+    status: str,
+    summary: Mapping[str, JsonValue] | None = None,
+) -> Run:
     with db.transaction(connection):
-        return db.finish_run(connection, run_id, finished_at=clock.now(), status=status)
+        return db.finish_run(
+            connection, run_id, finished_at=clock.now(), status=status, summary=summary
+        )
 
 
 # --- dorks ------------------------------------------------------------------------------
@@ -324,6 +385,7 @@ async def run_dorks_api(
     """
     if save and not provider.results_storable:
         raise InputError(f"{provider.meta.name} results may not be stored: {provider.storage_note}")
+    require_active_case(connection, case_id, clock.now())
     planned = plan_dorks(
         connection, case_id=case_id, values=values, dorks=dorks, categories=categories
     )
@@ -349,8 +411,11 @@ async def run_dorks_api(
     try:
         async with gateway:
             results = await run_api(planned, provider, gateway, api_key)
-    except BaseException:
-        _finish(connection, run.id, clock, RunStatus.FAILED)
+    except asyncio.CancelledError:
+        _finish(connection, run.id, clock, RunStatus.INTERRUPTED, _used(gateway))
+        raise
+    except BaseException as error:
+        _finish(connection, run.id, clock, RunStatus.FAILED, _failure(gateway, error))
         raise
     saved = 0
     with db.transaction(connection):
@@ -405,4 +470,8 @@ async def run_dorks_api(
                 saved += 1
     failed = any(result.outcome in FAILED for result in results)
     status = RunStatus.PARTIAL if failed or gateway.request_limit_reached else RunStatus.COMPLETED
-    return DorkRun(results, _finish(connection, run.id, clock, status), saved)
+    summary: dict[str, JsonValue] = {
+        **_used(gateway),
+        "limits_reached": ["max_requests"] if gateway.request_limit_reached else [],
+    }
+    return DorkRun(results, _finish(connection, run.id, clock, status, summary), saved)

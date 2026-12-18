@@ -11,7 +11,14 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from nos_eye.dorks.providers.base import SearchHit, SearchProvider
-from nos_eye.dorks.render import VariableError, applicable, operators_in, render, search_links
+from nos_eye.dorks.render import (
+    VariableError,
+    applicable,
+    check_value,
+    operators_in,
+    render,
+    search_links,
+)
 from nos_eye.dorks.schema import Dork
 from nos_eye.models import EntityType, Outcome, ScopeEntry
 from nos_eye.net.errors import GatewayError
@@ -66,8 +73,10 @@ def plan(
         except VariableError as error:
             results.append(DorkResult(dork, None, Outcome.SKIPPED, str(error)))
             continue
+        # Compare the domain as the query uses it: normalized, so that "Example.COM."
+        # and an internationalized spelling match their scope entry.
         if dork.scope == "authorized" and not domain_authorized(
-            values.get("domain", "").lower(), scope
+            check_value("domain", values["domain"]) if "domain" in values else "", scope
         ):
             results.append(
                 DorkResult(

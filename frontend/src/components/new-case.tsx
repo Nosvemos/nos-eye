@@ -36,7 +36,7 @@ export function NewCaseButton({ size }: { size?: "default" | "sm" }) {
         name: String(form.get("name") ?? ""),
         purpose: String(form.get("purpose") ?? ""),
         authorization_note: String(form.get("authorization_note") ?? ""),
-        days: Number(form.get("days") ?? 90),
+        days: String(form.get("days") ?? "").trim() === "" ? (session?.defaults.retention_days ?? 90) : Number(form.get("days")),
       });
       setOpen(false);
       // The next step is the first scan, so its form opens on the new case.
@@ -66,7 +66,7 @@ export function NewCaseButton({ size }: { size?: "default" | "sm" }) {
         <DialogHeader>
           <DialogTitle>New case</DialogTitle>
           <DialogDescription>
-            A case holds the scans for one purpose. Its data is deleted when the retention period ends. Next you choose what to scan.
+            A case holds the scans for one purpose. When its retention period ends, new scans are refused and <code className="font-mono text-[0.8125rem]">nos-eye purge --expired</code> deletes it. Next you choose what to scan.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-4">

@@ -35,6 +35,7 @@ Rules were first checked on 2026-12-17. Every rule marked `not stated` or change
 - Queries go to the resolver configured on the machine, through dnspython. No third-party service is involved.
 - Records: A and AAAA for every name in scope. MX, NS, TXT, and `_dmarc` TXT for domains only.
 - No terms apply. The DNS row in the audit log uses the queried name as its host.
+- Every query counts toward the scan's request limit (`--max-requests`) and goes through the same per-source rate limiter as HTTP calls, so a deep scan cannot flood the local resolver.
 
 ## crt.sh
 
@@ -86,7 +87,7 @@ Rules were first checked on 2026-12-17. Every rule marked `not stated` or change
 
 ## GitHub REST API
 
-- Endpoint: `GET https://api.github.com/users/<login>` ([documentation](https://docs.github.com/en/rest/users/users#get-a-user)), with `Accept: application/vnd.github+json` and `X-GitHub-Api-Version: 2022-11-28`.
+- Endpoint: `GET https://api.github.com/users/<login>` ([documentation](https://docs.github.com/en/rest/users/users#get-a-user)), with `Accept: application/vnd.github+json` and `X-GitHub-Api-Version: 2026-03-10` (checked 2026-12-18: its breaking changes touch `/rate_limit`, team creation, and repository settings, not this endpoint; [changelog](https://github.blog/changelog/2026-03-10-rest-api-version-2026-03-10-is-now-available)).
 - Key: optional, `GITHUB_TOKEN`. Without it the limit is 60 requests per hour per IP address; with a token it is 5,000 per hour ([source](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)). When the limit is used up, GitHub answers 403 or 429 with `x-ratelimit-remaining: 0`, and nos-eye reports `blocked` with a hint to set the token.
 - A 404 is `not_found`. A login that GitHub could not accept (see the [username rules](https://docs.github.com/en/enterprise-cloud@latest/admin/managing-iam/iam-configuration-reference/username-considerations-for-external-authentication)) is `skipped` without a request.
 - Kept fields: `login`, `id`, `type`, `html_url`, `created_at`, `updated_at`, and `public_repos`. Name, location, email, company, and bio are never stored.
@@ -147,10 +148,10 @@ Dorks run in `links` mode by default: nos-eye builds search links for the user t
 
 - Endpoint: `GET https://api.search.brave.com/res/v1/web/search` with `q`, `count=20`, and `text_decorations=false`, and the key in the `X-Subscription-Token` header.
 - Key: required, `BRAVE_API_KEY`. Without it every dork is `skipped` with the reason.
-- Rate: nos-eye sends at most 1 request per second, the lowest plan limit. Monthly quotas depend on the plan; the API answers 429 when one is used up, which nos-eye reports as `blocked`.
+- Rate: nos-eye sends at most 1 request per second. The current Search plan allows 50 requests per second, costs $5 per 1,000 requests, and includes $5 of free credit each month ([pricing](https://api-dashboard.search.brave.com/app/plans), checked 2026-12-18); the slower rate keeps a dork run from spending the credit at once. The API answers 429 when a quota is used up, which nos-eye reports as `blocked`.
 - Storage: the [terms of service](https://api-dashboard.search.brave.com/terms-of-service) do not allow storing search results except where a storage-rights plan says so. nos-eye treats Brave results as `transient`: they are printed and may be written to `--out`, but never go into the case database or the disk cache. `--save` is refused.
 - Operators: `site:`, `filetype:`/`ext:`, `intitle:`, `inbody:`, `inpage:`, `-`, quotes, and `OR` ([source](https://search.brave.com/help/operators)). Parentheses are not documented, so dorks that group with parentheses are `skipped` for Brave.
-- Commercial use: allowed under the API terms on a paid plan. Checked on 2026-12-18.
+- Commercial use: allowed under the API terms (version of 2026-09-01) on a paid plan. Checked on 2026-12-18.
 
 ### Mojeek Search API
 
@@ -176,6 +177,7 @@ Dorks run in `links` mode by default: nos-eye builds search links for the user t
 - Endpoint: `GET https://api.gravatar.com/v3/profiles/<sha256>` ([documentation](https://docs.gravatar.com/rest/api-data-specifications/)). The hash is SHA-256 of the trimmed, lowercased address, as the documentation requires, so the address itself is not sent.
 - Key: optional, `GRAVATAR_API_KEY`, sent as `Authorization: Bearer`. With a key the documented limit is 1,000 profile requests per hour; nos-eye sends at most one request every 4 seconds. The limit without a key is not published (checked 2026-12-18).
 - A 404 is `not_found`. A 429 is `blocked`.
+- Without a key the response lists only some verified accounts. nos-eye stores `number_verified_accounts`, the total Gravatar gives, and says in the run messages when the list was cut short.
 - Kept fields: the hash, profile URL, avatar URL, and the accounts Gravatar lists as verified (service name and URL, hidden ones left out). Display name, location, biography, job, company, and contact details are never stored.
 - Terms: the documentation links Automattic's [guidelines and API terms](https://developer.wordpress.com/guidelines/) (updated 2026-12-17). They allow caching and storing data if it is refreshed at reasonable intervals and users are told how it is kept. They forbid excessive calls, marketing competing products with the data, and passing data to governments for intelligence or surveillance. Commercial use is not otherwise restricted: `allowed`. nos-eye still keeps the disk cache off, and each new scan fetches the profile again. Checked on 2026-12-18.
 
