@@ -39,7 +39,8 @@ export function NewCaseButton({ size }: { size?: "default" | "sm" }) {
         days: Number(form.get("days") ?? 90),
       });
       setOpen(false);
-      navigate(`/cases/${created.id}`);
+      // The next step is the first scan, so its form opens on the new case.
+      navigate(`/cases/${created.id}?scan=1`);
     } catch (reason) {
       setError(reason as Error);
     } finally {
@@ -48,7 +49,13 @@ export function NewCaseButton({ size }: { size?: "default" | "sm" }) {
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) setError(undefined);
+      }}
+    >
       <DialogTrigger asChild>
         <Button size={size}>
           <Plus />
@@ -59,7 +66,7 @@ export function NewCaseButton({ size }: { size?: "default" | "sm" }) {
         <DialogHeader>
           <DialogTitle>New case</DialogTitle>
           <DialogDescription>
-            A case holds the scans for one purpose. Its data is deleted when the retention period ends.
+            A case holds the scans for one purpose. Its data is deleted when the retention period ends. Next you choose what to scan.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-4">

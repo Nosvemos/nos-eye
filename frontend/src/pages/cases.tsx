@@ -1,3 +1,4 @@
+import { FolderPlus } from "lucide-react";
 import { Link } from "react-router";
 
 import { PageHeader } from "@/components/layout";
@@ -7,8 +8,22 @@ import { Empty, ErrorState, Loading } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { Dashboard } from "@/lib/api";
-import { ago, count, day, runTarget } from "@/lib/format";
+import { ago, day, runTarget } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
+
+function LastScan({ run }: { run: Dashboard["recent_runs"][number] | undefined }) {
+  if (!run) return <p className="text-xs text-muted-foreground">No recent scan</p>;
+  const target = runTarget(run.options);
+  return (
+    <p className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground [&>span]:text-xs">
+      <RunStatus status={run.status} />
+      <span className="truncate">
+        Last scan {ago(run.started_at)}
+        {target ? ` of ${target}` : ""}
+      </span>
+    </p>
+  );
+}
 
 export function CasesPage() {
   const { data, error, loading, reload } = useApi<Dashboard>("/api/dashboard");
@@ -17,23 +32,45 @@ export function CasesPage() {
   if (loading && !data) return <Loading />;
   if (!data) return null;
 
-  const findings = data.totals.findings ?? 0;
+  const totals: [string, number][] = [
+    ["Cases", data.totals.cases ?? data.cases.length],
+    ["Findings", data.totals.findings ?? 0],
+    ["Entities", data.totals.entities ?? 0],
+    ["Runs", data.totals.runs ?? 0],
+  ];
+  // The list holds the latest runs first, so the first one seen per case is its last scan.
+  const lastRun = new Map<number, Dashboard["recent_runs"][number]>();
+  for (const run of data.recent_runs) if (!lastRun.has(run.case_id)) lastRun.set(run.case_id, run);
   return (
     <>
       <PageHeader
         title="Cases"
         description="Each case keeps its scans, findings and the evidence for them, until its retention period ends."
         actions={<NewCaseButton />}
-      />
+      >
+        {data.cases.length ? (
+          <dl className="mt-1 grid grid-cols-2 overflow-hidden rounded-lg border bg-card sm:grid-cols-4">
+            {totals.map(([label, value]) => (
+              <div key={label} className="grid gap-0.5 border-b px-4 py-3 odd:border-r sm:border-b-0 sm:border-r sm:last:border-r-0">
+                <dt className="text-sm text-muted-foreground">{label}</dt>
+                <dd className="text-lg font-bold tabular-nums">{value.toLocaleString()}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
+      </PageHeader>
       <div className="grid gap-6 xl:grid-cols-[1fr_22rem]">
         <section aria-labelledby="case-list" className="grid content-start gap-3">
           <h2 id="case-list" className="sr-only">
             Case list
           </h2>
           {data.cases.length === 0 ? (
-            <Empty title="No cases yet" action={<NewCaseButton size="sm" />}>
-              Start with a case: give it a name and say why the research is done. Then scan a domain, IP address,
-              username or email you are allowed to look into.
+            <Empty icon={FolderPlus} title="No cases yet" action={<NewCaseButton size="sm" />}>
+              <ol className="grid list-decimal gap-1 pl-5">
+                <li>Create a case: give it a name and say why the research is done.</li>
+                <li>Scan a domain, IP address, username or email you are allowed to look into.</li>
+                <li>Review the findings, each with the source and evidence behind it.</li>
+              </ol>
             </Empty>
           ) : (
             <ul className="grid gap-2">
@@ -50,6 +87,7 @@ export function CasesPage() {
                         {item.expired ? <Badge variant="destructive">retention ended</Badge> : null}
                       </p>
                       <p className="line-clamp-1 text-sm text-muted-foreground">{item.purpose}</p>
+                      <LastScan run={lastRun.get(item.id)} />
                     </div>
                     <dl className="flex gap-6 text-sm sm:justify-end">
                       <div className="grid sm:text-right">
@@ -83,9 +121,7 @@ export function CasesPage() {
             <CardHeader>
               <div className="grid gap-0.5">
                 <CardTitle>Recent runs</CardTitle>
-                <CardDescription>
-                  {count(data.cases.length, "case")}, {count(findings, "finding")}
-                </CardDescription>
+                <CardDescription>The latest scans in every case</CardDescription>
               </div>
             </CardHeader>
             <CardContent>
@@ -100,11 +136,12 @@ export function CasesPage() {
                         className="-mx-2 grid gap-0.5 rounded-md px-2 py-1.5 hover:bg-accent"
                       >
                         <span className="flex items-center justify-between gap-2 text-sm">
-                          <span className="font-medium">Run {run.id}</span>
+                          <span className="min-w-0 truncate font-medium">{run.case_name ?? `Case ${run.case_id}`}</span>
                           <RunStatus status={run.status} />
                         </span>
                         <span className="truncate text-xs text-muted-foreground">
-                          {runTarget(run.options) ?? run.case_name ?? `case ${run.case_id}`}, {ago(run.started_at)}
+                          Run {run.id}
+                          {runTarget(run.options) ? `, ${runTarget(run.options)}` : ""}, {ago(run.started_at)}
                         </span>
                       </Link>
                     </li>

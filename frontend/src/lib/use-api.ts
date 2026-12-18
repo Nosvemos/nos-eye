@@ -25,6 +25,7 @@ export function useApi<T>(path: string | null, every?: number): Loaded<T> {
     if (last.current !== path) {
       // A different address: do not show the old page's data under it.
       setData(undefined);
+      setError(undefined);
       last.current = path;
     }
     setLoading(true);

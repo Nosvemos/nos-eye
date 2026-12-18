@@ -1,12 +1,14 @@
-import { useParams, useSearchParams } from "react-router";
+import { GitCompareArrows } from "lucide-react";
+import { Link, useParams, useSearchParams } from "react-router";
 
 import { PageHeader } from "@/components/layout";
 import { ConfidenceMark, EntityLabel, OutcomeLabel } from "@/components/marks";
 import { Empty, ErrorState, Loading } from "@/components/states";
+import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ApiError, query, type ChangeItem, type Changes } from "@/lib/api";
-import { day, runTarget, splitLabel } from "@/lib/format";
+import { day, kindName, runTarget, splitLabel } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 import { EvidenceLink } from "@/pages/case";
 
@@ -20,7 +22,7 @@ function Items({ items, why }: { items: ChangeItem[]; why?: boolean }) {
             <span className="grid min-w-0 gap-0.5">
               <EntityLabel type={type} value={value} />
               <span className="text-xs text-muted-foreground">
-                {item.kind.replace(/_/g, " ")} from {item.source}
+                {kindName(item.kind)} from {item.source}
                 {why && item.why ? `. ${item.why}` : ""}
               </span>
             </span>
@@ -44,11 +46,31 @@ export function ChangesPage() {
   const to = params.get("to");
   const { data, error, loading, reload } = useApi<Changes>(`/api/cases/${id}/changes${query({ from_run: from, to_run: to })}`);
 
+  const crumbs = [
+    { to: "/", label: "Cases" },
+    { to: `/cases/${id}?tab=runs`, label: data?.case_name ?? `Case ${id}` },
+  ];
   if (error && !data) {
+    // A case with one run of a target has nothing to compare yet; that is not a failure.
+    const nothingYet = error instanceof ApiError && error.status === 400;
     return (
       <>
-        <PageHeader back={{ to: `/cases/${id}?tab=runs`, label: "Back to the case" }} title="Compare runs" />
-        <ErrorState error={error} retry={error instanceof ApiError ? undefined : reload} />
+        <PageHeader crumbs={crumbs} title="Compare runs" />
+        {nothingYet ? (
+          <Empty
+            icon={GitCompareArrows}
+            title="Nothing to compare yet"
+            action={
+              <Button asChild variant="outline" size="sm">
+                <Link to={`/cases/${id}?tab=runs`}>Back to the runs</Link>
+              </Button>
+            }
+          >
+            {error.message}
+          </Empty>
+        ) : (
+          <ErrorState error={error} retry={reload} />
+        )}
       </>
     );
   }
@@ -66,7 +88,7 @@ export function ChangesPage() {
   return (
     <>
       <PageHeader
-        back={{ to: `/cases/${id}?tab=runs`, label: "Back to the case" }}
+        crumbs={crumbs}
         title="Compare runs"
         description="What a later run found that an earlier one did not, and the other way round. A finding a source could not recheck is not counted as gone."
       >
@@ -131,7 +153,7 @@ export function ChangesPage() {
                     <span className="grid gap-0.5">
                       <EntityLabel type={type} value={value} />
                       <span className="text-xs text-muted-foreground">
-                        {item.kind.replace(/_/g, " ")} from {item.source}
+                        {kindName(item.kind)} from {item.source}
                       </span>
                     </span>
                     <span className="flex items-center gap-2 text-sm">

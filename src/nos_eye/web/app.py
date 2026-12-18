@@ -566,7 +566,7 @@ def create_app(
     @app.get("/api/cases/{case_id}/runs/{run_id}")
     async def run_progress(case_id: int, run_id: int) -> JSONResponse:
         with connection() as conn:
-            service.require_case(conn, case_id)
+            case = service.require_case(conn, case_id)
             run = db.get_run(conn, run_id)
             if run is None or run.case_id != case_id:
                 return problem(404, "No such run", f"Case {case_id} has no run {run_id}.")
@@ -579,6 +579,7 @@ def create_app(
         return _json(
             {
                 "run": _record(run),
+                "case_name": case.name,
                 "running": run.status == service.RunStatus.RUNNING,
                 "calls": len(calls),
                 "sources": len({call.source for call in calls}),
@@ -602,11 +603,11 @@ def create_app(
         case_id: int, from_run: int | None = None, to_run: int | None = None
     ) -> JSONResponse:
         with connection() as conn:
-            service.require_case(conn, case_id)
+            case = service.require_case(conn, case_id)
             runs = db.list_case_runs(conn, case_id)
             old, new = changes.pick_runs(conn, case_id, from_run=from_run, to_run=to_run)
             report = changes.run_changes(conn, case_id, old, new)
-        return _json({**report, "runs": [_record(run) for run in runs]})
+        return _json({**report, "case_name": case.name, "runs": [_record(run) for run in runs]})
 
     @app.get("/api/cases/{case_id}/entities")
     async def entity_list(case_id: int) -> JSONResponse:
@@ -631,13 +632,14 @@ def create_app(
     @app.get("/api/cases/{case_id}/entities/{entity_id}")
     async def entity_detail(case_id: int, entity_id: int) -> JSONResponse:
         with connection() as conn:
-            service.require_case(conn, case_id)
+            case = service.require_case(conn, case_id)
             view = browse.entity_view(conn, case_id, entity_id)
         if view is None:
             return problem(404, "No such entity", f"Case {case_id} has no entity {entity_id}.")
         return _json(
             {
                 "entity": _record(view.entity),
+                "case_name": case.name,
                 "findings": [_record(f) for f in view.findings],
                 "links": [
                     {

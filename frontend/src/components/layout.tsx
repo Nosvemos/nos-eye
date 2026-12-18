@@ -1,4 +1,4 @@
-import { FolderSearch, Link2, Menu, Radar, Search, ServerCog } from "lucide-react";
+import { ChevronRight, FolderSearch, Link2, Menu, Radar, Search, ServerCog } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from "react-router";
 
@@ -20,8 +20,15 @@ function SearchBox({ onDone }: { onDone?: () => void }) {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const location = useLocation();
-  const [text, setText] = useState(location.pathname === "/search" ? (params.get("q") ?? "") : "");
+  const onSearch = location.pathname === "/search";
+  const q = onSearch ? (params.get("q") ?? "") : "";
+  const [text, setText] = useState(q);
   const input = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    // Follow the address: a search made on the search page, or leaving it.
+    setText(q);
+  }, [q]);
 
   useEffect(() => {
     // "/" jumps to search, as in most tools; not while typing somewhere.
@@ -193,25 +200,46 @@ export function Layout() {
   );
 }
 
+export interface Crumb {
+  to: string;
+  label: string;
+}
+
 export function PageHeader({
   title,
   description,
   actions,
-  back,
+  crumbs,
+  here,
   children,
 }: {
   title: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
-  back?: { to: string; label: string };
+  /** The pages above this one; the title is the last step. */
+  crumbs?: Crumb[];
+  /** The last breadcrumb, when the title is not plain text. */
+  here?: string;
   children?: ReactNode;
 }) {
   return (
     <header className="mb-6 grid gap-3">
-      {back ? (
-        <Link to={back.to} className="w-fit text-sm text-muted-foreground hover:text-foreground hover:underline">
-          {back.label}
-        </Link>
+      {crumbs?.length ? (
+        <nav aria-label="Breadcrumb">
+          <ol className="flex min-w-0 flex-wrap items-center gap-1 text-sm text-muted-foreground">
+            {crumbs.map((crumb) => (
+              <li key={crumb.to} className="flex min-w-0 items-center gap-1">
+                <Link to={crumb.to} className="max-w-[24ch] truncate rounded-sm hover:text-foreground hover:underline">
+                  {crumb.label}
+                </Link>
+                <ChevronRight aria-hidden className="size-3.5 shrink-0 opacity-60" />
+              </li>
+            ))}
+            <li aria-current="page" className="max-w-[32ch] truncate text-foreground/80">
+              {here ?? (typeof title === "string" ? title : null)}
+            </li>
+          </ol>
+        </nav>
       ) : null}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="grid min-w-0 gap-1">

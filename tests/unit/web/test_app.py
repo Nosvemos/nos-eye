@@ -563,6 +563,7 @@ def test_the_entity_list_and_entity_page(client: TestClient, mocked: Any) -> Non
     assert detail["pivots"]
     assert all(p["url"].startswith("https://") for p in detail["pivots"])
     assert detail["sharing_note"]
+    assert detail["case_name"] == "Web"
 
 
 def test_an_entity_of_another_case_is_not_shown(client: TestClient, mocked: Any) -> None:
@@ -603,6 +604,9 @@ def test_changes_between_runs(client: TestClient, mocked: Any) -> None:
     assert changes["summary"]["added"] == 0
     assert changes["summary"]["unchanged"] > 0
     assert {run["id"] for run in changes["runs"]} == {1, 2}
+    assert changes["case_name"] == "Web"
+    progress = client.get(f"/api/cases/{case_id}/runs/1").json()
+    assert progress["case_name"] == "Web"
     latest = client.get(f"/api/cases/{case_id}/changes").json()
     assert (latest["from"]["id"], latest["to"]["id"]) == (1, 2)
 

@@ -1,5 +1,6 @@
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { Link } from "react-router";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -19,20 +20,30 @@ export function Loading({ rows = 4 }: { rows?: number }) {
 }
 
 export function ErrorState({ error, retry }: { error: Error; retry?: () => void }) {
-  const title = error instanceof ApiError ? error.title : "The page could not load";
-  const message =
-    error instanceof ApiError ? error.message : "The nos-eye server did not answer. Check that `nos-eye web` is still running.";
+  const api = error instanceof ApiError;
+  const title = api ? error.title : "The page could not load";
+  const message = api ? error.message : "The nos-eye server did not answer. Check that `nos-eye web` is still running.";
+  // Asking again does not help when the address itself is wrong.
+  const missing = api && error.status === 404;
+  const canRetry = retry && !(api && error.status >= 400 && error.status < 500);
   return (
-    <Alert variant="destructive">
+    <Alert variant={missing ? "default" : "destructive"}>
       <AlertTriangle />
       <AlertTitle>{title}</AlertTitle>
       <AlertDescription>
         <p>{message}</p>
-        {retry ? (
-          <Button variant="outline" size="sm" className="mt-2 w-fit text-foreground" onClick={retry}>
-            Try again
-          </Button>
-        ) : null}
+        <div className="mt-2 flex flex-wrap gap-2">
+          {canRetry ? (
+            <Button variant="outline" size="sm" className="w-fit text-foreground" onClick={retry}>
+              Try again
+            </Button>
+          ) : null}
+          {missing ? (
+            <Button asChild variant="outline" size="sm" className="w-fit text-foreground">
+              <Link to="/">Go to all cases</Link>
+            </Button>
+          ) : null}
+        </div>
       </AlertDescription>
     </Alert>
   );
@@ -47,12 +58,27 @@ export function FormError({ error }: { error: Error | undefined }) {
   );
 }
 
-export function Empty({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+export function Empty({
+  title,
+  children,
+  action,
+  icon: Icon,
+}: {
+  title: string;
+  children?: ReactNode;
+  action?: ReactNode;
+  icon?: LucideIcon;
+}) {
   return (
     <div className="grid justify-items-start gap-2 rounded-lg border border-dashed px-5 py-8">
+      {Icon ? (
+        <span className="mb-1 grid size-9 place-items-center rounded-md border bg-card">
+          <Icon aria-hidden className="size-4 text-muted-foreground" />
+        </span>
+      ) : null}
       <p className="font-bold">{title}</p>
       {children ? <div className="max-w-[65ch] text-sm text-muted-foreground">{children}</div> : null}
-      {action}
+      {action ? <div className="mt-1">{action}</div> : null}
     </div>
   );
 }

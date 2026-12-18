@@ -1,6 +1,6 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { Download, ExternalLink, GitCompareArrows, Radar, Trash2 } from "lucide-react";
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { DataTable } from "@/components/data-table";
@@ -36,7 +36,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { post, type CaseDetail, type Confidence, type Entity, type GraphData, type ReportFinding } from "@/lib/api";
-import { ago, count, day, duration, runTarget, safeHref, splitLabel, typeName, when } from "@/lib/format";
+import { ago, count, day, duration, kindName, runTarget, safeHref, splitLabel, typeName, when } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/use-api";
 
@@ -61,7 +61,13 @@ export function dataPreview(data: Record<string, unknown>): string {
 
 export function EvidenceLink({ url }: { url: string | null }) {
   const href = safeHref(url);
-  if (!href) return <span className="text-muted-foreground">No link</span>;
+  if (!href)
+    return (
+      <span className="text-muted-foreground" title="This source gives no page to open">
+        <span aria-hidden>—</span>
+        <span className="sr-only">No link</span>
+      </span>
+    );
   return (
     <a
       href={href}
@@ -74,6 +80,15 @@ export function EvidenceLink({ url }: { url: string | null }) {
       <ExternalLink aria-hidden className="size-3 shrink-0" />
       <span className="sr-only">(opens the source page)</span>
     </a>
+  );
+}
+
+function TabCount({ n }: { n: number }) {
+  if (!n) return null;
+  return (
+    <span className="rounded-full bg-foreground/8 px-1.5 text-[0.6875rem] leading-4 text-muted-foreground tabular-nums">
+      {n.toLocaleString()}
+    </span>
   );
 }
 
@@ -112,14 +127,19 @@ function SummaryStrip({ report }: { report: CaseDetail }) {
       <div className="grid gap-1 bg-card px-4 py-3">
         <dt className="text-sm text-muted-foreground">Links</dt>
         <dd className="text-lg font-bold tabular-nums">{s.relations.toLocaleString()}</dd>
-        <dd className="text-xs text-muted-foreground">{count(s.inferred_relations, "inferred group")}</dd>
+        <dd className="text-xs text-muted-foreground">
+          {s.inferred_relations ? count(s.inferred_relations, "inferred group") : "None inferred"}
+        </dd>
       </div>
       <div className="grid gap-1 bg-card px-4 py-3">
         <dt className="text-sm text-muted-foreground">Runs</dt>
         <dd className="text-lg font-bold tabular-nums">{s.runs.toLocaleString()}</dd>
         <dd className="text-xs text-muted-foreground">
-          {incomplete ? `${incomplete} not complete, ` : ""}
-          {s.sources_not_checked ? `${count(s.sources_not_checked, "source")} not fully checked` : "every source answered"}
+          {!s.runs
+            ? "Not scanned yet"
+            : `${incomplete ? `${incomplete} not complete, ` : ""}${
+                s.sources_not_checked ? `${count(s.sources_not_checked, "source")} not fully checked` : "every source answered"
+              }`}
         </dd>
       </div>
     </dl>
@@ -165,6 +185,13 @@ function DeleteCase({ report }: { report: CaseDetail }) {
   const [busy, setBusy] = useState(false);
   const name = report.case.name;
 
+  function change(open: boolean) {
+    if (open) {
+      setTyped("");
+      setError(undefined);
+    }
+  }
+
   async function remove(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
@@ -179,7 +206,7 @@ function DeleteCase({ report }: { report: CaseDetail }) {
   }
 
   return (
-    <Dialog>
+    <Dialog onOpenChange={change}>
       <DialogTrigger asChild>
         <Button variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive">
           <Trash2 />
@@ -196,7 +223,9 @@ function DeleteCase({ report }: { report: CaseDetail }) {
         </DialogHeader>
         <form onSubmit={remove} className="grid gap-4">
           <div className="grid gap-1.5">
-            <Label htmlFor="delete-name">Type the case name to confirm</Label>
+            <Label htmlFor="delete-name">
+              Type <span className="font-mono text-foreground">{name}</span> to confirm
+            </Label>
             <Input id="delete-name" value={typed} onChange={(event) => setTyped(event.target.value)} autoComplete="off" />
           </div>
           <FormError error={error} />
@@ -236,7 +265,7 @@ function FindingsTab({ report }: { report: CaseDetail }) {
         accessorFn: (row) => `${row.kind} ${row.source}`,
         cell: ({ row }) => (
           <div className="grid max-w-[28rem] gap-0.5">
-            <span className="font-medium">{row.original.kind.replace(/_/g, " ")}</span>
+            <span className="font-medium">{kindName(row.original.kind)}</span>
             <span className="text-xs text-muted-foreground">from {row.original.source}</span>
             {Object.keys(row.original.data).length ? (
               <span className="line-clamp-2 text-xs break-all text-muted-foreground">{dataPreview(row.original.data)}</span>
@@ -582,7 +611,7 @@ function ScopeForm({ caseId, onAdded }: { caseId: number; onAdded: () => void })
 
   return (
     <form onSubmit={submit} className="grid gap-3">
-      <div className="grid gap-3 sm:grid-cols-[10rem_1fr_auto] sm:items-end">
+      <div className="grid gap-3 sm:grid-cols-[9rem_minmax(0,1fr)]">
         <div className="grid gap-1.5">
           <Label htmlFor="scope-kind">Type</Label>
           <Select value={kind} onValueChange={setKind}>
@@ -600,17 +629,25 @@ function ScopeForm({ caseId, onAdded }: { caseId: number; onAdded: () => void })
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="scope-value">Value</Label>
-          <Input id="scope-value" name="value" required className="font-mono" autoComplete="off" spellCheck={false} />
+          <Input
+            id="scope-value"
+            name="value"
+            required
+            className="font-mono"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="example.com"
+          />
         </div>
-        <Button type="submit" variant="outline">
-          Add to scope
-        </Button>
       </div>
-      <Label className="font-normal">
-        <Checkbox checked={authorized} onCheckedChange={(value) => setAuthorized(value === true)} />
+      <Label className="items-start font-normal">
+        <Checkbox checked={authorized} onCheckedChange={(value) => setAuthorized(value === true)} className="mt-0.5" />
         I own this value or have permission to assess it
       </Label>
       <FormError error={error} />
+      <Button type="submit" variant="outline" className="w-fit">
+        Add to scope
+      </Button>
     </form>
   );
 }
@@ -693,14 +730,19 @@ function RunsTab({ report, reload }: { report: CaseDetail; reload: () => void })
   );
 }
 
-function GraphTab({ caseId, findings }: { caseId: number; findings: number }) {
+function GraphTab({ caseId, findings, onStarted }: { caseId: number; findings: number; onStarted: () => void }) {
   const { data, error, reload } = useApi<GraphData>(`/api/cases/${caseId}/graph`);
   if (error) return <ErrorState error={error} retry={reload} />;
   if (!data) return <Loading rows={2} />;
   if (data.nodes.length === 0) {
     return (
-      <Empty title={findings ? "Nothing to draw yet" : "No findings yet"}>
-        The graph shows entities and the links between them once a scan has found some.
+      <Empty
+        icon={Radar}
+        title={findings ? "Nothing to draw yet" : "No findings yet"}
+        action={findings ? undefined : <ScanDialog caseId={caseId} onStarted={onStarted} />}
+      >
+        The graph shows entities and the links between them once a scan has found some. Start with a domain, IP
+        address, username or email you are allowed to look into.
       </Empty>
     );
   }
@@ -713,8 +755,51 @@ export function CasePage() {
   const [params, setParams] = useSearchParams();
   const requested = params.get("tab") as Tab | null;
   const tab: Tab = requested && TABS.includes(requested) ? requested : "graph";
+  const startScan = params.get("scan") === "1";
   const { data: report, error, loading, reload } = useApi<CaseDetail>(Number.isInteger(id) ? `/api/cases/${id}` : null);
 
+  useEffect(() => {
+    // The scan form has opened by now; a reload should not open it again.
+    if (report && startScan) {
+      const next = new URLSearchParams(params);
+      next.delete("scan");
+      setParams(next, { replace: true });
+    }
+  }, [report, startScan, params, setParams]);
+
+  return (
+    <CaseView
+      id={id}
+      tab={tab}
+      startScan={startScan}
+      setTab={(value) => setParams(value === "graph" ? {} : { tab: value }, { replace: true })}
+      report={report}
+      error={error}
+      loading={loading}
+      reload={reload}
+    />
+  );
+}
+
+function CaseView({
+  id,
+  tab,
+  startScan,
+  setTab,
+  report,
+  error,
+  loading,
+  reload,
+}: {
+  id: number;
+  tab: Tab;
+  startScan: boolean;
+  setTab: (tab: string) => void;
+  report: CaseDetail | undefined;
+  error: Error | undefined;
+  loading: boolean;
+  reload: () => void;
+}) {
   if (!Number.isInteger(id)) return <ErrorState error={new Error("This is not a case address.")} />;
   if (error && !report) return <ErrorState error={error} retry={reload} />;
   if (loading && !report) return <Loading />;
@@ -725,7 +810,7 @@ export function CasePage() {
   return (
     <>
       <PageHeader
-        back={{ to: "/", label: "All cases" }}
+        crumbs={[{ to: "/", label: "Cases" }]}
         title={c.name}
         description={
           <div className="grid gap-1">
@@ -739,7 +824,7 @@ export function CasePage() {
         }
         actions={
           <>
-            <ScanDialog caseId={c.id} onStarted={reload} />
+            <ScanDialog caseId={c.id} onStarted={reload} startOpen={startScan && !report.running_run} />
             <ExportMenu caseId={c.id} />
             <DeleteCase report={report} />
           </>
@@ -762,24 +847,40 @@ export function CasePage() {
       <SummaryStrip report={report} />
       <Tabs
         value={tab}
-        onValueChange={(value) => setParams(value === "graph" ? {} : { tab: value }, { replace: true })}
+        onValueChange={setTab}
         className="mt-6"
       >
-        <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+        <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] [mask-image:linear-gradient(to_right,black_85%,transparent)] sm:mx-0 sm:px-0 sm:[mask-image:none]">
           <TabsList>
             <TabsTrigger value="graph">Graph</TabsTrigger>
-            <TabsTrigger value="findings">Findings {report.summary.findings ? `(${report.summary.findings})` : ""}</TabsTrigger>
-            <TabsTrigger value="entities">Entities</TabsTrigger>
-            <TabsTrigger value="links">Inferred links</TabsTrigger>
+            <TabsTrigger value="findings">
+              Findings <TabCount n={report.summary.findings} />
+            </TabsTrigger>
+            <TabsTrigger value="entities">
+              Entities <TabCount n={report.summary.entities} />
+            </TabsTrigger>
+            <TabsTrigger value="links">
+              Inferred links <TabCount n={report.inferred.length} />
+            </TabsTrigger>
             <TabsTrigger value="sources">
               Sources
-              {report.not_checked.length ? <span aria-label="some not checked" className="size-1.5 rounded-full bg-blocked" /> : null}
+              {report.not_checked.length ? (
+                <span
+                  title={`${count(report.not_checked.length, "source")} not fully checked`}
+                  className="rounded-full border border-blocked/60 px-1.5 text-[0.6875rem] leading-4 text-blocked tabular-nums"
+                >
+                  {report.not_checked.length}
+                  <span className="sr-only"> not fully checked</span>
+                </span>
+              ) : null}
             </TabsTrigger>
-            <TabsTrigger value="runs">Runs and scope</TabsTrigger>
+            <TabsTrigger value="runs">
+              Runs and scope <TabCount n={report.runs.length} />
+            </TabsTrigger>
           </TabsList>
         </div>
         <TabsContent value="graph">
-          <GraphTab caseId={c.id} findings={report.summary.findings} />
+          <GraphTab caseId={c.id} findings={report.summary.findings} onStarted={reload} />
         </TabsContent>
         <TabsContent value="findings">
           <FindingsTab report={report} />

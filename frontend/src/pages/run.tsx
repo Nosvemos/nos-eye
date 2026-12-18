@@ -1,5 +1,5 @@
 import { Radar } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 
 import { PageHeader } from "@/components/layout";
@@ -8,7 +8,7 @@ import { ErrorState, Loading } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { RunProgress } from "@/lib/api";
-import { ago, duration, runTarget, splitLabel, when } from "@/lib/format";
+import { ago, duration, kindName, runTarget, splitLabel, when } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/use-api";
 import { EvidenceLink } from "@/pages/case";
@@ -16,23 +16,20 @@ import { EvidenceLink } from "@/pages/case";
 export function RunPage() {
   const { caseId, runId } = useParams();
   const path = `/api/cases/${Number(caseId)}/runs/${Number(runId)}`;
-  const first = useApi<RunProgress>(path);
-  const running = first.data?.running ?? true;
-  // Poll only while the run is still going.
-  const live = useApi<RunProgress>(running ? path : null, running ? 1500 : undefined);
-  const data = live.data ?? first.data;
+  // Poll until the run says it is no longer running; its last answer is final.
+  const [poll, setPoll] = useState(true);
+  const { data, error, reload } = useApi<RunProgress>(path, poll ? 1500 : undefined);
   const { refresh } = useSession();
-  const was = useRef<boolean | undefined>(undefined);
 
+  useEffect(() => setPoll(true), [path]);
   useEffect(() => {
-    if (was.current && data && !data.running) {
+    if (poll && data && !data.running) {
+      setPoll(false);
       refresh();
-      first.reload();
     }
-    was.current = data?.running;
-  }, [data, refresh, first]);
+  }, [data, poll, refresh]);
 
-  if (first.error && !data) return <ErrorState error={first.error} retry={first.reload} />;
+  if (error && !data) return <ErrorState error={error} retry={reload} />;
   if (!data) return <Loading />;
 
   const run = data.run;
@@ -40,7 +37,11 @@ export function RunPage() {
   return (
     <>
       <PageHeader
-        back={{ to: `/cases/${run.case_id}`, label: "Back to the case" }}
+        crumbs={[
+          { to: "/", label: "Cases" },
+          { to: `/cases/${run.case_id}?tab=runs`, label: data.case_name },
+        ]}
+        here={`Run ${run.id}`}
         title={
           <span className="flex flex-wrap items-center gap-3">
             Run {run.id}
@@ -107,7 +108,7 @@ export function RunPage() {
                         <span className="grid min-w-0 gap-0.5">
                           <EntityLabel type={type} value={value} />
                           <span className="text-xs text-muted-foreground">
-                            {finding.kind.replace(/_/g, " ")} from {finding.source}, {ago(finding.fetched_at)}
+                            {kindName(finding.kind)} from {finding.source}, {ago(finding.fetched_at)}
                           </span>
                         </span>
                         <span className="flex items-center gap-4">

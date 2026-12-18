@@ -42,10 +42,19 @@ const KINDS: Record<string, { label: string; placeholder: string; help: string }
   },
 };
 
-export function ScanDialog({ caseId, onStarted }: { caseId: number; onStarted?: () => void }) {
+export function ScanDialog({
+  caseId,
+  onStarted,
+  startOpen = false,
+}: {
+  caseId: number;
+  onStarted?: () => void;
+  /** Open at once, as right after a case is created. */
+  startOpen?: boolean;
+}) {
   const navigate = useNavigate();
   const { session, refresh } = useSession();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
   const [kind, setKind] = useState("domain");
   const [deep, setDeep] = useState(false);
   const [allSites, setAllSites] = useState(false);
@@ -54,6 +63,16 @@ export function ScanDialog({ caseId, onStarted }: { caseId: number; onStarted?: 
   const defaults = session?.defaults;
   const info = KINDS[kind] ?? KINDS.domain!;
   const running = session?.busy;
+
+  function change(next: boolean) {
+    setOpen(next);
+    if (next) {
+      // A fresh form each time; an old error would describe another attempt.
+      setError(undefined);
+      setDeep(false);
+      setAllSites(false);
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -66,8 +85,8 @@ export function ScanDialog({ caseId, onStarted }: { caseId: number; onStarted?: 
         value: String(form.get("value") ?? ""),
         depth: Number(form.get("depth") ?? defaults?.depth ?? 1),
         max_requests: Number(form.get("max_requests") ?? defaults?.max_requests ?? 1000),
-        all_sites: allSites,
-        deep,
+        all_sites: kind === "username" && !deep && allSites,
+        deep: kind !== "email" && deep,
       });
       setOpen(false);
       refresh();
@@ -83,7 +102,7 @@ export function ScanDialog({ caseId, onStarted }: { caseId: number; onStarted?: 
   const conflict = error instanceof ApiError && error.status === 409 ? error.body : null;
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={change}>
       <DialogTrigger asChild>
         <Button>
           <Radar />
@@ -129,6 +148,7 @@ export function ScanDialog({ caseId, onStarted }: { caseId: number; onStarted?: 
                 id="scan-value"
                 name="value"
                 required
+                autoFocus
                 autoComplete="off"
                 spellCheck={false}
                 placeholder={info.placeholder}
@@ -212,8 +232,9 @@ export function ScanDialog({ caseId, onStarted }: { caseId: number; onStarted?: 
             </p>
           ) : null}
           <DialogFooter>
-            <Button type="submit" disabled={busy}>
-              {busy ? "Starting" : "Start scan"}
+            <Button type="submit" disabled={busy || Boolean(running)}>
+              <Radar />
+              {busy ? "Starting" : running ? "Wait for the running scan" : "Start scan"}
             </Button>
           </DialogFooter>
         </form>

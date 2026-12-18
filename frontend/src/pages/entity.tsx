@@ -7,7 +7,7 @@ import { PivotList } from "@/components/pivot-list";
 import { Empty, ErrorState, Loading } from "@/components/states";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { EntityDetail } from "@/lib/api";
-import { ago, count, day, middle, typeName, when } from "@/lib/format";
+import { ago, count, day, kindName, middle, typeName, when } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 import { EvidenceLink } from "@/pages/case";
 
@@ -65,7 +65,11 @@ export function EntityPage() {
   return (
     <>
       <PageHeader
-        back={{ to: `/cases/${id}?tab=entities`, label: "Back to the case" }}
+        crumbs={[
+          { to: "/", label: "Cases" },
+          { to: `/cases/${id}?tab=entities`, label: data.case_name },
+        ]}
+        here={middle(entity.value, 40)}
         title={<span className="font-mono text-[1.375rem] font-medium break-all">{entity.value}</span>}
         description={
           <p className="flex flex-wrap items-center gap-x-2">
@@ -94,7 +98,7 @@ export function EntityPage() {
                   <Card>
                     <CardHeader>
                       <div className="grid gap-0.5">
-                        <CardTitle>{finding.kind.replace(/_/g, " ")}</CardTitle>
+                        <CardTitle>{kindName(finding.kind)}</CardTitle>
                         <CardDescription>
                           from {finding.source}, fetched <span title={when(finding.fetched_at)}>{ago(finding.fetched_at)}</span>
                           {finding.run_id ? (

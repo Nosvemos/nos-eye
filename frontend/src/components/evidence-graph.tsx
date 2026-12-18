@@ -38,6 +38,62 @@ function fit(points: Point[]): Box {
   };
 }
 
+function radius(degree: number): number {
+  return 9 + Math.min(Math.sqrt(degree) * 2.2, 12);
+}
+
+/**
+ * Moves nodes apart until no node or its label covers another. The server's
+ * layout places linked nodes close together, and in a dense case (many IP
+ * addresses for one domain) their labels would print over each other.
+ */
+function relax(data: GraphData): Record<string, Point> {
+  const degree = new Map<string, number>();
+  for (const edge of data.edges) {
+    degree.set(edge.from, (degree.get(edge.from) ?? 0) + 1);
+    degree.set(edge.to, (degree.get(edge.to) ?? 0) + 1);
+  }
+  const many = data.nodes.length > 20;
+  const items = data.nodes.map((node) => {
+    const links = degree.get(node.id) ?? 0;
+    const r = radius(links);
+    // Room for the label only where one shows without hovering (see showLabel below).
+    // 11px monospace is about 6.7px a character; the label sits under the circle.
+    const labeled = links >= 3 || (!many && node.type !== "certificate");
+    const w = labeled ? Math.max(2 * r + 10, short(node.value).length * 6.7 + 12) : 2 * r + 12;
+    return { id: node.id, x: node.x, y: node.y, w, top: -r - 4, bottom: labeled ? r + 22 : r + 6 };
+  });
+  for (let round = 0; round < 160; round++) {
+    let moved = false;
+    for (let i = 0; i < items.length; i++) {
+      for (let j = i + 1; j < items.length; j++) {
+        const a = items[i]!;
+        const b = items[j]!;
+        const dx = b.x - a.x;
+        const ay = a.y + (a.top + a.bottom) / 2;
+        const by = b.y + (b.top + b.bottom) / 2;
+        const dy = by - ay;
+        const overX = (a.w + b.w) / 2 - Math.abs(dx);
+        const overY = (a.bottom - a.top + b.bottom - b.top) / 2 - Math.abs(dy);
+        if (overX <= 0 || overY <= 0) continue;
+        moved = true;
+        // Push along the axis that needs the shorter move; equal points part by index.
+        if (overY <= overX) {
+          const step = (overY / 2 + 0.5) * (dy === 0 ? (i % 2 ? 1 : -1) : Math.sign(dy));
+          a.y -= step;
+          b.y += step;
+        } else {
+          const step = (overX / 2 + 0.5) * (dx === 0 ? (i % 2 ? 1 : -1) : Math.sign(dx));
+          a.x -= step;
+          b.x += step;
+        }
+      }
+    }
+    if (!moved) break;
+  }
+  return Object.fromEntries(items.map((item) => [item.id, { x: item.x, y: item.y }]));
+}
+
 /**
  * The case's entities and links. Drag the background to pan, drag a node to
  * move it, Ctrl or Cmd with the wheel (or the buttons) to zoom. Nodes are
@@ -45,19 +101,20 @@ function fit(points: Point[]): Box {
  */
 export function EvidenceGraph({ data, caseId }: { data: GraphData; caseId: number }) {
   const svg = useRef<SVGSVGElement>(null);
-  const [positions, setPositions] = useState<Record<string, Point>>({});
-  const [box, setBox] = useState<Box>(() => fit(data.nodes));
+  const layout = useMemo(() => relax(data), [data]);
+  const home = useMemo(() => fit(Object.values(layout)), [layout]);
+  const [positions, setPositions] = useState<Record<string, Point>>(layout);
+  const [box, setBox] = useState<Box>(home);
   const [hover, setHover] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const drag = useRef<Drag | null>(null);
-  const home = useMemo(() => fit(data.nodes), [data.nodes]);
 
   useEffect(() => {
-    setPositions(Object.fromEntries(data.nodes.map((n) => [n.id, { x: n.x, y: n.y }])));
-    setBox(fit(data.nodes));
+    setPositions(layout);
+    setBox(home);
     setSelected(null);
-  }, [data.nodes]);
+  }, [layout, home]);
 
   const neighbors = useMemo(() => {
     const map = new Map<string, Set<string>>();
@@ -79,6 +136,7 @@ export function EvidenceGraph({ data, caseId }: { data: GraphData; caseId: numbe
     set.add(focus);
     return set;
   }, [focus, neighbors]);
+  // Keep in step with relax(), which leaves room only for the labels shown here.
   const manyNodes = visible.length > 20;
 
   const scale = useCallback(() => {
@@ -249,7 +307,7 @@ export function EvidenceGraph({ data, caseId }: { data: GraphData; caseId: numbe
               const p = positions[node.id];
               if (!p) return null;
               const degree = neighbors.get(node.id)?.size ?? 0;
-              const r = 9 + Math.min(Math.sqrt(degree) * 2.2, 12);
+              const r = radius(degree);
               const Icon = typeIcon(node.type);
               const icon = Math.max(r * 1.05, 10);
               const dim = near ? !near.has(node.id) : false;

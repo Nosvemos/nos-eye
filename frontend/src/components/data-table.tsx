@@ -17,10 +17,21 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
+/** Every value in the row, nested ones too, but not the field names. */
+function values(item: unknown, out: string[] = []): string[] {
+  if (item === null || item === undefined) return out;
+  if (typeof item === "object") {
+    for (const value of Object.values(item as Record<string, unknown>)) values(value, out);
+  } else {
+    out.push(String(item));
+  }
+  return out;
+}
+
 const anyText: FilterFn<unknown> = (row, _column, value: string) => {
   const needle = value.trim().toLocaleLowerCase();
   if (!needle) return true;
-  return JSON.stringify(row.original).toLocaleLowerCase().includes(needle);
+  return values(row.original).join("\n").toLocaleLowerCase().includes(needle);
 };
 
 export function DataTable<T>({

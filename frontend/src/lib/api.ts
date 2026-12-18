@@ -143,6 +143,7 @@ export interface CaseDetail {
 
 export interface RunProgress {
   run: Run;
+  case_name: string;
   running: boolean;
   calls: number;
   sources: number;
@@ -174,6 +175,7 @@ export interface ChangeItem {
 
 export interface Changes {
   case: number;
+  case_name: string;
   from: RunInfo;
   to: RunInfo;
   summary: { added: number; gone: number; not_rechecked: number; unchanged: number; confidence_changed: number };
@@ -194,6 +196,7 @@ export interface Pivot {
 
 export interface EntityDetail {
   entity: Entity;
+  case_name: string;
   findings: Finding[];
   links: { direction: "out" | "in"; type: string; other: Entity; finding: number }[];
   pivots: Pivot[];

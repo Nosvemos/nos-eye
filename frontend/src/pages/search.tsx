@@ -7,7 +7,7 @@ import { Empty, ErrorState, Loading } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { query, type SearchResult } from "@/lib/api";
-import { count, splitLabel } from "@/lib/format";
+import { count, kindName, splitLabel } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 import { dataPreview, EvidenceLink } from "@/pages/case";
 
@@ -129,7 +129,7 @@ export function SearchPage() {
                         <ConfidenceMark value={finding.confidence} />
                       </span>
                       <span className="text-xs text-muted-foreground">
-                        {finding.kind.replace(/_/g, " ")} from {finding.source} in{" "}
+                        {kindName(finding.kind)} from {finding.source} in{" "}
                         <Link to={`/cases/${finding.case_id}`} className="underline hover:text-foreground">
                           {data.cases[String(finding.case_id)] ?? `case ${finding.case_id}`}
                         </Link>

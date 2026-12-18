@@ -104,3 +104,46 @@ export function middle(text: string, max = 32): string {
   const half = Math.floor((max - 1) / 2);
   return `${text.slice(0, half)}…${text.slice(-half)}`;
 }
+
+const KIND_NAMES: Record<string, string> = {
+  dns_a: "DNS A record",
+  dns_aaaa: "DNS AAAA record",
+  dns_mx: "Mail server (MX)",
+  dns_ns: "Name server (NS)",
+  dns_txt: "DNS TXT record",
+  dns_cname: "DNS CNAME record",
+  dns_caa: "CAA record",
+  dns_soa: "SOA record",
+  dns_srv: "SRV record",
+  a: "DNS A record",
+  mx: "Mail server (MX)",
+  txt: "DNS TXT record",
+  caa: "CAA record",
+  spf: "SPF policy",
+  dmarc: "DMARC policy",
+  rdap_domain: "Domain registration",
+  rdap_ip: "IP registration",
+  certificate: "TLS certificate",
+  archived_url: "Archived page",
+  crawled_url: "Crawled page",
+  internetdb: "Public scan record",
+  asn: "Network (ASN)",
+  account: "Account",
+  github_account: "GitHub account",
+  gitlab_account: "GitLab account",
+  hackernews_account: "Hacker News account",
+  gravatar_profile: "Gravatar profile",
+  pgp_key: "PGP key",
+  breach: "Breach listing",
+  email_syntax: "Email format",
+  search_result: "Search result",
+  domain: "Domain",
+};
+
+/** A finding kind, such as "dns_mx", as people say it. */
+export function kindName(kind: string): string {
+  const known = KIND_NAMES[kind];
+  if (known) return known;
+  const text = kind.replace(/_/g, " ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
