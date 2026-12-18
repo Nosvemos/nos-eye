@@ -280,6 +280,52 @@ def test_brave_results_are_not_stored(db_path: Path, tmp_path: Path) -> None:
     assert not [path for path in tmp_path.rglob("*") if "cache" in path.name.lower()]
 
 
+@pytest.mark.parametrize("name", ["brave.json", "brave.html"])
+def test_brave_results_are_counted_not_written_to_out(
+    db_path: Path, tmp_path: Path, name: str
+) -> None:
+    create_case(db_path)
+    out = tmp_path / name
+    command = ["dorks", "domain", "example.com", "--case", "1", "--mode", "api"]
+    with respx.mock(assert_all_called=False) as mock:
+        brave_routes(mock)
+        invoke(db_path, [*command, "--category", "documents", "--out", str(out)])
+    text = out.read_text(encoding="utf-8")
+    assert SECRET_URL not in text and SECRET_TITLE not in text
+    assert "storage rights" in text
+    if name.endswith(".json"):
+        report = json.loads(text)
+        assert any(dork["result_count"] == 1 for dork in report["dorks"])
+        assert all(dork["results"] == [] for dork in report["dorks"])
+    else:
+        assert "sent no search requests" not in text
+        assert "1 results" in text
+
+
+def test_saved_mojeek_results_are_written_to_out(db_path: Path, tmp_path: Path) -> None:
+    create_case(db_path)
+    out = tmp_path / "mojeek.json"
+    command = ["dorks", "domain", "example.com", "--case", "1", "--mode", "api"]
+    with respx.mock(assert_all_called=False) as mock:
+        mojeek_routes(mock)
+        invoke(
+            db_path,
+            [
+                *command,
+                "--provider",
+                "mojeek",
+                "--category",
+                "mentions",
+                "--save",
+                "--out",
+                str(out),
+            ],
+        )
+    report = json.loads(out.read_text(encoding="utf-8"))
+    assert report["results_withheld"] is None
+    assert any(hit["url"] == SECRET_URL for dork in report["dorks"] for hit in dork["results"])
+
+
 def test_brave_save_is_refused(db_path: Path) -> None:
     create_case(db_path)
     with respx.mock(assert_all_called=False) as mock:

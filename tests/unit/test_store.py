@@ -328,3 +328,36 @@ def test_expired_cases_are_listed_and_purged(conn: sqlite3.Connection) -> None:
     assert [case.id for case in db.purge_expired(conn, NOW)] == [old.id]
     assert [case.id for case in db.list_cases(conn)] == [fresh]
     assert db.expired_cases(conn, NOW) == []
+
+
+def test_findings_past_their_own_expiry_are_purged(conn: sqlite3.Connection) -> None:
+    case_id = _new_case(conn, "Kept")
+    entity = db.upsert_entity(conn, case_id, EntityType.DOMAIN, "example.com", NOW)
+    other = db.upsert_entity(conn, case_id, EntityType.HOST, "www.example.com", NOW)
+
+    def finding(kind: str, expires_at: datetime | None) -> int:
+        return db.insert_finding(
+            conn,
+            case_id=case_id,
+            entity_id=entity.id,
+            run_id=None,
+            source="demo",
+            kind=kind,
+            data={},
+            evidence_url=None,
+            fetched_at=NOW,
+            confidence=Confidence.WEAK,
+            confidence_reason="test",
+            expires_at=expires_at,
+        ).id
+
+    lasting = finding("lasting", None)
+    later = finding("later", NOW + timedelta(hours=1))
+    gone = finding("gone", NOW - timedelta(seconds=1))
+    db.insert_relation(
+        conn, case_id=case_id, src_id=entity.id, dst_id=other.id, type="has_host", finding_id=gone
+    )
+
+    assert db.purge_expired_findings(conn, NOW) == 1
+    assert {f.id for f in db.list_case_findings(conn, case_id)} == {lasting, later}
+    assert db.list_case_relations(conn, case_id) == []

@@ -876,6 +876,30 @@ def create_app(
             service.delete_case(conn, case_id)
         return _json({"deleted": case_id})
 
+    @app.post("/api/purge")
+    async def purge(request: Request) -> JSONResponse:
+        """Delete every expired case, as `nos-eye purge --expired` does."""
+        data = await read_json(request, state)
+        if not _flag(data, "confirm"):
+            raise service.InputError("Confirm that the expired cases should be deleted.")
+        now = _now()
+        with connection() as conn:
+            busy = state.busy()
+            if busy is not None and any(
+                case.id == busy[0] for case in service.expired_cases(conn, now)
+            ):
+                raise service.InputError(
+                    "A scan of an expired case is still running. Wait for it to finish."
+                )
+            deleted = service.purge_expired(conn, now)
+            findings = service.purge_expired_findings(conn, now)
+        return _json(
+            {
+                "deleted": [{"id": case.id, "name": case.name} for case in deleted],
+                "expired_findings": findings,
+            }
+        )
+
     @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
     async def no_such_api(rest: str) -> JSONResponse:
         return problem(404, "Not found", f"There is no API at /api/{rest}.")

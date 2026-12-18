@@ -818,3 +818,17 @@ def test_an_expired_case_can_be_extended(client: TestClient, db_path: Path) -> N
     extended = send(client, f"/api/cases/{case_id}/extend", {"days": 30})
     assert extended.status_code == 200
     assert extended.json()["expires_at"] > web._now().isoformat()
+
+
+def test_expired_cases_are_purged_only_when_confirmed(client: TestClient, db_path: Path) -> None:
+    old = new_case(client, "Old")
+    kept = new_case(client, "Kept")
+    with closing(db.open_database(db_path)) as connection:
+        db.set_case_expiry(connection, old, web._now() - timedelta(days=1))
+
+    assert send(client, "/api/purge", {}).status_code == 400
+    purged = send(client, "/api/purge", {"confirm": True})
+    assert purged.status_code == 200
+    assert purged.json() == {"deleted": [{"id": old, "name": "Old"}], "expired_findings": 0}
+    ids = [item["id"] for item in client.get("/api/dashboard").json()["cases"]]
+    assert ids == [kept]

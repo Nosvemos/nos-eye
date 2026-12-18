@@ -673,10 +673,20 @@ def _load_dork_set() -> DorkSet:
         _fail(str(exc))
 
 
-def _write_dork_output(out: Path, results: list[DorkResult], report: dict[str, JsonValue]) -> None:
+def _write_dork_output(
+    out: Path,
+    results: list[DorkResult],
+    report: dict[str, JsonValue],
+    *,
+    provider: str | None,
+    keep_results: bool,
+) -> None:
     try:
         if out.suffix.lower() in (".html", ".htm"):
-            out.write_text(dorks_html(results, target=str(report["target"])), encoding="utf-8")
+            page = dorks_html(
+                results, target=str(report["target"]), provider=provider, keep_results=keep_results
+            )
+            out.write_text(page, encoding="utf-8")
         else:
             out.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     except OSError as exc:
@@ -763,13 +773,17 @@ def _run_dorks(
         if save:
             typer.echo(f"Saved {dork_run.saved} results to case {case_id}.")
     if out is not None:
+        # A results file is storage too: hits go into it only where they may be kept.
+        keep_results = provider is None or (save and provider.results_storable)
+        used = None if provider is None else provider.meta.name
         report = dork_report(
             results,
             mode=mode.value,
             target=values[target_kind],
-            provider=None if provider is None else provider.meta.name,
+            provider=used,
+            keep_results=keep_results,
         )
-        _write_dork_output(out, results, report)
+        _write_dork_output(out, results, report, provider=used, keep_results=keep_results)
     if mode is DorkMode.api and any(
         result.query is not None and result.outcome not in (Outcome.FOUND, Outcome.NOT_FOUND)
         for result in results
@@ -1305,15 +1319,19 @@ def purge(
         bool, typer.Option("--expired", help="Delete every case past its expiry date.")
     ] = False,
 ) -> None:
-    """Delete expired cases."""
+    """Delete expired cases, and findings whose source allows keeping them only for a time."""
     if not expired:
         raise typer.BadParameter("say what to purge: --expired", param_hint="--expired")
     with _database(ctx) as connection:
-        deleted = service.purge_expired(connection, _now())
+        now = _now()
+        deleted = service.purge_expired(connection, now)
+        findings = service.purge_expired_findings(connection, now)
     noun = "case" if len(deleted) == 1 else "cases"
     typer.echo(f"Deleted {len(deleted)} expired {noun}.")
     for case in deleted:
         typer.echo(f"  {case.id}: {_clean(case.name)}")
+    if findings:
+        typer.echo(f"Deleted {findings} expired findings from cases that are kept.")
 
 
 def main() -> None:

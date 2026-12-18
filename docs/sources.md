@@ -1,8 +1,8 @@
 # Sources
 
-The rules for each source that nos-eye queries, taken from the source's own pages. Each connector copies these values into its `ConnectorMeta`. When the operator's own pages were checked and state no rule, it is marked `not stated`, with the pages that were read. That is not a guess in either direction, and the connector uses the stricter setting: no disk cache, and no claim that commercial use is allowed. Every source was checked; none is left `unverified`.
+The rules for each source that nos-eye queries, taken from the source's own pages. Each connector copies these values into its `ConnectorMeta`. When the operator's own pages were checked and state no rule, it is marked `not stated`, with the pages that were read. That is not a guess in either direction, and the connector uses the stricter setting: `transient` storage, and no claim that commercial use is allowed. Every source was checked; none is left `unverified`.
 
-`storage` decides whether the gateway may write raw responses to the disk cache. It does not affect findings, which the engine stores in the case database.
+`storage` records whether the terms allow keeping raw responses. nos-eye keeps none on disk for any source: there is no response cache, so nothing a source returned outlives the case that asked for it, and every scan asks again. Findings are stored in the case database. Dork results from a search API whose terms forbid keeping them are never stored, not even in an `--out` file.
 
 Rules were first checked on 2026-12-17. Every rule marked `not stated` or changed below was checked again on 2026-12-18.
 
@@ -65,7 +65,7 @@ Rules were first checked on 2026-12-17. Every rule marked `not stated` or change
 - Results are capped at 100 unique URLs per domain.
 - Rate limit: no number is published. The Internet Archive asks automated tools to "Honor `429 Too Many Requests` responses and `Retry-After` headers" ([source](https://archive.org/developers/bots.html)). nos-eye's own limit of 15 requests per minute is a choice, not a published rule.
 - Terms: the [terms of use](https://archive.org/about/terms) (dated 31 December 2014, read on 2026-12-18) grant access to the collections "for scholarship and research purposes only" and ask users not to collect or store personal data about anyone.
-- Commercial use: `forbidden`. Storage: nos-eye keeps only archived URLs, capture times, status codes, and MIME types, no page content, and the disk cache stays off (`transient`).
+- Commercial use: `forbidden`. Storage: nos-eye keeps only archived URLs, capture times, status codes, and MIME types, and no page content (`transient`).
 
 ## Cert Spotter (SSLMate)
 
@@ -73,7 +73,7 @@ Rules were first checked on 2026-12-17. Every rule marked `not stated` or change
 - Response: a JSON array of issuances with `id`, `tbs_sha256`, `cert_sha256`, `dns_names`, `not_before`, `not_after`, `revoked`, and `issuer.friendly_name`. `cert_sha256` is used as the `certificate` entity.
 - Rate limit: the free plan allows "10 full-domain queries / hour" ([source](https://sslmate.com/ct_search_api/)). nos-eye uses Cert Spotter only as a fallback when crt.sh fails, so one scan normally makes zero or one request.
 - Terms: without an account, queries are allowed "for personal or evaluation purposes" ([source](https://sslmate.com/ct_search_api/)). That is recorded as `commercial_use = forbidden`.
-- Storage: not stated on the API page or in the [terms](https://sslmate.com/terms) (checked 2026-12-18), so the disk cache stays off.
+- Storage: not stated on the API page or in the [terms](https://sslmate.com/terms) (checked 2026-12-18), so it is `transient`.
 
 ## Shodan InternetDB
 
@@ -83,7 +83,7 @@ Rules were first checked on 2026-12-17. Every rule marked `not stated` or change
 - Rate limit: bursts of up to 10,000 requests per second are allowed ([source](https://book.shodan.io/developer-apis/internetdb/)). nos-eye sends at most 1 request per second.
 - Commercial use: `forbidden`. "It's free for non-commercial use", and making money with it needs an enterprise license ([source](https://internetdb.shodan.io/)).
 - Attribution: Shodan's [terms of service](https://static.shodan.io/legal/terms.html), section 6.7, require attributing included data to Shodan. Reports name the source of every finding.
-- Storage: not stated on the InternetDB page or in the terms (checked 2026-12-18), so the disk cache stays off.
+- Storage: not stated on the InternetDB page or in the terms (checked 2026-12-18), so it is `transient`.
 
 ## GitHub REST API
 
@@ -123,7 +123,7 @@ Rules were first checked on 2026-12-17. Every rule marked `not stated` or change
 - Endpoint: `GET https://gitlab.com/api/v4/users?username=<name>` without a token ([source](https://docs.gitlab.com/api/users/)). An empty list means `not_found`.
 - Kept: username, profile URL, numeric ID, and state. The display name and avatar are not stored.
 - Rate limit: [GitLab.com rate limits](https://docs.gitlab.com/user/gitlab_com/rate_limits/) allow unauthenticated traffic from one IP address 500 requests a minute and 60 an hour, whichever is lower. nos-eye sends 1 request per minute, which stays under 60 an hour.
-- Terms: the [GitLab API Terms of Use](https://handbook.gitlab.com/handbook/legal/api-terms/) (modified 2026-08-27) allow building and distributing an integration, forbid exceeding rate limits, and forbid bulk collection or scraping of API data. They do not restrict commercial use. Commercial use: `allowed`. nos-eye looks up one name per scan, and the disk cache stays off. Checked on 2026-12-18.
+- Terms: the [GitLab API Terms of Use](https://handbook.gitlab.com/handbook/legal/api-terms/) (modified 2026-08-27) allow building and distributing an integration, forbid exceeding rate limits, and forbid bulk collection or scraping of API data. They do not restrict commercial use. Commercial use: `allowed`. nos-eye looks up one name per scan. Checked on 2026-12-18.
 
 ## Hacker News API
 
@@ -137,7 +137,7 @@ Rules were first checked on 2026-12-17. Every rule marked `not stated` or change
 - Each site in `src/nos_eye/username/data/sites.json` is a connector named `site:<id>`. It sends one GET request to the public profile page (or the probe URL the site list gives) and applies the decision rule in PLAN.md section 9: 403, 429, a challenge header, or a bot-protection page is `blocked`; otherwise the site's `found` and `missing` signals decide, and anything else is `unknown`.
 - The list is imported from Sherlock and Maigret (MIT) by `tools/import_sites.py`. Entries are left out when they need custom headers, POST requests, a login, or a shared forum engine, when upstream marks them as disabled or protected, when they are adult, dating, health, religion, politics, or similar sensitive categories, when they are not https, or when they rank below 100,000 in Maigret. See [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md).
 - Only `verified` sites are checked by default; `--all-sites` adds unverified ones with weak confidence. `tools/check_sites.py` verifies a site when its known username is found and a random username is not, and fails it when a random username is ever found.
-- Rate: nos-eye sends at most one request per second to each site. Site terms differ and are not checked one by one, so storage is `transient` (no disk cache) and commercial use is treated as `forbidden`, the stricter setting. Many large sites forbid commercial use of collected profile data, and nos-eye does not claim otherwise for any of them.
+- Rate: nos-eye sends at most one request per second to each site. Site terms differ and are not checked one by one, so storage is `transient` and commercial use is treated as `forbidden`, the stricter setting. Many large sites forbid commercial use of collected profile data, and nos-eye does not claim otherwise for any of them.
 - A found account means the name is taken on that site, not that it belongs to the same person. Findings say so in their confidence reason.
 
 ## Search APIs for dorks
@@ -149,7 +149,7 @@ Dorks run in `links` mode by default: nos-eye builds search links for the user t
 - Endpoint: `GET https://api.search.brave.com/res/v1/web/search` with `q`, `count=20`, and `text_decorations=false`, and the key in the `X-Subscription-Token` header.
 - Key: required, `BRAVE_API_KEY`. Without it every dork is `skipped` with the reason.
 - Rate: nos-eye sends at most 1 request per second. The current Search plan allows 50 requests per second, costs $5 per 1,000 requests, and includes $5 of free credit each month ([pricing](https://api-dashboard.search.brave.com/app/plans), checked 2026-12-18); the slower rate keeps a dork run from spending the credit at once. The API answers 429 when a quota is used up, which nos-eye reports as `blocked`.
-- Storage: the [terms of service](https://api-dashboard.search.brave.com/terms-of-service) do not allow storing search results except where a storage-rights plan says so. nos-eye treats Brave results as `transient`: they are printed and may be written to `--out`, but never go into the case database or the disk cache. `--save` is refused.
+- Storage: the [terms of service](https://api-dashboard.search.brave.com/terms-of-service) do not allow storing search results except where a storage-rights plan says so. nos-eye treats Brave results as `transient`: they are printed once and never go into the case database. An `--out` file gets each query, its answer, and the number of results, but not the results themselves. `--save` is refused.
 - Operators: `site:`, `filetype:`/`ext:`, `intitle:`, `inbody:`, `inpage:`, `-`, quotes, and `OR` ([source](https://search.brave.com/help/operators)). Parentheses are not documented, so dorks that group with parentheses are `skipped` for Brave.
 - Commercial use: allowed under the API terms (version of 2026-09-01) on a paid plan. Checked on 2026-12-18.
 
@@ -158,7 +158,7 @@ Dorks run in `links` mode by default: nos-eye builds search links for the user t
 - Endpoint: `GET https://api.mojeek.com/search` with `q`, `api_key`, `fmt=json`, and `t=20`. An `ERROR: ... limit ...` status is `blocked`; any other error status is `error`.
 - Key: required, `MOJEEK_API_KEY`.
 - Rate: nos-eye sends at most 1 request per second. Plan quotas depend on the plan; a limit error is reported as `blocked`.
-- Storage: the [API terms](https://www.mojeek.com/about/legal/api-terms.html) allow storing results only on a plan with storage rights; without them a cache of at most one hour for the same user is allowed. nos-eye never writes Mojeek responses to the disk cache, and writes results to the case only with `--save`, which the user should use only on a plan with storage rights. Saved results are `weak` findings.
+- Storage: the [API terms](https://www.mojeek.com/about/legal/api-terms.html) allow storing results only on a plan with storage rights; without them a cache of at most one hour for the same user is allowed. nos-eye writes results to the case, and into an `--out` file, only with `--save`, which the user should use only on a plan with storage rights. Without it an `--out` file gets only the number of results. Saved results are `weak` findings.
 - Operators: `site:`, `intitle:`, `inurl:`, `intext:`, `inanchor:`, `-`, and quotes ([source](https://docs.mojeek.com/search-operators)). No `OR`, no `filetype:`, no parentheses: dorks using them are `skipped`.
 - Commercial use: allowed under the API terms. Checked on 2026-12-18.
 
@@ -179,7 +179,7 @@ Dorks run in `links` mode by default: nos-eye builds search links for the user t
 - A 404 is `not_found`. A 429 is `blocked`.
 - Without a key the response lists only some verified accounts. nos-eye stores `number_verified_accounts`, the total Gravatar gives, and says in the run messages when the list was cut short.
 - Kept fields: the hash, profile URL, avatar URL, and the accounts Gravatar lists as verified (service name and URL, hidden ones left out). Display name, location, biography, job, company, and contact details are never stored.
-- Terms: the documentation links Automattic's [guidelines and API terms](https://developer.wordpress.com/guidelines/) (updated 2026-12-17). They allow caching and storing data if it is refreshed at reasonable intervals and users are told how it is kept. They forbid excessive calls, marketing competing products with the data, and passing data to governments for intelligence or surveillance. Commercial use is not otherwise restricted: `allowed`. nos-eye still keeps the disk cache off, and each new scan fetches the profile again. Checked on 2026-12-18.
+- Terms: the documentation links Automattic's [guidelines and API terms](https://developer.wordpress.com/guidelines/) (updated 2026-12-17). They allow caching and storing data if it is refreshed at reasonable intervals and users are told how it is kept. They forbid excessive calls, marketing competing products with the data, and passing data to governments for intelligence or surveillance. Commercial use is not otherwise restricted: `allowed`. Each new scan fetches the profile again. Checked on 2026-12-18.
 
 ### keys.openpgp.org
 

@@ -1,13 +1,26 @@
-import { FolderPlus } from "lucide-react";
+import { FolderPlus, Trash2 } from "lucide-react";
+import { useState } from "react";
 import { Link } from "react-router";
 
 import { PageHeader } from "@/components/layout";
 import { OutcomeBar, RunStatus } from "@/components/marks";
 import { NewCaseButton } from "@/components/new-case";
-import { Empty, ErrorState, Loading } from "@/components/states";
+import { Empty, ErrorState, FormError, Loading } from "@/components/states";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import type { Dashboard, Run } from "@/lib/api";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { post, type Dashboard, type Run } from "@/lib/api";
 import { ago, day, runTarget } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 
@@ -56,6 +69,7 @@ export function CasesPage() {
           </dl>
         ) : null}
       </PageHeader>
+      <ExpiredNotice cases={data.cases.filter((item) => item.expired)} onPurged={reload} />
       <div className="grid gap-6 xl:grid-cols-[1fr_22rem]">
         <section aria-labelledby="case-list" className="grid content-start gap-3">
           <h2 id="case-list" className="sr-only">
@@ -150,5 +164,84 @@ export function CasesPage() {
         </div>
       </div>
     </>
+  );
+}
+
+function ExpiredNotice({ cases, onPurged }: { cases: Dashboard["cases"]; onPurged: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<Error>();
+  if (cases.length === 0) return null;
+  const many = cases.length > 1;
+
+  async function purge() {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await post("/api/purge", { confirm: true });
+      setOpen(false);
+      onPurged();
+    } catch (reason) {
+      setError(reason as Error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Alert className="mb-6 border-weak/50">
+      <AlertTitle>
+        {many ? `${cases.length} cases are` : "One case is"} past the end of the retention period
+      </AlertTitle>
+      <AlertDescription>
+        <p>
+          {many
+            ? "They take no new scans. Keep one longer from its page, or delete them all now."
+            : "It takes no new scans. Keep it longer from its page, or delete it now."}{" "}
+          This is the same as{" "}
+          <code className="font-mono text-[0.8125rem]">nos-eye purge --expired</code>.
+        </p>
+        <Dialog
+          open={open}
+          onOpenChange={(next) => {
+            setOpen(next);
+            if (next) setError(undefined);
+          }}
+        >
+          <DialogTrigger asChild>
+            <Button size="sm" variant="outline" className="mt-2 w-fit text-destructive hover:text-destructive">
+              <Trash2 />
+              Delete expired cases
+            </Button>
+          </DialogTrigger>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Delete {many ? `${cases.length} expired cases` : "the expired case"}?</DialogTitle>
+              <DialogDescription>
+                Their runs, findings, links and scope are removed from the database. This cannot be undone. Exported
+                reports are not affected.
+              </DialogDescription>
+            </DialogHeader>
+            <ul className="grid gap-1 text-sm">
+              {cases.map((item) => (
+                <li key={item.id}>
+                  <span className="font-medium">{item.name}</span>
+                  <span className="text-muted-foreground">, case {item.id}, ended {day(item.expires_at)}</span>
+                </li>
+              ))}
+            </ul>
+            <FormError error={error} />
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button variant="ghost">Keep them</Button>
+              </DialogClose>
+              <Button variant="destructive" onClick={purge} disabled={busy}>
+                {busy ? "Deleting" : many ? `Delete ${cases.length} cases` : "Delete 1 case"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </AlertDescription>
+    </Alert>
   );
 }

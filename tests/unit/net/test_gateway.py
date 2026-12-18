@@ -20,7 +20,6 @@ from fakes import OTHER_PUBLIC_IP, PUBLIC_IP, PUBLIC_IPV6, START, FakeClock, Fak
 
 from nos_eye import __version__
 from nos_eye.models import Outcome
-from nos_eye.net.cache import ResponseCache
 from nos_eye.net.dns import DnsError
 from nos_eye.net.errors import (
     BlockedError,
@@ -32,7 +31,7 @@ from nos_eye.net.errors import (
     TargetRejectedError,
     TooManyRedirectsError,
 )
-from nos_eye.net.gateway import Gateway, MemoryAuditSink, Response, SourcePolicy
+from nos_eye.net.gateway import Gateway, MemoryAuditSink, Response, SourcePolicy, Storage
 from nos_eye.net.limiter import Rate
 
 HOST = "api.example.com"
@@ -59,11 +58,9 @@ class Harness:
         self.clock = FakeClock()
         self.resolver = FakeResolver({HOST: [PUBLIC_IP]} if table is None else table)
         self.audit = MemoryAuditSink()
-        self.cache_path = tmp_path / "cache" / "responses.db"
         self.gateway = Gateway(
             resolver=self.resolver,
             clock=self.clock,
-            cache=ResponseCache(self.cache_path),
             audit=self.audit,
         )
 
@@ -150,7 +147,6 @@ def test_request_goes_to_the_checked_address(tmp_path: Path) -> None:
     assert response.status == 200
     assert response.json() == {"ok": True}
     assert response.url == URL
-    assert response.from_cache is False
 
 
 def test_ipv6_answer_is_used(tmp_path: Path) -> None:
@@ -261,7 +257,7 @@ def test_redirect_is_returned_when_not_followed(tmp_path: Path) -> None:
     assert response.headers["location"] == "https://elsewhere.example.net/"
 
 
-def test_followed_and_unfollowed_requests_do_not_share_the_cache(tmp_path: Path) -> None:
+def test_followed_and_unfollowed_requests_are_separate(tmp_path: Path) -> None:
     harness = Harness(tmp_path)
 
     with respx.mock() as mock:
@@ -272,7 +268,6 @@ def test_followed_and_unfollowed_requests_do_not_share_the_cache(tmp_path: Path)
 
     assert followed.status == 200
     assert unfollowed.status == 301
-    assert not unfollowed.from_cache
 
 
 def test_redirect_loop_is_stopped(tmp_path: Path) -> None:
@@ -425,78 +420,22 @@ def test_api_key_never_appears_in_logs(tmp_path: Path, caplog: pytest.LogCapture
         assert API_KEY.encode() not in path.read_bytes()
 
 
-# --- Transient responses never reach the disk -------------------------------
+# --- Responses never reach the disk ----------------------------------------
 
 
-def test_transient_responses_are_never_written_to_disk(tmp_path: Path) -> None:
+@pytest.mark.parametrize("storage", ["allowed", "transient"])
+def test_responses_are_never_written_to_disk(tmp_path: Path, storage: Storage) -> None:
     harness = Harness(tmp_path)
-    body = b"TRANSIENT-BODY-7f3a"
+    body = b"RESPONSE-BODY-7f3a"
 
     with respx.mock() as mock:
         route = mock.get(PINNED).respond(200, content=body)
-        responses = harness.get(policy=make_policy(storage="transient"), repeat=2)
+        responses = harness.get(policy=make_policy(storage=storage), repeat=2)
 
     assert [response.body for response in responses] == [body, body]
-    assert not any(response.from_cache for response in responses)
     assert route.call_count == 2
-    assert not harness.cache_path.exists()
     for path in harness.files_on_disk():
         assert body not in path.read_bytes()
-
-
-def test_allowed_responses_are_served_from_the_cache(tmp_path: Path) -> None:
-    harness = Harness(tmp_path)
-    body = b"ALLOWED-BODY-11c2"
-
-    with respx.mock() as mock:
-        route = mock.get(PINNED).respond(200, content=body)
-        first, second = harness.get(repeat=2)
-
-    assert route.call_count == 1
-    assert (first.from_cache, second.from_cache) == (False, True)
-    assert second.body == body
-    assert second.url == URL
-    assert harness.audit.entries[-1].from_cache is True
-    assert body in harness.cache_path.read_bytes()
-
-
-def test_cache_entry_expires(tmp_path: Path) -> None:
-    harness = Harness(tmp_path)
-    policy = make_policy(cache_ttl=timedelta(minutes=5))
-
-    async def main() -> list[Response]:
-        async with harness.gateway:
-            http = harness.gateway.for_source(policy)
-            first = await http.get(URL)
-            harness.clock.advance(301)
-            return [first, await http.get(URL)]
-
-    with respx.mock() as mock:
-        route = mock.get(PINNED).respond(200)
-        asyncio.run(main())
-
-    assert route.call_count == 2
-
-
-def test_error_responses_are_not_cached(tmp_path: Path) -> None:
-    harness = Harness(tmp_path)
-
-    with respx.mock() as mock:
-        route = mock.get(PINNED).respond(500)
-        harness.get(repeat=2)
-
-    assert route.call_count == 2
-
-
-def test_cache_can_be_turned_off_per_source(tmp_path: Path) -> None:
-    harness = Harness(tmp_path)
-
-    with respx.mock() as mock:
-        route = mock.get(PINNED).respond(200)
-        harness.get(policy=make_policy(cache_ttl=None), repeat=2)
-
-    assert route.call_count == 2
-    assert not harness.cache_path.exists()
 
 
 # --- Timeouts, size limits, and failures ------------------------------------
@@ -600,7 +539,7 @@ def test_malformed_json_is_reported_as_error(tmp_path: Path) -> None:
 
 def test_rate_limit_applies_per_host(tmp_path: Path) -> None:
     harness = Harness(tmp_path)
-    policy = make_policy(rate=Rate(1, per_seconds=1), cache_ttl=None)
+    policy = make_policy(rate=Rate(1, per_seconds=1))
 
     with respx.mock() as mock:
         mock.get(PINNED).respond(200)
@@ -624,7 +563,7 @@ def test_at_most_two_connections_per_host(tmp_path: Path) -> None:
 
     async def main() -> None:
         async with harness.gateway:
-            http = harness.gateway.for_source(make_policy(cache_ttl=None))
+            http = harness.gateway.for_source(make_policy())
             await asyncio.gather(*(http.get(URL) for _ in range(5)))
 
     with respx.mock() as mock:
@@ -669,7 +608,7 @@ def test_audit_records_each_exchange_by_host(tmp_path: Path) -> None:
         (HOST, 429, None),
         (HOST, 200, None),
     ]
-    assert all(entry.source == "demo" and not entry.from_cache for entry in entries)
+    assert all(entry.source == "demo" for entry in entries)
 
 
 def test_audit_records_failures_with_their_outcome(tmp_path: Path) -> None:

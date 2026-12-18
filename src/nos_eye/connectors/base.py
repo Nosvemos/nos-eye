@@ -179,7 +179,6 @@ class AuditedDns:
                     status=None,
                     outcome=outcome,
                     duration_ms=max(0, round((self._clock.monotonic() - started) * 1000)),
-                    from_cache=False,
                     at=self._clock.now(),
                 )
             )

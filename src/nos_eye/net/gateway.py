@@ -8,7 +8,7 @@ For each request the gateway:
 - limits the rate per source and host, and the connections per host;
 - honors Retry-After on 429 and 503, retries at most twice, then reports `blocked`;
 - enforces a total time limit and a response size limit;
-- caches responses on disk only for sources with storage="allowed";
+- keeps no responses on disk, so nothing outlives the case that asked for it;
 - records every exchange in the audit log by host, never by URL;
 - stops sending once the scan's request budget is used up.
 """
@@ -16,13 +16,12 @@ For each request the gateway:
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import json
 import logging
 import re
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from email.message import Message
 from email.utils import parsedate_to_datetime
 from types import TracebackType
@@ -32,7 +31,6 @@ import httpx
 
 from nos_eye import __version__
 from nos_eye.models import Outcome
-from nos_eye.net.cache import ResponseCache
 from nos_eye.net.clock import Clock, SystemClock
 from nos_eye.net.dns import IPAddress, Resolver
 from nos_eye.net.errors import (
@@ -56,7 +54,6 @@ USER_AGENT = f"nos-eye/{__version__}"
 DEFAULT_RATE = Rate(1, per_seconds=1)
 DEFAULT_TIMEOUT = 20.0
 DEFAULT_MAX_BYTES = 5 * 1024 * 1024
-DEFAULT_CACHE_TTL = timedelta(hours=24)
 MAX_CONNECTIONS_PER_HOST = 2
 MAX_RETRIES = 2
 DEFAULT_RETRY_WAIT = 2.0
@@ -65,7 +62,6 @@ MAX_REDIRECTS = 5
 
 RETRY_STATUSES = frozenset({429, 503})
 REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
-CACHEABLE_STATUSES = frozenset({200, 203, 204, 404, 410})
 _RESERVED_HEADERS = frozenset({"host", "user-agent"})
 _DIGITS = re.compile(r"[0-9]+")
 
@@ -82,7 +78,6 @@ class SourcePolicy:
     rate: Rate = DEFAULT_RATE
     timeout: float = DEFAULT_TIMEOUT
     max_bytes: int = DEFAULT_MAX_BYTES
-    cache_ttl: timedelta | None = DEFAULT_CACHE_TTL
 
     def __post_init__(self) -> None:
         if not self.name:
@@ -96,8 +91,6 @@ class SourcePolicy:
             raise ValueError("The timeout must be positive.")
         if self.max_bytes < 1:
             raise ValueError("The size limit must be positive.")
-        if self.cache_ttl is not None and self.cache_ttl <= timedelta(0):
-            raise ValueError("The cache lifetime must be positive.")
 
 
 @dataclass(frozen=True)
@@ -108,7 +101,6 @@ class Response:
     headers: Mapping[str, str]
     body: bytes
     url: str
-    from_cache: bool = False
 
     def text(self) -> str:
         message = Message()
@@ -143,7 +135,6 @@ class AuditEntry:
     status: int | None
     outcome: Outcome | None
     duration_ms: int
-    from_cache: bool
     at: datetime
 
 
@@ -169,7 +160,7 @@ class _Exchange:
 
 
 class Gateway:
-    """Shared network state: clients, limits, cache, and audit log.
+    """Shared network state: clients, limits, and audit log.
 
     Use it as an async context manager, or call `aclose()`; it can be used
     again after closing.
@@ -180,7 +171,6 @@ class Gateway:
         *,
         resolver: Resolver,
         clock: Clock | None = None,
-        cache: ResponseCache | None = None,
         audit: AuditSink | None = None,
         max_connections_per_host: int = MAX_CONNECTIONS_PER_HOST,
         max_requests: int | None = None,
@@ -191,7 +181,6 @@ class Gateway:
             raise ValueError("The request budget must not be negative.")
         self.resolver = resolver
         self.clock: Clock = clock or SystemClock()
-        self.cache = cache
         self.audit = audit
         self._max_connections = max_connections_per_host
         self._clients: dict[str, httpx.AsyncClient] = {}
@@ -280,13 +269,12 @@ class Gateway:
 
     def record(self, entry: AuditEntry, extra: AuditSink | None = None) -> None:
         logger.info(
-            "source=%s host=%s status=%s outcome=%s duration_ms=%d from_cache=%s",
+            "source=%s host=%s status=%s outcome=%s duration_ms=%d",
             entry.source,
             entry.host,
             entry.status if entry.status is not None else "-",
             entry.outcome.value if entry.outcome is not None else "-",
             entry.duration_ms,
-            entry.from_cache,
         )
         if self.audit is not None:
             self.audit.record(entry)
@@ -308,14 +296,6 @@ class SourceHttp:
         self.policy = policy
         self.api_key = api_key
         self._audit = audit
-
-    @property
-    def _uses_cache(self) -> bool:
-        return (
-            self._gateway.cache is not None
-            and self.policy.storage == "allowed"
-            and self.policy.cache_ttl is not None
-        )
 
     async def get(
         self,
@@ -350,40 +330,7 @@ class SourceHttp:
             self._record_failure(error, error.host or "unknown")
             raise
 
-        cache = self._gateway.cache
-        key = (
-            self._cache_key(target, request_headers, follow_redirects) if self._uses_cache else None
-        )
-        if cache is not None and key is not None:
-            cached = cache.get(key, now=self._gateway.clock.now())
-            if cached is not None:
-                self._record(target.host, cached.status, None, 0, from_cache=True)
-                return Response(
-                    status=cached.status,
-                    headers=cached.headers,
-                    body=cached.body,
-                    url=redact(target.url),
-                    from_cache=True,
-                )
-
-        response = await self._follow(target, request_headers, hosts, follow_redirects)
-        if (
-            cache is not None
-            and key is not None
-            and self.policy.cache_ttl is not None
-            and response.status in CACHEABLE_STATUSES
-        ):
-            cache.put(
-                key,
-                source=self.policy.name,
-                storage=self.policy.storage,
-                status=response.status,
-                headers=response.headers,
-                body=response.body,
-                now=self._gateway.clock.now(),
-                ttl=self.policy.cache_ttl,
-            )
-        return response
+        return await self._follow(target, request_headers, hosts, follow_redirects)
 
     async def _follow(
         self,
@@ -528,25 +475,12 @@ class SourceHttp:
             wait = DEFAULT_RETRY_WAIT * 2**attempt
         return wait if wait <= MAX_RETRY_WAIT else None
 
-    def _cache_key(
-        self, target: Target, headers: Mapping[str, str], follow_redirects: bool = True
-    ) -> str:
-        parts = [
-            self.policy.name,
-            "GET" if follow_redirects else "GET no-follow",
-            redact(target.url),
-        ]
-        parts.extend(f"{name}:{redact(value)}" for name, value in sorted(headers.items()))
-        return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()
-
     def _record(
         self,
         host: str,
         status: int | None,
         outcome: Outcome | None,
         duration_ms: int,
-        *,
-        from_cache: bool = False,
     ) -> None:
         self._gateway.record(
             AuditEntry(
@@ -555,7 +489,6 @@ class SourceHttp:
                 status=status,
                 outcome=outcome,
                 duration_ms=duration_ms,
-                from_cache=from_cache,
                 at=self._gateway.clock.now(),
             ),
             self._audit,

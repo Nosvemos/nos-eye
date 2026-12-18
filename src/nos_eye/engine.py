@@ -352,7 +352,6 @@ class Engine:
                     status=None,
                     outcome=result.outcome,
                     duration_ms=0,
-                    from_cache=False,
                     at=self._clock.now(),
                 )
             ]
@@ -365,7 +364,7 @@ class Engine:
                 status=entry.status,
                 outcome=entry.outcome or result.outcome,
                 duration_ms=entry.duration_ms,
-                from_cache=entry.from_cache,
+                from_cache=False,
                 at=entry.at,
             )
 

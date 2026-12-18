@@ -344,6 +344,20 @@ def purge_expired(connection: sqlite3.Connection, now: datetime) -> list[Case]:
     return sorted((_case(row) for row in rows), key=lambda case: case.id)
 
 
+def purge_expired_findings(connection: sqlite3.Connection, now: datetime) -> int:
+    """Delete findings past their own expiry date, with the links that rest on them.
+
+    A finding has an expiry date only when its source's terms limit how long
+    it may be kept; most findings have none and live as long as their case.
+    """
+    with transaction(connection):
+        cursor = connection.execute(
+            "DELETE FROM findings WHERE expires_at IS NOT NULL AND expires_at <= ?",
+            (to_db_time(now),),
+        )
+    return cursor.rowcount
+
+
 # --- Scope ------------------------------------------------------------------------------
 
 

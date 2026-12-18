@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import sqlite3
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +13,6 @@ from fakes import FakeClock
 from scanning import pinned, source_resolver
 
 from nos_eye.dorks.providers import BraveProvider, MojeekProvider, SearchHit, SearchProvider
-from nos_eye.net.cache import ResponseCache
 from nos_eye.net.errors import BlockedError, MalformedResponseError, RequestTimeoutError
 from nos_eye.net.gateway import Gateway, MemoryAuditSink
 
@@ -133,12 +131,13 @@ def test_brave_terms_are_recorded() -> None:
     assert meta.key_required and meta.api_key_env == "BRAVE_API_KEY"
 
 
-def test_brave_results_never_reach_the_disk_cache(tmp_path: Path) -> None:
-    cache_path = tmp_path / "cache.db"
-    cache = ResponseCache(cache_path)
+def test_brave_results_never_reach_the_disk(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
 
     async def main() -> None:
-        async with Gateway(resolver=source_resolver(), clock=FakeClock(), cache=cache) as gateway:
+        async with Gateway(resolver=source_resolver(), clock=FakeClock()) as gateway:
             provider = BraveProvider()
             policy = provider.meta.policy()
             assert policy is not None
@@ -148,9 +147,4 @@ def test_brave_results_never_reach_the_disk_cache(tmp_path: Path) -> None:
     with respx.mock() as mock:
         mock.get(scheme="https", host=pinned("api.search.brave.com")).respond(json=BRAVE_BODY)
         asyncio.run(main())
-    with sqlite3.connect(cache_path) as raw:
-        tables = [
-            row[0] for row in raw.execute("SELECT name FROM sqlite_master WHERE type='table'")
-        ]
-        rows = [row for table in tables for row in raw.execute(f"SELECT * FROM {table}")]
-    assert rows == []
+    assert list(tmp_path.rglob("*")) == []

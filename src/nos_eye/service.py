@@ -163,6 +163,10 @@ def purge_expired(connection: sqlite3.Connection, now: datetime) -> list[Case]:
     return db.purge_expired(connection, now)
 
 
+def purge_expired_findings(connection: sqlite3.Connection, now: datetime) -> int:
+    return db.purge_expired_findings(connection, now)
+
+
 # --- Scans ------------------------------------------------------------------------------
 
 
@@ -429,7 +433,7 @@ async def run_dorks_api(
                     status=entry.status,
                     outcome=entry.outcome or result.outcome or Outcome.ERROR,
                     duration_ms=entry.duration_ms,
-                    from_cache=entry.from_cache,
+                    from_cache=False,
                     at=entry.at,
                 )
             if result.reason and result.outcome not in (None, Outcome.FOUND, Outcome.NOT_FOUND):

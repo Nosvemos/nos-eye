@@ -83,7 +83,7 @@ Engine              which connectors run, depth, budget
    |
 Connectors          crtsh, rdap, dns, wayback, username, ...
    |
-Network gateway     rate limits, cache, SSRF protection, audit log
+Network gateway     rate limits, SSRF protection, audit log (no response cache)
    |
 External sources
 
@@ -381,7 +381,7 @@ Each phase gets its own branch and its own PR. Do not start a phase until the pr
 **Acceptance:** Different spellings of the same entity become one record. Deleting a case leaves no rows in any table. A test migrates an empty database to the latest schema.
 
 ### Phase 2: Network gateway
-- Rate limits, retries, cache, size limit, SSRF protection, and audit log.
+- Rate limits, retries, size limit, SSRF protection, and audit log. There is no response cache: raw responses about a target would outlive the case that asked for them, and a rescan would see old answers. The `from_cache` column stays and is always 0.
 
 **Acceptance:** Tests prove that `127.0.0.1`, `169.254.169.254`, `::1`, and redirects to private addresses are rejected; `Retry-After` is honored; API keys do not appear in logs; and `transient` responses are not written to disk.
 
@@ -399,7 +399,7 @@ Each phase gets its own branch and its own PR. Do not start a phase until the pr
 ### Phase 5: Dork engine
 - Schema, at least 30 dorks, `links` mode, and the Brave and Mojeek providers.
 
-**Acceptance:** `links` mode sends no network requests. An `authorized` dork does not run against an unauthorized domain. Brave results are absent from the database and the cache. Injection tests pass.
+**Acceptance:** `links` mode sends no network requests. An `authorized` dork does not run against an unauthorized domain. Brave results are absent from the database and from `--out` files, which get only result counts. Injection tests pass.
 
 ### Phase 6: Email
 - Syntax, MX, SPF, DMARC, Gravatar, and HIBP.
