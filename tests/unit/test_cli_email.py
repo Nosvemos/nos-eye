@@ -100,10 +100,16 @@ def test_email_scan_uses_only_api_hosts_and_no_account_pages(tmp_path: Path) -> 
     assert "Have I Been Pwned" in output and "ExampleShop" in output
 
 
+# The one exception: the entra connector reads Microsoft's public OpenID discovery
+# document, which is served from the sign-in host. Its own test checks that it asks
+# for nothing but that document.
+DISCOVERY_ONLY = {"entra": {"login.microsoftonline.com"}}
+
+
 def test_no_connector_or_site_targets_account_pages() -> None:
-    for connector in builtin_connectors().values():
-        for host in connector.meta.hosts:
-            assert not ACCOUNT_PAGES.search(host)
+    for name, connector in builtin_connectors().items():
+        for host in connector.meta.hosts - DISCOVERY_ONLY.get(name, set()):
+            assert not ACCOUNT_PAGES.search(host), (name, host)
     for site in load_sites().sites:
         for value in site.model_dump(mode="json").values():
             if isinstance(value, str) and value.startswith("http"):

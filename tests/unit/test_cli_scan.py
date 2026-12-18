@@ -90,6 +90,16 @@ def test_scan_returns_results_with_source_and_time(db_path: Path, tmp_path: Path
         "internetdb": "found",
         "rdap": "found",
         "wayback": "found",
+        # The keyless infrastructure and reputation sources know nothing about it.
+        "anubis": "not_found",
+        "dnsfilter": "not_found",
+        "entra": "not_found",
+        "ripestat": "not_found",
+        "spamhaus-dbl": "not_found",
+        "spamhaus-zen": "not_found",
+        "thc": "not_found",
+        "tor": "not_found",
+        "tranco": "not_found",
     }
     assert report["limits"]["reached"] == []
     assert report["limits"]["requests_used"] > 0
@@ -161,7 +171,14 @@ def test_scan_ip(db_path: Path, tmp_path: Path) -> None:
     assert result.exit_code == 0, result.output
     report = json.loads(out.read_text(encoding="utf-8"))
     statuses = {source["name"]: source["status"] for source in report["sources"]}
-    assert statuses == {"asn": "found", "internetdb": "found", "rdap": "found"}
+    assert statuses == {
+        "asn": "found",
+        "internetdb": "found",
+        "rdap": "found",
+        "ripestat": "not_found",
+        "spamhaus-zen": "not_found",
+        "tor": "not_found",
+    }
     kinds = {finding["kind"] for finding in report["findings"]}
     assert "asn" in kinds
 

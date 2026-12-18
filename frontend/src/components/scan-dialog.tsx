@@ -23,12 +23,12 @@ const KINDS: Record<string, { label: string; placeholder: string; help: string }
   domain: {
     label: "Domain",
     placeholder: "example.com",
-    help: "DNS, certificates, registration data, archives, and known breaches of the domain. With an HIBP key and the domain marked authorized, exposed addresses on it too.",
+    help: "DNS, certificates, registration data, archives, subdomain lists, reputation lists, the Microsoft tenant, and known breaches of the domain. With an HIBP key and the domain marked authorized, exposed addresses on it too.",
   },
   ip: {
     label: "IP address",
     placeholder: "192.0.2.10",
-    help: "Reverse DNS, the network it belongs to, and public scan records. Nothing is sent to the address itself.",
+    help: "Registration data, the network that announces it, public scan records, Tor relays, and Spamhaus listings. Nothing is sent to the address itself.",
   },
   username: {
     label: "Username",
@@ -39,6 +39,11 @@ const KINDS: Record<string, { label: string; placeholder: string; help: string }
     label: "Email",
     placeholder: "someone@example.com",
     help: "Public profile services and, with a key, breach names. Leaked data itself is never downloaded.",
+  },
+  organization: {
+    label: "Organization",
+    placeholder: "Example Holdings Ltd",
+    help: "Legal Entity Identifier records with this exact legal name. The same name can belong to companies in other countries.",
   },
 };
 
@@ -86,7 +91,7 @@ export function ScanDialog({
         depth: numberField(form, "depth", defaults?.depth ?? 1),
         max_requests: numberField(form, "max_requests", defaults?.max_requests ?? 1000),
         all_sites: kind === "username" && !deep && allSites,
-        deep: kind !== "email" && deep,
+        deep: kind !== "email" && kind !== "organization" && deep,
         max_entities: numberField(form, "max_entities", defaults?.max_entities ?? 500),
         sites: kind === "username" ? String(form.get("sites") ?? "").trim() : "",
         concurrency: numberField(form, "concurrency", defaults?.username_concurrency ?? 8),
@@ -243,7 +248,7 @@ export function ScanDialog({
             </div>
           </div>
           <div className="grid gap-3">
-            {kind !== "email" ? (
+            {kind !== "email" && kind !== "organization" ? (
               <Label className="items-start font-normal">
                 <Checkbox checked={deep} onCheckedChange={(value) => setDeep(value === true)} className="mt-0.5" />
                 <span className="grid gap-0.5">

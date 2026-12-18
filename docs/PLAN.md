@@ -227,6 +227,8 @@ The username checker is the only component that contacts a large set of hosts. I
 | [Shodan InternetDB](https://internetdb.shodan.io) | ip to open ports, tags | Free for non-commercial use. Data is updated weekly; we do not scan anything ourselves. |
 | [GitHub API](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) | username, organization to account, url | 60 requests per hour without a token, 5,000 with one |
 | Public profile APIs (Keybase, Bluesky, Mastodon, DEV, Wikipedia, Hugging Face, Chess.com, Lichess, Codeforces) | username to profile, linked account, proven identity | Documented, keyless endpoints only. Keep only what the owner made public; drop phone numbers, addresses, birth dates, and gender. Rules per source in `docs/sources.md`. |
+| Infrastructure (AnubisDB, ip.thc.org, Robtex, mnemonic, urlscan.io search, Microsoft Entra discovery, Tranco, RIPEstat, Tor Onionoo, SANS ISC, GLEIF) | domain to host, passive DNS, tenant, rank; ip to prefix, AS, Tor relay, attack reports; organization to LEI record | Documented, keyless endpoints only. Slow or low-quota sources run in deep scans only. Passive DNS addresses are kept as data and never scanned. Rules per source in `docs/sources.md`. |
+| Reputation (Quad9, Cloudflare, and AdGuard filtering resolvers; Spamhaus DBL, ZEN, and DROP) | domain, host, ip to block or listing | Filtered answer compared with the unfiltered twin. Spamhaus refusal codes are `blocked`, never `not_found`. Non-commercial use for the Spamhaus DNS zones. |
 
 ### Sources that need a key
 
@@ -236,7 +238,7 @@ The username checker is the only component that contacts a large set of hosts. I
 | [HIBP v3 domain search](https://haveibeenpwned.com/API/v3) | Addresses on an authorized domain that are in breaches or stealer logs, each breach joined with the public catalog; how many customer accounts stealer logs hold for the domain's website | Needs a subscription key (stealer logs need Pro) and a domain verified in the HIBP dashboard. Runs only on a domain marked authorized in the case scope. Store only the part before the @ and the breach or website names; for customer accounts only the count and their email domains. |
 | [VirusTotal](https://docs.virustotal.com/reference/public-vs-premium-api) | Domain and IP reputation | Public API: 500 requests per day, 4 per minute. Not allowed in commercial products. |
 | [Gravatar](https://docs.gravatar.com/rest/api-data-specifications/) | Email hash to public profile | 1,000 requests per hour with a key |
-| Shodan, urlscan.io | Domain and IP details | Terms not checked yet. Check them before adding either source. |
+| Shodan, urlscan.io with a key | Domain and IP details | Terms not checked yet. Check them before adding either source. urlscan.io search without a key is in the keyless table. |
 
 ### Search providers
 

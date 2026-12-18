@@ -175,7 +175,12 @@ def test_crtsh_down_still_completes_as_partial(
 def test_depth_zero_scans_only_the_target(connection: sqlite3.Connection, case_id: int) -> None:
     lookup = scan_lookup()
     result = scan(connection, case_id, lookup=lookup, limits=ScanLimits(depth=0))
-    assert {name for name, _ in lookup.queries} == {"example.com", "_dmarc.example.com"}
+    # Spamhaus DBL is asked through the local resolver too.
+    assert {name for name, _ in lookup.queries} == {
+        "example.com",
+        "_dmarc.example.com",
+        "example.com.dbl.spamhaus.org",
+    }
     assert "internetdb" not in sources_called(connection, result.run.id)
     assert result.stats.beyond_depth > 0
     assert result.limits_reached == ["depth"]

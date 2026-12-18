@@ -53,6 +53,18 @@ HOST_IPS = {
     "api.chess.com": "104.17.45.8",
     "lichess.org": "104.17.45.9",
     "codeforces.com": "104.17.45.10",
+    "anubisdb.com": "104.17.46.1",
+    "ip.thc.org": "104.17.46.2",
+    "freeapi.robtex.com": "104.17.46.3",
+    "api.mnemonic.no": "104.17.46.4",
+    "urlscan.io": "104.17.46.5",
+    "login.microsoftonline.com": "104.17.46.6",
+    "tranco-list.eu": "104.17.46.7",
+    "stat.ripe.net": "104.17.46.8",
+    "onionoo.torproject.org": "104.17.46.9",
+    "isc.sans.edu": "104.17.46.10",
+    "api.gleif.org": "104.17.46.11",
+    "www.spamhaus.org": "104.17.46.12",
 }
 
 
@@ -212,9 +224,44 @@ def scan_routes(mock: Any, *, crtsh: dict[str, Any] | Exception | None = None) -
     get(scheme="https", host=pinned("internetdb.shodan.io"), path=f"/{TARGET_IP}").respond(
         json=fixture("internetdb_example.json")
     )
+    # The keyless infrastructure and reputation sources know nothing about example.com.
+    get(
+        scheme="https",
+        host=pinned("login.microsoftonline.com"),
+        path="/example.com/v2.0/.well-known/openid-configuration",
+    ).respond(400, json={"error": "invalid_tenant", "error_description": "AADSTS90002: none"})
+    get(
+        scheme="https", host=pinned("tranco-list.eu"), path="/api/ranks/domain/example.com"
+    ).respond(json={"domain": "example.com", "ranks": []})
+    get(scheme="https", host=pinned("anubisdb.com"), path="/anubis/subdomains/example.com").respond(
+        404
+    )
+    mock.post(scheme="https", host=pinned("ip.thc.org"), path="/api/v1/lookup/subdomains").respond(
+        json={"domains": [], "matching_records": 0}
+    )
+    get(scheme="https", host=pinned("stat.ripe.net"), path="/data/network-info/data.json").respond(
+        json={"status": "ok", "data": {"asns": [], "prefix": None}}
+    )
+    get(scheme="https", host=pinned("onionoo.torproject.org"), path="/details").respond(
+        json={"version": "8.0", "relays": [], "bridges": []}
+    )
     # The public HIBP breach catalog: no breach of a service on example.com.
     get(scheme="https", host=pinned("haveibeenpwned.com"), path="/api/v3/breaches").respond(json=[])
     # Deep scans only.
+    get(scheme="https", host=pinned("freeapi.robtex.com"), path="/pdns_forward").respond(404)
+    get(scheme="https", host=pinned("api.mnemonic.no"), path__startswith="/pdns/v3/").respond(
+        json={"data": [], "count": 0, "responseCode": 200}
+    )
+    get(scheme="https", host=pinned("urlscan.io"), path="/api/v1/search/").respond(
+        json={"results": [], "total": 0}
+    )
+    get(scheme="https", host=pinned("isc.sans.edu"), path=f"/api/ip/{TARGET_IP}").respond(
+        json={"ip": {"number": TARGET_IP, "count": None, "attacks": None}}
+    )
+    get(scheme="https", host=pinned("www.spamhaus.org"), path="/drop/drop_v4.json").respond(
+        text='{"cidr": "192.0.2.0/24", "sblid": "SBL000001", "rir": "arin"}\n'
+        '{"type": "metadata", "timestamp": 1797552000, "size": 1, "records": 1}\n'
+    )
     get(scheme="https", host=pinned("index.commoncrawl.org"), path="/collinfo.json").respond(
         json=[{"id": "CC-MAIN-2026-49", "cdx-api": "https://index.commoncrawl.org/cc-index"}]
     )

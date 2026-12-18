@@ -42,6 +42,21 @@ Rules were first checked on 2026-12-17. Every rule marked `not stated` or change
 | Chess.com PubAPI | `chesscom` | 1 request per second | transient (not stated) | not stated |
 | Lichess | `lichess` | 1 request per second | transient (not stated) | allowed |
 | Codeforces | `codeforces` | 1 request per 2 seconds | transient (not stated) | not stated |
+| AnubisDB | `anubis` | 1 request per second | transient (not stated) | not stated |
+| ip.thc.org | `thc` | 1 request per 2 seconds | transient (not stated) | not stated |
+| Robtex free API | `robtex` (deep) | 10 requests per hour | transient (not stated) | not stated |
+| mnemonic passive DNS | `mnemonic` (deep) | 1 request per 6 seconds | transient (not stated) | not stated |
+| urlscan.io search | `urlscan` (deep) | 1 request per 2 seconds | transient (not stated) | forbidden (personal, non-commercial use) |
+| Microsoft Entra discovery | `entra` | 1 request per second | transient (not stated) | not stated |
+| Tranco list | `tranco` | 1 request per second | transient (not stated) | not stated |
+| RIPEstat Data API | `ripestat` | 4 requests per second | transient (no redistribution) | forbidden without written permission |
+| Tor Onionoo | `tor` | 1 request per second | transient (not stated) | not stated |
+| SANS ISC (DShield) | `isc` (deep) | 1 request per 2 seconds | transient (CC BY-NC-SA 4.0) | forbidden (non-commercial licence) |
+| GLEIF API | `gleif` (organizations) | 1 request per second | allowed (CC0) | allowed (CC0) |
+| Filtering resolvers | `dnsfilter` | 6 queries per second, to six public resolvers | not applicable | not stated |
+| Spamhaus DBL (DNS) | `spamhaus-dbl` | 5 queries per second, through the local resolver | transient | forbidden (free for non-commercial use) |
+| Spamhaus ZEN (DNS) | `spamhaus-zen` | 5 queries per second, through the local resolver | transient | forbidden (free for non-commercial use) |
+| Spamhaus DROP | `spamhaus-drop` (deep) | each file at most once an hour per process | transient (kept in memory only) | allowed ("free for any use") |
 | Brave Search API | `brave` (dorks) | 1 request per second | forbidden, never stored | allowed under the API terms |
 | Mojeek Search API | `mojeek` (dorks) | 1 request per second | only with storage rights (`--save`) | allowed under the API terms |
 
@@ -226,6 +241,129 @@ Docker Hub was considered and left out: `/v2/users/<name>/` is not in the [offic
 ### Profile data on username sites
 
 When a username site's found page matches one of the extraction schemes in `src/nos_eye/profile/data/extractors.json`, the same page is read for profile fields; no extra request is sent. The schemes are adapted from [socid-extractor](https://github.com/soxoj/socid-extractor) (MIT, see [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md)). The site's own rules apply as in the section above.
+
+## Keyless infrastructure sources
+
+These sources need no key. They were checked on 2026-12-18 by reading each operator's documentation and terms; no endpoint was called to find a rule. Where a page states no rule, it says `not stated` and names the page that was read.
+
+What they add:
+
+- Domains: subdomain lists (`anubis`, `thc`), the Microsoft Entra tenant (`entra`), and the Tranco rank (`tranco`). Deep scans add passive DNS (`robtex`, `mnemonic`) and public urlscan.io scans (`urlscan`).
+- IP addresses: the announced prefix, its origin AS, and the registry's abuse contact (`ripestat`), and Tor relays (`tor`). Deep scans add DShield reports (`isc`) and passive DNS (`mnemonic`).
+- Organizations: Legal Entity Identifier records (`gleif`), from `scan organization`.
+
+Subdomains and passive DNS names are `weak` evidence: a list can be years old. Old IP addresses from passive DNS stay in the finding data only and are never scanned, because addresses are often reused by someone else.
+
+### AnubisDB
+
+- Endpoint: `GET https://anubisdb.com/anubis/subdomains/<domain>`, as the README gives it. The landing page also shows `/subdomains/<domain>`; nos-eye uses the README path.
+- Response: a JSON array of names. nos-eye keeps names below the domain, at most 500.
+- Not found: `404` or an empty array.
+- Rate: the README says 60 requests per 10 seconds per source IP; nos-eye sends 1 a second. A `POST` to the same path adds names to the database; nos-eye never sends one.
+- Terms: none found at https://github.com/jonluca/Anubis-DB or https://anubisdb.com. Storage and commercial use: `not stated`.
+
+### ip.thc.org
+
+- Endpoint: `POST https://ip.thc.org/api/v1/lookup/subdomains` with `{"domain": ..., "limit": 200}`. Response: `domains[{domain, last_seen_on}]` and `matching_records`.
+- Rate: a 250-token burst refilled at 0.5 a second per IP (https://ip.thc.org/docs/); nos-eye sends 1 request every 2 seconds. `429` when exceeded.
+- No registration or key. Terms or licence: none found. Storage and commercial use: `not stated`.
+
+### Robtex free API (deep scans)
+
+- Endpoint: `GET https://freeapi.robtex.com/pdns_forward?domain=<domain>`, newline-delimited JSON with `rrname`, `rrtype`, `rrdata`, `time_first`, `time_last`, and `count` (https://www.robtex.com/en/api).
+- Rate: 10 requests per hour per IP. Over the limit the answer is `{"status": "ratelimited"}`, reported as `blocked`.
+- Terms (https://www.robtex.com/en/terms) forbid excessive automated queries; nos-eye asks once per domain, in deep scans only. Storage and commercial use: `not stated`.
+- Address lookups are left out: at 10 an hour, a scan with many addresses would stall.
+
+### mnemonic passive DNS (deep scans)
+
+- Endpoint: `GET https://api.mnemonic.no/pdns/v3/<domain or IP>?limit=200` (https://docs.mnemonic.no/service-integration-guides/passivedns/docs/public/01-public_api.html). Records have `query`, `answer`, `rrtype`, and first and last seen times in milliseconds.
+- Rate: 10 requests a minute and 1000 a day without a key. Over the limit the API answers `402`, which nos-eye reports as `blocked`, never as `not_found`.
+- Terms (https://docs.mnemonic.no/terms_of_service.html) describe the API as available to customers with an agreement, which contradicts the public documentation of keyless use. Storage and commercial use: `not stated`.
+
+### urlscan.io search (deep scans)
+
+- Endpoint: `GET https://urlscan.io/api/v1/search/?q=domain:<domain>&size=100` without a key (https://docs.urlscan.io/pages/api-intro). nos-eye keeps the page URL, domain, IP, AS, country, scan time, and a link to each result.
+- Rate: per-IP quotas that are not published for unauthenticated use; `429` when exceeded.
+- Terms (https://urlscan.io/terms/): personal, non-commercial use only. Commercial use: `forbidden`.
+- Searching does not submit anything to urlscan.io; nos-eye never starts a scan.
+
+### Microsoft Entra discovery document
+
+- Endpoint: `GET https://login.microsoftonline.com/<domain>/v2.0/.well-known/openid-configuration`, redirects not followed (https://learn.microsoft.com/en-us/entra/identity-platform/v2-protocols-oidc). The tenant ID is read from `issuer`.
+- Not found: an error with `AADSTS90002` (tenant not found). Any other `400` is an error.
+- This is a public discovery document. nos-eye never calls the sign-in, token, or user endpoints of that host; this is the one connector the account-page test allows on a `login.` host.
+- Rate: none documented for this endpoint. Terms: the Microsoft APIs terms of use (https://learn.microsoft.com/en-us/legal/microsoft-apis/terms-of-use) state no rule on storage or commercial use for it: `not stated`.
+
+### Tranco list
+
+- Endpoint: `GET https://tranco-list.eu/api/ranks/domain/<domain>`, which answers `{"ranks": [{"date", "rank"}]}` for about the past 30 days (https://tranco-list.eu/api_documentation). An empty list is `not_found`.
+- Rate: 1 query a second; `429` over it, `403` when the service is unavailable. Both are `blocked`.
+- Licence: none stated for API answers. Tranco combines other lists, some under CC BY-SA 4.0 (Chrome UX Report) and CC BY-NC 4.0 (Cloudflare Radar). nos-eye keeps one rank per domain in the local case database and copies none of that data into this project. Commercial use: `not stated`.
+
+### RIPEstat Data API
+
+- Endpoints: `network-info`, `prefix-overview`, and `abuse-contact-finder` at `https://stat.ripe.net/data/<call>/data.json?resource=<value>&sourceapp=nos-eye` (https://stat.ripe.net/docs/data_api).
+- Rate: no request limit, but users of more than 1000 requests a day are asked to register, and at most 8 concurrent requests per IP. `status: maintenance` is `blocked`.
+- Terms (https://www.ripe.net/about-us/legal/ripestat-service-terms-and-conditions/): use for network analysis, monitoring, and research; no repackaging or redistribution; commercial use only with written permission. Commercial use: `forbidden`. The docs warn that abuse contacts are often wrong or missing.
+
+### Tor Onionoo
+
+- Endpoint: `GET https://onionoo.torproject.org/details?search=<ip>&fields=...` (https://metrics.torproject.org/onionoo.html). nos-eye keeps only relays whose OR or exit addresses contain the address, and marks exits.
+- Onionoo covers relays seen in the past week, so `not_found` means no relay recently, not never.
+- Rate: none documented. Terms or licence: none found. Storage and commercial use: `not stated`.
+
+### SANS Internet Storm Center (DShield) (deep scans)
+
+- Endpoint: `GET https://isc.sans.edu/api/ip/<ip>?json` (https://isc.sans.edu/api/). A record with no reports, no targets, and no threat feeds is `not_found`.
+- Rate: no strict limit, but `429` under load, after which ISC asks for a five-minute pause. nos-eye reports it as `blocked` and does not retry it.
+- ISC asks clients to put contact details in the User-Agent. nos-eye sends `nos-eye/<version>` with no personal contact; this is a known gap.
+- Licence: CC BY-NC-SA 4.0, with "do not resell". Commercial use: `forbidden`. Each finding names ISC as its source and links to the address's page. Data is kept only in the local case database, never copied into this project.
+
+### GLEIF API (organizations)
+
+- Endpoint: `GET https://api.gleif.org/api/v1/lei-records?filter[entity.legalName]=<name>&page[size]=10` with `Accept: application/vnd.api+json` (https://www.gleif.org/en/lei-data/gleif-api).
+- The filter matches the exact legal name. A match is `likely`, not `confirmed`: another company can have the same name in another country.
+- nos-eye keeps the LEI, legal name, jurisdiction, country, city, legal form, category, statuses, dates, and BIC codes. It drops street addresses and postal codes.
+- Rate: 60 requests a minute per user. Data: CC0 (https://www.gleif.org/en/meta/lei-data-terms-of-use). Storage and commercial use: `allowed`.
+
+## Keyless reputation sources
+
+### Filtering resolvers
+
+- `dnsfilter` asks three public filtering resolvers and their unfiltered twins for the name's A record: Quad9 (9.9.9.9 against 9.9.9.10), Cloudflare for Families (1.1.1.2 against 1.1.1.1), and AdGuard DNS (94.140.14.14 against 94.140.14.140).
+- A block is a filtered answer of `NXDOMAIN` (Quad9) or `0.0.0.0` (Cloudflare, AdGuard) while the unfiltered twin returns an address. A name the unfiltered resolver does not resolve is not compared.
+- AdGuard's default servers also block ads and trackers, so an AdGuard block alone does not mean the name is malicious; the finding says so.
+- A resolver that fails is reported as an `error` for that resolver; the others still count.
+- Sources: https://quad9.net/support/faq/, https://developers.cloudflare.com/1.1.1.1/setup/, https://adguard-dns.io/kb/general/dns-providers/. None of the three states a rule for automated queries: `not stated`.
+- Left out: CleanBrowsing, whose terms forbid automated queries (https://cleanbrowsing.org/terms), and DNS4EU, which is for individual citizens only (https://joindns4.eu/for-public).
+
+### Spamhaus DBL and ZEN (DNS)
+
+- Queries: `<domain>.dbl.spamhaus.org` and `<reversed IPv4>.zen.spamhaus.org`, A records, through the local resolver. `NXDOMAIN` is `not_found`. IPv6 is skipped.
+- Return codes come from https://www.spamhaus.org/resource-hub/dnsbl/using-our-public-mirrors-check-your-return-codes-now/. PBL (`127.0.0.10`, `.11`) marks end-user address ranges by policy and is not a sign of abuse; the finding says so.
+- Refusal codes `127.255.255.250` to `.252`, `.254` (query from a public or unattributable resolver), and `.255` (too many queries) are `blocked`, never a listing or `not_found`. A local resolver that forwards to 8.8.8.8 or 1.1.1.1 gets `.254`.
+- Fair use (https://www.spamhaus.org/blocklists/dnsbl-fair-use-policy/): free for non-commercial use by small and medium organisations, from your own resolver; commercial use needs a data feed subscription. Commercial use: `forbidden`.
+
+### Spamhaus DROP (deep scans)
+
+- Files: `https://www.spamhaus.org/drop/drop_v4.json` and `drop_v6.json`, one JSON object a line with `cidr`, `sblid`, and `rir`, and a last `metadata` line (https://www.spamhaus.org/blocklists/do-not-route-or-peer/).
+- The FAQ asks for automated downloads at least one hour apart. nos-eye keeps each file in memory for an hour and shares it across every scan of the process, so the web server fetches it at most once an hour. Each separate CLI process fetches it once.
+- Terms (https://www.spamhaus.org/blocklists/drop-fair-use-policy/): free of charge, revocable, keep it up to date; the FAQ says it is "free for any use". Commercial use: `allowed`. ASN-DROP is not used.
+
+### Left out
+
+| Source | Why |
+|---|---|
+| HackerTarget host search | The terms forbid storing results in any retrieval system (https://hackertarget.com/terms/), and the free cap is 20 queries a day. |
+| subdomain.center | The API was down for a data refresh on 2026-12-18, its endpoint is not documented, and its policy allows personal use only. |
+| CleanBrowsing | The terms forbid automated queries. |
+| DNS4EU | For individual citizens only. |
+| Cisco Umbrella top 1 million | No terms or licence found, served over plain HTTP as a million-row file. Tranco covers domain rank. |
+| Tor bulk exit list | Onionoo answers per address, with relay details. |
+| ip.thc.org reverse DNS | Its JSON shape is not documented. |
+| Robtex address lookups | 10 requests an hour is too few for scans with many addresses. |
+| Google Custom Search JSON API | Closed to new customers and shut down on 2027-01-01. |
 
 ## Username sites
 

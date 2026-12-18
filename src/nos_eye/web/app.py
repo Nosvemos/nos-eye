@@ -93,6 +93,7 @@ SCAN_KINDS = {
     "ip": EntityType.IP,
     "username": EntityType.USERNAME,
     "email": EntityType.EMAIL,
+    "organization": EntityType.ORGANIZATION,
 }
 SCOPE_KINDS = tuple(kind.value for kind in EntityType)
 
@@ -291,14 +292,19 @@ def plan_scan(
             SourcePlan.of(deep=deep),
         )
     all_sites = all_sites or deep
-    if entity_type is EntityType.EMAIL:
-        problems = syntax_problems(normalize(EntityType.EMAIL, value))
-        if problems:
-            raise service.InputError("; ".join(problems))
+    if entity_type in (EntityType.EMAIL, EntityType.ORGANIZATION):
+        try:
+            normalized = normalize(entity_type, value)
+        except NormalizationError as exc:
+            raise service.InputError(str(exc)) from None
+        if entity_type is EntityType.EMAIL:
+            problems = syntax_problems(normalized)
+            if problems:
+                raise service.InputError("; ".join(problems))
         connectors = {
             name: connector
             for name, connector in environment.connectors.items()
-            if EntityType.EMAIL in connector.meta.accepts
+            if entity_type in connector.meta.accepts
         }
         return ScanPlan(
             entity_type,

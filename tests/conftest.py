@@ -6,11 +6,13 @@ import asyncio.proactor_events
 import asyncio.selector_events
 import ipaddress
 import socket
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
+
+from nos_eye.connectors.reputation import SpamhausDropConnector
 
 
 class RealNetworkAccessError(RuntimeError):
@@ -89,3 +91,11 @@ def _no_network(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch)
 def _isolated_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Never let a test read or write the real per-user database."""
     monkeypatch.setenv("NOS_EYE_DB", str(tmp_path / "default.db"))
+
+
+@pytest.fixture(autouse=True)
+def _forget_drop_lists() -> Iterator[None]:
+    """The Spamhaus DROP files are kept per process; no test sees another test's file."""
+    SpamhausDropConnector.forget()
+    yield
+    SpamhausDropConnector.forget()

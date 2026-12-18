@@ -462,7 +462,8 @@ def scan_domain(
     max_requests: NetworkMaxRequests = None,
     out: ReportOut = None,
 ) -> None:
-    """Scan a domain: DNS, certificates, registration data, and archived URLs.
+    """Scan a domain: DNS, certificates, registration data, archived URLs, subdomain lists,
+    reputation lists, and the Microsoft Entra tenant.
 
     The domain is added to the case scope if it is not there yet. Exit code 3
     means the scan finished, but some sources failed or a limit cut it short.
@@ -495,8 +496,8 @@ def scan_ip(
     max_requests: NetworkMaxRequests = None,
     out: ReportOut = None,
 ) -> None:
-    """Scan an IP address: registration data (RDAP), the announcing network (ASN), and
-    Shodan InternetDB.
+    """Scan an IP address: registration data (RDAP), the announcing network (ASN and
+    RIPEstat), Shodan InternetDB, Tor relays, and Spamhaus ZEN.
 
     Nothing is sent to the address itself. Host names found for it are
     recorded; they are scanned only if they are in the case scope. Exit code 3
@@ -627,6 +628,41 @@ def scan_email(
     _run_scan(
         ctx,
         kind=EntityType.EMAIL,
+        value=value,
+        case_id=case_id,
+        limits=ScanLimits(depth=1, max_requests=max_requests),
+        environment=environment,
+        connectors=connectors,
+        out=out,
+    )
+
+
+@scan_app.command("organization")
+def scan_organization(
+    ctx: typer.Context,
+    value: Annotated[str, typer.Argument(help='The legal name, e.g. "Example Holdings Ltd".')],
+    case_id: CaseOption,
+    max_requests: MaxRequests = DEFAULT_MAX_REQUESTS,
+    out: ReportOut = None,
+) -> None:
+    """Look an organization up by its legal name in the Global LEI Index (GLEIF).
+
+    A match means the legal name is the same, not that it is the same company:
+    check the country and jurisdiction. Exit code 3 means some sources failed.
+    """
+    try:
+        normalize(EntityType.ORGANIZATION, value)
+    except NormalizationError as exc:
+        raise typer.BadParameter(str(exc), param_hint="value") from None
+    environment = scan_environment()
+    connectors = {
+        name: connector
+        for name, connector in environment.connectors.items()
+        if EntityType.ORGANIZATION in connector.meta.accepts
+    }
+    _run_scan(
+        ctx,
+        kind=EntityType.ORGANIZATION,
         value=value,
         case_id=case_id,
         limits=ScanLimits(depth=1, max_requests=max_requests),

@@ -8,20 +8,23 @@ of PLAN.md section 10 allow it:
 | Entity              | Connectors                                         |
 |---------------------|----------------------------------------------------|
 | domain within scope | dns, crtsh, rdap, wayback (certspotter if crtsh fails), |
-|                     | hibp-catalog, hibp-domain                          |
+|                     | hibp-catalog, hibp-domain, entra, tranco,          |
+|                     | spamhaus-dbl, dnsfilter, anubis, thc               |
 | host within scope   | dns                                                |
-| ip                  | rdap, internetdb, asn                              |
+| ip                  | rdap, internetdb, asn, ripestat, tor, spamhaus-zen |
 
 A deep scan (`SourcePlan.of(deep=True)`) adds dnsextra, commoncrawl,
-hibp-stealer, and hibp-stealer-customers for domains and dnsextra for hosts.
+hibp-stealer, hibp-stealer-customers, robtex, mnemonic, and urlscan for
+domains, dnsextra and dnsfilter for hosts, and isc, mnemonic, and
+spamhaus-drop for IP addresses.
 
 An opt-in connector (a keyed threat-intelligence source) joins the plan only
 when its key is set. A connector marked `needs_authorization` runs only on a domain, or an email
 address whose domain, equals or lies below a domain marked authorized in the
 case scope. Otherwise it is `skipped` with the reason.
 
-A username or email address is scanned as the scan target by every connector
-that accepts its type. A deep scan also checks a username that a profile has
+A username, email address, or organization is scanned as the scan target by
+every connector that accepts its type. A deep scan also checks a username that a profile has
 proven (a Keybase proof, a verified Mastodon link) on the profile APIs.
 Everything else is recorded but not scanned.
 Each result is written to the database as soon as it arrives, so an
@@ -64,17 +67,39 @@ DEEP_DEPTH = 3
 DEEP_MAX_ENTITIES = 2000
 DEEP_MAX_REQUESTS = 3000
 
-DOMAIN_SOURCES = ("dns", "crtsh", "rdap", "wayback", "hibp-catalog", "hibp-domain")
+DOMAIN_SOURCES = (
+    "dns",
+    "crtsh",
+    "rdap",
+    "wayback",
+    "hibp-catalog",
+    "hibp-domain",
+    "entra",
+    "tranco",
+    "spamhaus-dbl",
+    "dnsfilter",
+    "anubis",
+    "thc",
+)
 HOST_SOURCES = ("dns",)
-IP_SOURCES = ("rdap", "internetdb", "asn")
-DEEP_DOMAIN_SOURCES = ("dnsextra", "commoncrawl", "hibp-stealer", "hibp-stealer-customers")
-DEEP_HOST_SOURCES = ("dnsextra",)
+IP_SOURCES = ("rdap", "internetdb", "asn", "ripestat", "tor", "spamhaus-zen")
+DEEP_DOMAIN_SOURCES = (
+    "dnsextra",
+    "commoncrawl",
+    "hibp-stealer",
+    "hibp-stealer-customers",
+    "robtex",
+    "mnemonic",
+    "urlscan",
+)
+DEEP_HOST_SOURCES = ("dnsextra", "dnsfilter")
+DEEP_IP_SOURCES = ("isc", "mnemonic", "spamhaus-drop")
 # A deep scan checks a username that a profile has proven on the profile APIs.
 DEEP_USERNAME_SOURCES = PROFILE_SOURCES
 FALLBACKS = {"crtsh": "certspotter"}
 FAILED = frozenset({Outcome.ERROR, Outcome.BLOCKED, Outcome.UNKNOWN})
 # Types that are scanned only when they are the scan target (PLAN.md section 10).
-TARGET_ONLY = frozenset({EntityType.USERNAME, EntityType.EMAIL})
+TARGET_ONLY = frozenset({EntityType.USERNAME, EntityType.EMAIL, EntityType.ORGANIZATION})
 
 
 @dataclass(frozen=True)
@@ -107,6 +132,7 @@ class SourcePlan:
         return cls(
             domain=DOMAIN_SOURCES + DEEP_DOMAIN_SOURCES,
             host=HOST_SOURCES + DEEP_HOST_SOURCES,
+            ip=IP_SOURCES + DEEP_IP_SOURCES,
             username=DEEP_USERNAME_SOURCES,
             deep=True,
         )

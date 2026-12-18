@@ -196,6 +196,28 @@ def test_start_a_scan_and_follow_its_progress(client: TestClient, mocked: Any) -
     assert client.get("/api/session").json()["busy"] is None
 
 
+def test_an_organization_scan_asks_gleif_only(client: TestClient, mocked: Any) -> None:
+    mocked.get(scheme="https", host=pinned("api.gleif.org")).respond(json={"data": []})
+    case_id = new_case(client)
+    started = send(
+        client,
+        f"/api/cases/{case_id}/scans",
+        {"kind": "organization", "value": "Example Holdings Ltd", "deep": True},
+    )
+    assert started.status_code == 202, started.text
+    final = wait_for_run(client, case_id, int(started.json()["run"]))
+    assert final["run"]["status"] == "completed"
+    assert final["outcomes"] == {"not_found": 1}
+    hosts = {call.request.url.host for call in mocked.calls}
+    assert hosts == {pinned("api.gleif.org")}
+
+
+def test_an_empty_organization_name_is_refused(client: TestClient) -> None:
+    case_id = new_case(client)
+    response = send(client, f"/api/cases/{case_id}/scans", {"kind": "organization", "value": "  "})
+    assert response.status_code == 400
+
+
 def test_each_case_lists_its_own_last_run(client: TestClient, mocked: Any) -> None:
     scanned = new_case(client, "Scanned")
     idle = new_case(client, "Idle")
@@ -754,7 +776,7 @@ def test_sources_mark_authorization_gated_sources(client: TestClient) -> None:
 def test_the_session_describes_the_ui(client: TestClient) -> None:
     session = client.get("/api/session").json()
     assert session["busy"] is None
-    assert set(session["scan_kinds"]) == {"domain", "ip", "username", "email"}
+    assert set(session["scan_kinds"]) == {"domain", "ip", "username", "email", "organization"}
     assert "domain" in session["pivot_kinds"]
     assert session["defaults"]["depth"] <= session["defaults"]["max_depth"]
     assert token(client) not in json.dumps(session)
