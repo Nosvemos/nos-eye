@@ -40,7 +40,7 @@ version = { attr = "nos_eye.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-nos_eye = ["py.typed", "store/migrations/*.sql", "username/data/*.json", "dorks/data/*.yaml", "report/templates/*.j2", "web/templates/*.j2", "web/static/*"]
+nos_eye = ["py.typed", "store/migrations/*.sql", "username/data/*.json", "dorks/data/*.yaml", "report/templates/*.j2", "web/static/app/*", "web/static/app/assets/*"]
 
 [tool.ruff]
 line-length = 100

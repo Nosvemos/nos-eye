@@ -1,0 +1,186 @@
+import { ArrowLeft, ArrowRight } from "lucide-react";
+import { Link, useParams } from "react-router";
+
+import { PageHeader } from "@/components/layout";
+import { ConfidenceMark, TypeSwatch } from "@/components/marks";
+import { PivotList } from "@/components/pivot-list";
+import { Empty, ErrorState, Loading } from "@/components/states";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import type { EntityDetail } from "@/lib/api";
+import { ago, count, day, middle, typeName, when } from "@/lib/format";
+import { useApi } from "@/lib/use-api";
+import { EvidenceLink } from "@/pages/case";
+
+function DataList({ data }: { data: Record<string, unknown> }) {
+  const entries = Object.entries(data).filter(([, value]) => value !== null && value !== "");
+  if (!entries.length) return null;
+  return (
+    <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[minmax(8rem,auto)_1fr]">
+      {entries.map(([key, value]) => (
+        <div key={key} className="contents">
+          <dt className="text-muted-foreground">{key.replace(/_/g, " ")}</dt>
+          <dd className="min-w-0 font-mono text-[0.8125rem] break-all">
+            {Array.isArray(value)
+              ? value.map((item) => (typeof item === "object" ? JSON.stringify(item) : String(item))).join(", ")
+              : typeof value === "object"
+                ? JSON.stringify(value)
+                : String(value)}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+type LinkItem = EntityDetail["links"][number];
+
+function groupLinks(links: LinkItem[]) {
+  const groups = new Map<string, { key: string; title: string; direction: string; links: LinkItem[] }>();
+  for (const link of links) {
+    const key = `${link.direction}:${link.type}`;
+    const words = link.type.replace(/_/g, " ");
+    const group = groups.get(key) ?? {
+      key,
+      title: link.direction === "out" ? words : `${words}, from`,
+      direction: link.direction,
+      links: [],
+    };
+    // Two findings can record the same link; list the entity once.
+    if (!group.links.some((seen) => seen.other.id === link.other.id)) group.links.push(link);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
+export function EntityPage() {
+  const { caseId, entityId } = useParams();
+  const id = Number(caseId);
+  const { data, error, loading, reload } = useApi<EntityDetail>(`/api/cases/${id}/entities/${Number(entityId)}`);
+
+  if (error && !data) return <ErrorState error={error} retry={reload} />;
+  if (loading && !data) return <Loading />;
+  if (!data) return null;
+
+  const entity = data.entity;
+  return (
+    <>
+      <PageHeader
+        back={{ to: `/cases/${id}?tab=entities`, label: "Back to the case" }}
+        title={<span className="font-mono text-[1.375rem] font-medium break-all">{entity.value}</span>}
+        description={
+          <p className="flex flex-wrap items-center gap-x-2">
+            <TypeSwatch type={entity.type} />
+            <span className="text-foreground">{typeName(entity.type)}</span>
+            <span>
+              first seen {day(entity.first_seen)}, last seen {day(entity.last_seen)}
+            </span>
+          </p>
+        }
+      />
+      <div className="grid gap-6 xl:grid-cols-[1fr_24rem]">
+        <section className="grid content-start gap-3" aria-labelledby="entity-findings">
+          <h2 id="entity-findings" className="text-base font-bold">
+            {count(data.findings.length, "finding")}
+            {data.sources.length ? (
+              <span className="ml-2 text-sm font-normal text-muted-foreground">from {data.sources.join(", ")}</span>
+            ) : null}
+          </h2>
+          {data.findings.length === 0 ? (
+            <Empty title="No findings about this entity">It was reached through a link from another entity.</Empty>
+          ) : (
+            <ul className="grid gap-3">
+              {data.findings.map((finding) => (
+                <li key={finding.id}>
+                  <Card>
+                    <CardHeader>
+                      <div className="grid gap-0.5">
+                        <CardTitle>{finding.kind.replace(/_/g, " ")}</CardTitle>
+                        <CardDescription>
+                          from {finding.source}, fetched <span title={when(finding.fetched_at)}>{ago(finding.fetched_at)}</span>
+                          {finding.run_id ? (
+                            <>
+                              {" "}
+                              in{" "}
+                              <Link className="underline hover:text-foreground" to={`/cases/${id}/runs/${finding.run_id}`}>
+                                run {finding.run_id}
+                              </Link>
+                            </>
+                          ) : null}
+                        </CardDescription>
+                      </div>
+                      <ConfidenceMark value={finding.confidence} />
+                    </CardHeader>
+                    <CardContent className="grid gap-3">
+                      <p className="text-sm text-muted-foreground">{finding.confidence_reason}</p>
+                      <DataList data={finding.data} />
+                      <p className="text-sm">
+                        <span className="text-muted-foreground">Evidence: </span>
+                        <EvidenceLink url={finding.evidence_url} />
+                      </p>
+                    </CardContent>
+                  </Card>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <div className="grid content-start gap-4">
+          <Card>
+            <CardHeader>
+              <div className="grid gap-0.5">
+                <CardTitle>Links</CardTitle>
+                <CardDescription>Recorded by a finding in this case</CardDescription>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {data.links.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No links.</p>
+              ) : (
+                <div className="grid gap-4">
+                  {groupLinks(data.links).map((group) => (
+                    <section key={group.key} className="grid gap-1" aria-label={group.title}>
+                      <h3 className="flex items-center gap-1 text-xs text-muted-foreground">
+                        {group.direction === "out" ? (
+                          <ArrowRight aria-hidden className="size-3" />
+                        ) : (
+                          <ArrowLeft aria-hidden className="size-3" />
+                        )}
+                        {group.title}
+                        <span className="tabular-nums">({group.links.length})</span>
+                      </h3>
+                      <ul className="grid gap-0.5">
+                        {group.links.map((link, index) => (
+                          <li key={index} className="min-w-0">
+                            <Link
+                              to={`/cases/${id}/entities/${link.other.id}`}
+                              title={link.other.value}
+                              className="flex min-w-0 items-center gap-1.5 rounded-sm text-sm hover:underline"
+                            >
+                              <TypeSwatch type={link.other.type} />
+                              <span className="sr-only">{typeName(link.other.type)}</span>
+                              <span className="truncate font-mono text-[0.8125rem]">{middle(link.other.value)}</span>
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+          {data.pivots.length ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>Look it up elsewhere</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <PivotList pivots={data.pivots} note={data.sharing_note} />
+              </CardContent>
+            </Card>
+          ) : null}
+        </div>
+      </div>
+    </>
+  );
+}

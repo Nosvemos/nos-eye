@@ -1,0 +1,149 @@
+import type { ColumnDef } from "@tanstack/react-table";
+import { useMemo, useState } from "react";
+
+import { DataTable } from "@/components/data-table";
+import { PageHeader } from "@/components/layout";
+import { OutcomeBar, OutcomeLabel } from "@/components/marks";
+import { ErrorState, Loading } from "@/components/states";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import type { SourceRow, Sources } from "@/lib/api";
+import { safeHref, typeName } from "@/lib/format";
+import { useApi } from "@/lib/use-api";
+
+export function SourcesPage() {
+  const [days, setDays] = useState("7");
+  const { data, error, loading, reload } = useApi<Sources>(`/api/sources?days=${days}`);
+  const columns = useMemo<ColumnDef<SourceRow, unknown>[]>(
+    () => [
+      {
+        id: "name",
+        header: "Source",
+        accessorFn: (row) => row.name,
+        cell: ({ row }) => {
+          const href = safeHref(row.original.terms_url);
+          return (
+            <div className="grid gap-0.5">
+              <span className="font-medium">
+                {href ? (
+                  <a href={href} target="_blank" rel="noopener noreferrer" className="hover:underline">
+                    {row.original.name}
+                  </a>
+                ) : (
+                  row.original.name
+                )}
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {row.original.kind === "search" ? "search engine" : row.original.accepts.map(typeName).join(", ").toLowerCase()}
+              </span>
+            </div>
+          );
+        },
+      },
+      {
+        id: "status",
+        header: "Status",
+        accessorFn: (row) => row.status,
+        cell: ({ row }) => {
+          const key = row.original.key;
+          return (
+            <div className="grid gap-1">
+              <Badge variant={row.original.status === "ready" ? "secondary" : "outline"}>{row.original.status.replace(/_/g, " ")}</Badge>
+              {key?.env ? (
+                <span className="text-xs text-muted-foreground">
+                  <code>{key.env}</code> {key.set ? "is set" : key.required ? "is needed" : "is optional"}
+                </span>
+              ) : null}
+            </div>
+          );
+        },
+      },
+      { id: "rate", header: "Rate limit", accessorFn: (row) => row.rate, cell: ({ getValue }) => <span className="text-sm">{String(getValue())}</span> },
+      {
+        id: "rules",
+        header: "Storage and use",
+        accessorFn: (row) => row.commercial_use,
+        cell: ({ row }) => (
+          <div className="grid max-w-[18rem] gap-0.5 text-xs">
+            <span>{row.original.storage}</span>
+            <span className="text-muted-foreground">commercial use: {row.original.commercial_use.replace(/_/g, " ")}</span>
+            {row.original.terms_checked_on ? <span className="text-muted-foreground">terms read {row.original.terms_checked_on}</span> : null}
+          </div>
+        ),
+      },
+      {
+        id: "recent",
+        header: "Recent answers",
+        accessorFn: (row) => Object.values(row.recent).reduce((a, b) => a + b, 0),
+        cell: ({ row }) =>
+          Object.keys(row.original.recent).length ? (
+            <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
+              {Object.entries(row.original.recent).map(([outcome, n]) => (
+                <span key={outcome} className="inline-flex items-center gap-1">
+                  <OutcomeLabel outcome={outcome} />
+                  <span className="tabular-nums">{n}</span>
+                </span>
+              ))}
+            </span>
+          ) : (
+            <span className="text-xs text-muted-foreground">not used</span>
+          ),
+      },
+    ],
+    [],
+  );
+
+  if (error && !data) return <ErrorState error={error} retry={reload} />;
+  if (loading && !data) return <Loading />;
+  if (!data) return null;
+  const sites = data.sites;
+  return (
+    <>
+      <PageHeader
+        title="Sources"
+        description="Every place nos-eye asks, with its limits and terms. A source that blocks or fails is shown as such, never as not found."
+        actions={
+          <Select value={days} onValueChange={setDays}>
+            <SelectTrigger className="w-44" aria-label="Period for recent answers">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="1">Last day</SelectItem>
+              <SelectItem value="7">Last 7 days</SelectItem>
+              <SelectItem value="30">Last 30 days</SelectItem>
+              <SelectItem value="365">Last year</SelectItem>
+            </SelectContent>
+          </Select>
+        }
+      />
+      <Card className="mb-6">
+        <CardHeader>
+          <div className="grid gap-0.5">
+            <CardTitle>Username sites</CardTitle>
+            <CardDescription>
+              {sites.total} sites. A check is verified when a known account is found and random names are not.
+            </CardDescription>
+          </div>
+        </CardHeader>
+        <CardContent className="grid gap-4 md:grid-cols-2">
+          <dl className="flex gap-8">
+            {[
+              ["Verified", sites.verified, "used in scans"],
+              ["Unverified", sites.unverified, "only when asked for"],
+              ["Failed", sites.failed, "never used"],
+            ].map(([label, value, hint]) => (
+              <div key={label} className="grid gap-0.5">
+                <dt className="text-sm text-muted-foreground">{label}</dt>
+                <dd className="text-lg font-bold tabular-nums">{value}</dd>
+                <dd className="text-xs text-muted-foreground">{hint}</dd>
+              </div>
+            ))}
+          </dl>
+          <OutcomeBar outcomes={sites.recent} />
+        </CardContent>
+      </Card>
+      <DataTable columns={columns} data={data.rows} filterLabel="Filter sources" pageSize={50} />
+    </>
+  );
+}

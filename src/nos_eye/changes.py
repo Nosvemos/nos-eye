@@ -54,14 +54,14 @@ def pick_runs(
         raise service.InputError(f"Case {case_id} has no finished run.")
     if from_run is not None:
         if from_run >= new.id:
-            raise service.InputError("--from must name a run before --to.")
+            raise service.InputError("The earlier run must come before the later one.")
         return by_id[from_run], new
     earlier = [run for run in finished if run.id < new.id and _target(run) == _target(new)]
     if not earlier:
         kind, target = _target(new)
         raise service.InputError(
             f"There is no earlier run of {kind} {target} in case {case_id} to compare "
-            f"run {new.id} with. Pass --from to choose one."
+            f"run {new.id} with. Scan the same target again, or choose an earlier run."
         )
     return earlier[-1], new
 

@@ -63,3 +63,23 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Web UI packages
+
+The web UI in `src/nos_eye/web/static/app` bundles code, styles, and fonts from the npm packages below. Their full license texts are in `src/nos_eye/web/static/app/LICENSES.txt`, which `npm run build` writes from the installed packages and the UI serves at `/LICENSES.txt`.
+
+| Package | License |
+| --- | --- |
+| react, react-dom, react-router | MIT |
+| radix-ui | MIT |
+| @tanstack/react-table | MIT |
+| clsx, tailwind-merge, get-nonce | MIT |
+| tailwindcss, tw-animate-css | MIT |
+| class-variance-authority | Apache-2.0 |
+| lucide-react | ISC |
+| @fontsource/atkinson-hyperlegible-next, @fontsource/atkinson-hyperlegible-mono | OFL-1.1 |
+
+Build tools that are not bundled: vite, @vitejs/plugin-react, @tailwindcss/vite, @types/react, and @types/react-dom (MIT), and typescript (Apache-2.0).
+
+The shadcn/ui components in `frontend/src/components/ui` were written for this project following the shadcn/ui patterns, which are MIT licensed.
+

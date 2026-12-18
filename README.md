@@ -10,13 +10,15 @@ See [docs/PLAN.md](docs/PLAN.md) for scope, design, and the phase plan, and [AGE
 
 ## Status
 
-A new web UI and search. The web UI has a sidebar, light and dark themes that follow the system setting, an outcome bar that keeps blocked, unknown, and error apart from not found, and confidence marks on every finding. The start page shows totals, recent scans, and the outcomes of the last 7 days. Each case has an Entities tab, and each entity has its own page with its findings, its relations in both directions, and pivot links. Search (in the sidebar, or `nos-eye search <text>` with `--case` and `--json`) looks through every stored entity and finding; it reads only the local database and sends nothing anywhere. The Pivot links page builds the same links as `nos-eye pivots`. Pages still run no script.
+A new web UI, built with React, Tailwind CSS, and shadcn/ui components on Radix. It has one dark, monochrome theme: entity types are told apart by icon and outcomes by filled or hollow marks, never by color alone, and red is kept for errors and deleting. The evidence graph draws itself in, nodes show their type icon, and a selected node pulses; every animation turns off under the system's reduced-motion setting. Tables scroll inside their card on a phone. The username site list was rechecked live: 350 sites verified, 345 failed, none unverified.
+
+A new web UI and search. The web UI has a sidebar, an outcome bar that keeps blocked, unknown, and error apart from not found, and confidence marks on every finding. The start page shows totals, recent scans, and the outcomes of the last 7 days. Each case has an Entities tab, and each entity has its own page with its findings, its relations in both directions, and pivot links. Search (in the sidebar, or `nos-eye search <text>` with `--case` and `--json`) looks through every stored entity and finding; it reads only the local database and sends nothing anywhere. The Pivot links page builds the same links as `nos-eye pivots`.
 
 More dorks and pivot links. The dork library now has 108 dorks in 13 categories, including cloud hosting, collaboration tools, code and package registries, security programs, and infrastructure. Exposure dorks still run only for domains marked authorized. Search links also open in Brave, Startpage, Mojeek, and Yandex. `nos-eye pivots <kind> <value>` prints links that open a domain, host, IP address, AS number, certificate, email address, username, organization, or URL in public indexes such as crt.sh, Censys, Shodan, VirusTotal, urlscan.io, Hurricane Electric BGP, RIPEstat, PeeringDB, and the Wayback Machine. nos-eye never opens these links; opening one sends the value to that site.
 
 Deep scans and new sources. `nos-eye scan ip 93.184.216.34 --case <id>` scans an IP address: RDAP, Shodan InternetDB, and the announcing network from Team Cymru's IP-to-ASN DNS service (now also part of every domain scan). `--deep` on `scan domain` and `scan ip` adds CAA, SOA, DNSSEC, MTA-STS, TLS-RPT, BIMI, DKIM, SRV, and CNAME records and the Common Crawl index, and raises the defaults to depth 3, 2,000 entities, and 3,000 requests (values given on the command line still win). `scan username --deep` checks every site, like `--all-sites`. Username scans now also check GitLab.com and Hacker News, and email scans check keys.openpgp.org for keys the owner published. The web UI offers IP and deep scans too. Source rules are in [docs/sources.md](docs/sources.md).
 
-Phase 8 (web UI). `nos-eye web` opens a local web UI on http://127.0.0.1:8000 (`--port` to change it): the case list, a case page to start a scan and follow its progress, a findings table with filters, the relation graph, and report downloads (HTML, CSV, JSON). It listens only on 127.0.0.1, refuses any other `Host` header, and every form carries a CSRF token. Pages run no script, so the UI works offline and with the keyboard alone. One scan runs at a time; stopping the server marks a running scan interrupted and keeps what it found.
+Phase 8 (web UI). `nos-eye web` opens a local web UI on http://127.0.0.1:8000 (`--port` to change it): the case list, a case page to start a scan and follow its progress, a findings table with filters, the relation graph, and report downloads (HTML, CSV, JSON). It listens only on 127.0.0.1, refuses any other `Host` header, and every form carries a CSRF token. The UI works offline and with the keyboard alone. One scan runs at a time; stopping the server marks a running scan interrupted and keeps what it found.
 
 Phase 7 (reports). `nos-eye report <case> --format html --out report.html` writes one HTML file that opens offline: a summary, every finding with its evidence, stored and inferred relations, a relation graph, the sources that could not be checked and why, and the method. `--format csv` (with `--table findings|relations|not-checked`) and `--format json` export the same data. Correlation rules link hosts that share an IP, domains named on one certificate, and domains with the same name server, and flag hosts seen only in old records; CDN, shared-hosting, and large DNS-provider infrastructure is never counted as evidence, and the rejected candidates are listed with the reason.
 
@@ -72,6 +74,16 @@ The web UI shows the same cases as the command line:
 ```sh
 nos-eye web --port 8000
 ```
+
+The built UI is part of the package, in `src/nos_eye/web/static/app`, so running it needs no Node.js. To change the UI, edit `frontend/` and rebuild with Node.js 20.19 or newer, then restart `nos-eye web` or reload the page:
+
+```sh
+cd frontend
+npm ci
+npm run build
+```
+
+The build also writes `LICENSES.txt`, the licenses of every bundled package, which the UI serves at `/LICENSES.txt`.
 
 Every case needs a purpose and expires after 90 days unless `--expires` says otherwise. Each time it starts, nos-eye warns about expired cases; `purge --expired` deletes them. Deleting a case deletes everything collected for it.
 

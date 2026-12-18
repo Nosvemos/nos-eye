@@ -1,15 +1,18 @@
-"""The local web UI (PLAN.md Phase 8).
+"""The local web UI (PLAN.md Phase 8): a JSON API and the app that uses it.
+
+The app is built from ``frontend/`` (React, Tailwind, shadcn/ui components)
+and the built files ship inside the package, so running the UI needs no Node.
 
 Rules (PLAN.md section 12):
 
 - It listens only on 127.0.0.1. There is no option to listen elsewhere.
 - Every request must carry a Host header naming that address and port, which
   stops DNS rebinding from another site.
-- Every form carries a CSRF token, and a request from another origin is
-  refused, so another site cannot make the browser start a scan.
-- Pages run no script: the Content Security Policy blocks all of it. Live
-  progress refreshes the page; filters are plain forms. Everything works with
-  the keyboard alone.
+- Every request that changes something must be JSON, carry the session's CSRF
+  token in a header, and come from the same origin, so another site cannot
+  make the browser start a scan.
+- The Content Security Policy allows only the app's own scripts, styles, and
+  fonts. Nothing is loaded from another site.
 
 One scan runs at a time, so the per-source rate limits of the gateway hold.
 """
@@ -21,6 +24,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import secrets
 import sqlite3
 from collections import Counter
@@ -31,19 +35,16 @@ from datetime import UTC, datetime, timedelta
 from importlib import resources
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
-from jinja2 import Environment, PackageLoader, StrictUndefined, select_autoescape
-from markupsafe import Markup
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 from pydantic import JsonValue
 
 from nos_eye import __version__, browse, changes, service, sources
 from nos_eye.connectors.base import Connector
 from nos_eye.connectors.email import syntax_problems
 from nos_eye.connectors.registry import builtin_connectors
-from nos_eye.correlate import label
 from nos_eye.dorks.providers import builtin_providers
 from nos_eye.engine import (
     DEEP_DEPTH,
@@ -56,11 +57,11 @@ from nos_eye.engine import (
     SourcePlan,
 )
 from nos_eye.models import EntityType, Outcome
-from nos_eye.normalize import NormalizationError, normalize, strip_control_characters
+from nos_eye.normalize import NormalizationError, normalize
 from nos_eye.pivots import PIVOT_KINDS, SHARING_NOTE, pivot_links
 from nos_eye.report.case import build_case_report
-from nos_eye.report.graph import Graph, legend, render_svg
-from nos_eye.report.html import case_html, compact, link
+from nos_eye.report.graph import Graph, layout, legend
+from nos_eye.report.html import case_html
 from nos_eye.report.tables import CsvTable, case_csv
 from nos_eye.store import db
 from nos_eye.username.checker import site_connectors
@@ -72,10 +73,9 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 LOCALHOST = "127.0.0.1"
-MAX_FORM_BYTES = 64 * 1024
-PAGE_SIZE = 100
-REFRESH_SECONDS = 2
+MAX_BODY_BYTES = 64 * 1024
 RECENT_RUNS = 8
+RUN_FINDINGS = 20
 MAX_DEPTH = 5
 USERNAME_CONCURRENCY = 8
 SCAN_KINDS = {
@@ -86,10 +86,24 @@ SCAN_KINDS = {
 }
 SCOPE_KINDS = tuple(kind.value for kind in EntityType)
 
-CSP = (
-    "default-src 'none'; style-src 'self'; img-src 'self' data:; form-action 'self'; "
-    "frame-ancestors 'none'; base-uri 'none'"
-)
+CSRF_HEADER = "x-csrf-token"
+
+
+def content_security_policy(nonce: str | None = None) -> str:
+    """Only the app's own files. Style elements need the page's nonce.
+
+    Some components add a small style element at run time, for example to stop
+    the page scrolling behind a dialog; the nonce lets those through and nothing else.
+    """
+    styles = "'self'" if nonce is None else f"'self' 'nonce-{nonce}'"
+    return (
+        "default-src 'none'; script-src 'self'; "
+        f"style-src {styles}; img-src 'self' data:; font-src 'self'; connect-src 'self'; "
+        "form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+    )
+
+
+CSP = content_security_policy()
 SECURITY_HEADERS = {
     "Content-Security-Policy": CSP,
     "X-Content-Type-Options": "nosniff",
@@ -153,42 +167,6 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def _templates() -> Environment:
-    environment = Environment(
-        loader=PackageLoader("nos_eye.web", "templates"),
-        autoescape=select_autoescape(default=True, default_for_string=True),
-        undefined=StrictUndefined,
-        finalize=lambda value: (
-            strip_control_characters(value)
-            if isinstance(value, str) and not isinstance(value, Markup)
-            else value
-        ),
-        trim_blocks=True,
-        lstrip_blocks=True,
-    )
-    environment.filters["link"] = link
-    environment.filters["compact"] = compact
-    environment.filters["date"] = lambda moment: moment.strftime("%Y-%m-%d %H:%M UTC")
-    environment.filters["when"] = when
-    return environment
-
-
-def when(value: object) -> str:
-    """A stored time, given as a datetime or as ISO 8601 text, in the page format."""
-    if value is None or value == "":
-        return ""
-    if isinstance(value, datetime):
-        moment = value
-    else:
-        try:
-            moment = datetime.fromisoformat(str(value))
-        except ValueError:
-            return str(value)
-    if moment.tzinfo is not None:
-        moment = moment.astimezone(UTC)
-    return moment.strftime("%Y-%m-%d %H:%M UTC")
-
-
 def _same_origin(request: Request, state: WebState) -> bool:
     origin = request.headers.get("origin")
     if origin is not None:
@@ -201,30 +179,49 @@ def _same_origin(request: Request, state: WebState) -> bool:
     return fetch_site in (None, "same-origin", "none")
 
 
-async def read_form(request: Request, state: WebState) -> dict[str, str]:
-    """A URL-encoded form, after the CSRF checks."""
+async def read_json(request: Request, state: WebState) -> dict[str, Any]:
+    """A JSON object from the app, after the CSRF checks."""
     if not _same_origin(request, state):
         raise CsrfError("The request came from another site.")
+    if not hmac.compare_digest(request.headers.get(CSRF_HEADER, ""), state.token):
+        raise CsrfError("The session token is missing or wrong. Reload the page and try again.")
+    media = request.headers.get("content-type", "").split(";")[0].strip().lower()
+    if media != "application/json":
+        raise CsrfError("Requests that change something must be JSON.")
     body = await request.body()
-    if len(body) > MAX_FORM_BYTES:
-        raise service.InputError("The form is too large.")
+    if len(body) > MAX_BODY_BYTES:
+        raise service.InputError("The request is too large.")
     try:
-        parsed = parse_qs(body.decode("utf-8"), keep_blank_values=True, strict_parsing=False)
-    except UnicodeDecodeError:
-        raise service.InputError("The form is not valid UTF-8.") from None
-    form = {key: values[-1] for key, values in parsed.items()}
-    if not hmac.compare_digest(form.get("csrf", ""), state.token):
-        raise CsrfError("The form token is missing or wrong. Reload the page and try again.")
-    return form
+        data = json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise service.InputError("The request is not valid JSON.") from None
+    if not isinstance(data, dict):
+        raise service.InputError("The request must be a JSON object.")
+    return data
 
 
-def _int(form: Mapping[str, str], name: str, default: int, low: int, high: int) -> int:
-    raw = form.get(name, "").strip()
-    if not raw:
+def _text(data: Mapping[str, Any], name: str) -> str:
+    value = data.get(name)
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise service.InputError(f"{name} must be text.")
+    return value
+
+
+def _flag(data: Mapping[str, Any], name: str) -> bool:
+    return data.get(name) is True
+
+
+def _int(data: Mapping[str, Any], name: str, default: int, low: int, high: int) -> int:
+    raw = data.get(name)
+    if raw is None or raw == "":
         return default
+    if isinstance(raw, bool):
+        raise service.InputError(f"{name} must be a whole number.")
     try:
         value = int(raw)
-    except ValueError:
+    except (TypeError, ValueError):
         raise service.InputError(f"{name} must be a whole number.") from None
     if not low <= value <= high:
         raise service.InputError(f"{name} must be between {low} and {high}.")
@@ -366,6 +363,49 @@ async def start_scan(state: WebState, case_id: int, plan: ScanPlan) -> int:
     return await started
 
 
+# --- Serving the built app -----------------------------------------------------------------
+
+APP_PACKAGE = "nos_eye.web"
+APP_DIR = "static/app"
+ASSET_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+ASSET_TYPES = {
+    ".js": "text/javascript",
+    ".css": "text/css",
+    ".woff2": "font/woff2",
+    ".woff": "font/woff",
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+}
+CSRF_PLACEHOLDER = "__NOS_EYE_CSRF__"
+NONCE_PLACEHOLDER = "__NOS_EYE_NONCE__"
+NOT_BUILT = (
+    "<!DOCTYPE html><html lang=en><meta charset=utf-8><title>nos-eye</title>"
+    "<p>The web UI has not been built. Run <code>npm ci</code> and <code>npm run build</code> "
+    "in <code>frontend/</code>, or install a released package.</p></html>"
+)
+
+
+def _app_file(*parts: str) -> bytes | None:
+    entry = resources.files(APP_PACKAGE).joinpath(APP_DIR, *parts)
+    try:
+        return entry.read_bytes()
+    except (FileNotFoundError, IsADirectoryError, NotADirectoryError):
+        return None
+
+
+def _json(value: object, status: int = 200) -> JSONResponse:
+    return JSONResponse(value, status_code=status)
+
+
+def _record(model: Any) -> dict[str, JsonValue]:
+    dumped: dict[str, JsonValue] = model.model_dump(mode="json")
+    return dumped
+
+
+def _label(entity: Any) -> str:
+    return f"{entity.type.value}:{entity.normalized}"
+
+
 # --- The application ----------------------------------------------------------------------
 
 
@@ -378,8 +418,6 @@ def create_app(
     # Create or migrate the database once, before the first request.
     db.open_database(db_path).close()
     state = WebState(db_path=db_path, port=port, environment=environment)
-    templates = _templates()
-    css = resources.files("nos_eye.web").joinpath("static/app.css").read_text(encoding="utf-8")
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -409,15 +447,8 @@ def create_app(
         finally:
             conn.close()
 
-    def render(name: str, status: int = 200, **context: object) -> HTMLResponse:
-        context.setdefault("section", "")
-        html = templates.get_template(name).render(
-            csrf=state.token, busy=state.busy(), version=__version__, **context
-        )
-        return HTMLResponse(html, status_code=status)
-
-    def error(status: int, title: str, message: str) -> HTMLResponse:
-        return render("error.html.j2", status, title=title, message=message)
+    def problem(status: int, title: str, message: str, **extra: JsonValue) -> JSONResponse:
+        return _json({"error": title, "message": message, **extra}, status)
 
     @app.middleware("http")
     async def guard(request: Request, call_next: Callable[[Request], Any]) -> Response:
@@ -431,29 +462,46 @@ def create_app(
             try:
                 response = await call_next(request)
             except CsrfError as exc:
-                response = error(403, "Request refused", str(exc))
+                response = problem(403, "Request refused", str(exc))
             except service.CaseNotFoundError as exc:
-                response = error(404, "No such case", str(exc))
+                response = problem(404, "No such case", str(exc))
             except (service.InputError, NormalizationError, ValueError) as exc:
-                response = error(400, "Check the input", str(exc))
+                response = problem(400, "Check the input", str(exc))
             except ScanBusyError as exc:
-                response = render(
-                    "error.html.j2",
+                response = problem(
                     409,
-                    title="A scan is already running",
-                    message="Only one scan runs at a time, so source rate limits hold.",
-                    run_link=f"/cases/{exc.case_id}/runs/{exc.run_id}",
+                    "A scan is already running",
+                    "Only one scan runs at a time, so source rate limits hold.",
+                    case=exc.case_id,
+                    run=exc.run_id,
                 )
         for name, value in SECURITY_HEADERS.items():
             response.headers.setdefault(name, value)
         return response
 
-    @app.get("/static/app.css")
-    async def stylesheet() -> Response:
-        return Response(css, media_type="text/css")
+    # --- Reading -----------------------------------------------------------------------
 
-    @app.get("/", response_class=HTMLResponse)
-    async def index() -> HTMLResponse:
+    @app.get("/api/session")
+    async def session() -> JSONResponse:
+        busy = state.busy()
+        return _json(
+            {
+                "version": __version__,
+                "busy": None if busy is None else {"case": busy[0], "run": busy[1]},
+                "scan_kinds": list(SCAN_KINDS),
+                "scope_kinds": list(SCOPE_KINDS),
+                "pivot_kinds": list(PIVOT_KINDS),
+                "defaults": {
+                    "depth": DEFAULT_DEPTH,
+                    "max_depth": MAX_DEPTH,
+                    "max_requests": DEFAULT_MAX_REQUESTS,
+                    "retention_days": 90,
+                },
+            }
+        )
+
+    @app.get("/api/dashboard")
+    async def dashboard() -> JSONResponse:
         now = _now()
         with connection() as conn:
             cases = service.list_cases(conn)
@@ -466,242 +514,104 @@ def create_app(
         outcomes: Counter[str] = Counter()
         for per_source in recent.values():
             outcomes.update(per_source)
-        return render(
-            "index.html.j2",
-            section="cases",
-            cases=cases,
-            counts=counts,
-            now=now,
-            totals=totals,
-            recent_runs=recent_runs,
-            case_names={case.id: case.name for case in cases},
-            outcomes=dict(outcomes),
+        names = {case.id: case.name for case in cases}
+        return _json(
+            {
+                "cases": [
+                    {
+                        **_record(case),
+                        "findings": int(counts.get(case.id, 0)),
+                        "expired": case.expires_at <= now,
+                    }
+                    for case in cases
+                ],
+                "totals": totals,
+                "recent_runs": [
+                    {**_record(run), "case_name": names.get(run.case_id)} for run in recent_runs
+                ],
+                "outcomes": dict(sorted(outcomes.items())),
+            }
         )
 
-    @app.get("/search", response_class=HTMLResponse)
-    async def search_page(q: str = "", case: int | None = None) -> HTMLResponse:
-        hits = None
-        problem = None
-        if q.strip():
-            try:
-                with connection() as conn:
-                    if case is not None:
-                        service.require_case(conn, case)
-                    hits = browse.search(conn, q, case_id=case)
-            except browse.QueryError as exc:
-                problem = str(exc)
-        return render(
-            "search.html.j2",
-            section="search",
-            q=q,
-            case_filter=case,
-            hits=hits,
-            problem=problem,
-        )
-
-    @app.get("/pivots", response_class=HTMLResponse)
-    async def pivots_page(kind: str = "domain", value: str = "") -> HTMLResponse:
-        entity_type = PIVOT_KINDS.get(kind)
-        if entity_type is None:
-            raise service.InputError("Choose a value type from the list.")
-        links = pivot_links(entity_type, value) if value.strip() else []
-        return render(
-            "pivots.html.j2",
-            section="pivots",
-            kinds=list(PIVOT_KINDS),
-            kind=kind,
-            value=value,
-            links=links,
-            sharing_note=SHARING_NOTE,
-        )
-
-    @app.get("/sources", response_class=HTMLResponse)
-    async def sources_page(days: int = 7) -> HTMLResponse:
-        days = min(max(days, 1), 3650)
-        with connection() as conn:
-            recent = sources.recent_outcomes(conn, _now() - timedelta(days=days))
-        environ = dict(os.environ)
-        rows = [
-            sources.source_row(c.meta, kind="scan", environ=environ, recent=recent)
-            for c in builtin_connectors().values()
-        ] + [
-            sources.source_row(p.meta, kind="search", environ=environ, recent=recent)
-            for p in builtin_providers().values()
-        ]
-        try:
-            sites = sources.site_summary(load_sites(), recent)
-        except (OSError, ValueError) as exc:
-            raise service.InputError(f"Cannot load the site list: {exc}") from None
-        return render("sources.html.j2", section="sources", rows=rows, sites=sites, days=days)
-
-    @app.post("/cases")
-    async def create_case(request: Request) -> Response:
-        form = await read_form(request, state)
-        days = _int(form, "days", 90, 1, 3650)
-        with connection() as conn:
-            case = service.create_case(
-                conn,
-                name=form.get("name", ""),
-                purpose=form.get("purpose", ""),
-                now=_now(),
-                retention=service.parse_retention(f"{days}d"),
-                authorization_note=form.get("authorization_note") or None,
-            )
-        return RedirectResponse(f"/cases/{case.id}", status_code=303)
-
-    def case_data(case_id: int) -> tuple[Any, dict[str, JsonValue]]:
+    def case_report(case_id: int) -> tuple[Any, dict[str, JsonValue]]:
         with connection() as conn:
             case = service.require_case(conn, case_id)
             report = build_case_report(conn, case, builtin_connectors(), _now())
-            scope = service.list_scope(conn, case_id)
-        return case, {**report, "scope": [entry.model_dump(mode="json") for entry in scope]}
+        return case, report
 
-    @app.get("/cases/{case_id}", response_class=HTMLResponse)
-    async def case_page(case_id: int) -> HTMLResponse:
-        case, report = case_data(case_id)
+    @app.get("/api/cases/{case_id}")
+    async def case_detail(case_id: int) -> JSONResponse:
+        _, report = case_report(case_id)
+        with connection() as conn:
+            scope = service.list_scope(conn, case_id)
+            entity_ids = {_label(e): e.id for e in db.list_case_entities(conn, case_id)}
+        report.pop("graph", None)
         outcomes: Counter[str] = Counter()
         for item in report.get("sources") or []:  # type: ignore[union-attr]
             if isinstance(item, dict) and isinstance(item.get("outcomes"), dict):
                 for outcome, count in item["outcomes"].items():  # type: ignore[union-attr]
                     if isinstance(count, int):
                         outcomes[outcome] += count
-        return render(
-            "case.html.j2",
-            case=case,
-            r=report,
-            outcomes=dict(outcomes),
-            scope_kinds=SCOPE_KINDS,
-            default_depth=DEFAULT_DEPTH,
-            max_depth=MAX_DEPTH,
-            default_requests=DEFAULT_MAX_REQUESTS,
+        busy = state.busy()
+        return _json(
+            {
+                **report,
+                "scope": [_record(entry) for entry in scope],
+                "outcomes": dict(sorted(outcomes.items())),
+                "entity_ids": entity_ids,
+                "running_run": busy[1] if busy is not None and busy[0] == case_id else None,
+            }
         )
 
-    @app.post("/cases/{case_id}/scope")
-    async def add_scope(case_id: int, request: Request) -> Response:
-        form = await read_form(request, state)
-        kind = form.get("kind", "")
-        if kind not in SCOPE_KINDS:
-            raise service.InputError("Choose a scope kind from the list.")
-        with connection() as conn:
-            service.add_scope(
-                conn,
-                case_id,
-                EntityType(kind),
-                form.get("value", ""),
-                authorized=form.get("authorized") == "on",
-            )
-        return RedirectResponse(f"/cases/{case_id}#scope", status_code=303)
-
-    @app.post("/cases/{case_id}/scans")
-    async def scan(case_id: int, request: Request) -> Response:
-        form = await read_form(request, state)
+    @app.get("/api/cases/{case_id}/runs/{run_id}")
+    async def run_progress(case_id: int, run_id: int) -> JSONResponse:
         with connection() as conn:
             service.require_case(conn, case_id)
-        plan = plan_scan(
-            state.environment(),
-            kind=form.get("kind", ""),
-            value=form.get("value", ""),
-            depth=_int(form, "depth", DEFAULT_DEPTH, 0, MAX_DEPTH),
-            max_requests=_int(form, "max_requests", DEFAULT_MAX_REQUESTS, 0, 100_000),
-            all_sites=form.get("all_sites") == "on",
-            deep=form.get("deep") == "on",
-        )
-        run_id = await start_scan(state, case_id, plan)
-        return RedirectResponse(f"/cases/{case_id}/runs/{run_id}", status_code=303)
-
-    @app.get("/cases/{case_id}/runs/{run_id}", response_class=HTMLResponse)
-    async def run_page(case_id: int, run_id: int, refresh: int = 1) -> HTMLResponse:
-        with connection() as conn:
-            case = service.require_case(conn, case_id)
             run = db.get_run(conn, run_id)
             if run is None or run.case_id != case_id:
-                return error(404, "No such run", f"Case {case_id} has no run {run_id}.")
+                return problem(404, "No such run", f"Case {case_id} has no run {run_id}.")
             calls = db.list_run_source_calls(conn, run_id)
             messages = db.list_run_source_messages(conn, run_id)
             findings = db.list_run_findings(conn, run_id)
-            entities = {e.id: e for e in db.get_entities(conn, {f.entity_id for f in findings})}
+            latest = findings[-RUN_FINDINGS:][::-1]
+            entities = {e.id: e for e in db.get_entities(conn, {f.entity_id for f in latest})}
         outcomes = Counter(call.outcome.value for call in calls)
-        sources = Counter(call.source for call in calls)
-        running = run.status == service.RunStatus.RUNNING
-        return render(
-            "run.html.j2",
-            case=case,
-            run=run,
-            calls=len(calls),
-            outcomes=dict(sorted(outcomes.items())),
-            sources=len(sources),
-            messages=[m for m in messages if m.outcome is not Outcome.FOUND],
-            findings=findings[-20:][::-1],
-            finding_count=len(findings),
-            entities=entities,
-            refresh=REFRESH_SECONDS if running and refresh else 0,
-            running=running,
+        return _json(
+            {
+                "run": _record(run),
+                "running": run.status == service.RunStatus.RUNNING,
+                "calls": len(calls),
+                "sources": len({call.source for call in calls}),
+                "outcomes": dict(sorted(outcomes.items())),
+                "messages": [_record(m) for m in messages if m.outcome is not Outcome.FOUND],
+                "finding_count": len(findings),
+                "findings": [
+                    {
+                        **_record(f),
+                        "entity": _label(entities[f.entity_id])
+                        if f.entity_id in entities
+                        else None,
+                    }
+                    for f in latest
+                ],
+            }
         )
 
-    @app.get("/cases/{case_id}/changes", response_class=HTMLResponse)
-    async def changes_page(
+    @app.get("/api/cases/{case_id}/changes")
+    async def run_changes(
         case_id: int, from_run: int | None = None, to_run: int | None = None
-    ) -> HTMLResponse:
+    ) -> JSONResponse:
         with connection() as conn:
-            case = service.require_case(conn, case_id)
+            service.require_case(conn, case_id)
+            runs = db.list_case_runs(conn, case_id)
             old, new = changes.pick_runs(conn, case_id, from_run=from_run, to_run=to_run)
             report = changes.run_changes(conn, case_id, old, new)
-        return render("changes.html.j2", case=case, c=report)
+        return _json({**report, "runs": [_record(run) for run in runs]})
 
-    @app.get("/cases/{case_id}/findings", response_class=HTMLResponse)
-    async def findings_page(
-        case_id: int,
-        source: str = "",
-        kind: str = "",
-        confidence: str = "",
-        entity_type: str = "",
-        q: str = "",
-        page: int = 1,
-    ) -> HTMLResponse:
-        case, report = case_data(case_id)
+    @app.get("/api/cases/{case_id}/entities")
+    async def entity_list(case_id: int) -> JSONResponse:
         with connection() as conn:
-            entity_ids = {label(e): e.id for e in db.list_case_entities(conn, case_id)}
-        items = [f for f in report["findings"] if isinstance(f, dict)]  # type: ignore[union-attr]
-        choices = {
-            name: sorted({str(f.get(name)) for f in items if f.get(name) is not None})
-            for name in ("source", "kind", "confidence", "entity_type")
-        }
-        wanted = {"source": source, "kind": kind, "confidence": confidence}
-        wanted["entity_type"] = entity_type
-        needle = q.strip().lower()
-        shown = [
-            f
-            for f in items
-            if all(not value or f.get(name) == value for name, value in wanted.items())
-            and (
-                not needle
-                or needle in str(f.get("entity", "")).lower()
-                or needle in compact(f.get("data")).lower()
-                or needle in str(f.get("evidence_url") or "").lower()
-            )
-        ]
-        pages = max(1, -(-len(shown) // PAGE_SIZE))
-        page = min(max(page, 1), pages)
-        query = {k: v for k, v in {**wanted, "q": q}.items() if v}
-        return render(
-            "findings.html.j2",
-            case=case,
-            entity_ids=entity_ids,
-            run_count=len(report.get("runs") or []),  # type: ignore[arg-type]
-            findings=shown[(page - 1) * PAGE_SIZE : page * PAGE_SIZE],
-            total=len(items),
-            matched=len(shown),
-            choices=choices,
-            wanted={**wanted, "q": q},
-            page=page,
-            pages=pages,
-            query=lambda n: "?" + urlencode({**query, "page": n}),
-        )
-
-    @app.get("/cases/{case_id}/entities", response_class=HTMLResponse)
-    async def entities_page(case_id: int, type: str = "") -> HTMLResponse:
-        with connection() as conn:
-            case = service.require_case(conn, case_id)
+            service.require_case(conn, case_id)
             entities = db.list_case_entities(conn, case_id)
             counts = dict(
                 conn.execute(
@@ -709,54 +619,75 @@ def create_app(
                     (case_id,),
                 ).fetchall()
             )
-            run_count = len(db.list_case_runs(conn, case_id))
-        types = Counter(entity.type.value for entity in entities)
-        shown = [e for e in entities if not type or e.type.value == type]
-        shown.sort(key=lambda e: (e.type.value, e.normalized))
-        return render(
-            "entities.html.j2",
-            case=case,
-            entities=shown,
-            total=len(entities),
-            types=dict(sorted(types.items())),
-            type_filter=type,
-            counts=counts,
-            run_count=run_count,
+        entities.sort(key=lambda e: (e.type.value, e.normalized))
+        return _json(
+            {
+                "entities": [
+                    {**_record(e), "findings": int(counts.get(e.id, 0))} for e in entities
+                ],
+            }
         )
 
-    @app.get("/cases/{case_id}/entities/{entity_id}", response_class=HTMLResponse)
-    async def entity_page(case_id: int, entity_id: int) -> HTMLResponse:
+    @app.get("/api/cases/{case_id}/entities/{entity_id}")
+    async def entity_detail(case_id: int, entity_id: int) -> JSONResponse:
         with connection() as conn:
-            case = service.require_case(conn, case_id)
+            service.require_case(conn, case_id)
             view = browse.entity_view(conn, case_id, entity_id)
-            run_count = len(db.list_case_runs(conn, case_id))
         if view is None:
-            return error(404, "No such entity", f"Case {case_id} has no entity {entity_id}.")
-        return render(
-            "entity.html.j2",
-            case=case,
-            v=view,
-            sharing_note=SHARING_NOTE,
-            run_count=run_count,
+            return problem(404, "No such entity", f"Case {case_id} has no entity {entity_id}.")
+        return _json(
+            {
+                "entity": _record(view.entity),
+                "findings": [_record(f) for f in view.findings],
+                "links": [
+                    {
+                        "direction": link.direction,
+                        "type": link.type,
+                        "other": _record(link.other),
+                        "finding": link.finding_id,
+                    }
+                    for link in view.links
+                ],
+                "pivots": [
+                    {"name": p.name, "category": p.category, "url": p.url} for p in view.pivots
+                ],
+                "sources": view.sources,
+                "sharing_note": SHARING_NOTE,
+            }
         )
 
-    @app.get("/cases/{case_id}/graph", response_class=HTMLResponse)
-    async def graph_page(case_id: int) -> HTMLResponse:
-        case, report = case_data(case_id)
-        graph = Graph.from_json(report.get("graph"))
-        return render(
-            "graph.html.j2",
-            case=case,
-            r=report,
-            graph=graph,
-            svg=Markup(render_svg(graph)),
-            legend=legend(),
+    @app.get("/api/cases/{case_id}/graph")
+    async def graph(case_id: int) -> JSONResponse:
+        _, report = case_report(case_id)
+        drawn = Graph.from_json(report.get("graph"))
+        position = layout(drawn) if drawn.nodes else {}
+        with connection() as conn:
+            entity_ids = {_label(e): e.id for e in db.list_case_entities(conn, case_id)}
+        return _json(
+            {
+                "nodes": [
+                    {
+                        "id": node,
+                        "type": node.partition(":")[0],
+                        "value": node.partition(":")[2],
+                        "x": round(position[node][0], 1),
+                        "y": round(position[node][1], 1),
+                        "entity": entity_ids.get(node),
+                    }
+                    for node in drawn.nodes
+                ],
+                "edges": [
+                    {"from": e.src, "to": e.dst, "type": e.type, "inferred": e.inferred}
+                    for e in drawn.edges
+                ],
+                "dropped": drawn.dropped,
+                "legend": [{"type": kind, "color": color} for kind, color in legend()],
+            }
         )
 
-    @app.get("/cases/{case_id}/report")
+    @app.get("/api/cases/{case_id}/report")
     async def download(case_id: int, format: str = "html", table: str = "findings") -> Response:
-        case, report = case_data(case_id)
-        report.pop("scope", None)
+        case, report = case_report(case_id)
         stem = f"nos-eye-case-{case.id}"
         if format == "html":
             body, media, name = case_html(report), "text/html", f"{stem}.html"
@@ -780,17 +711,177 @@ def create_app(
             headers={"Content-Disposition": f'attachment; filename="{name}"'},
         )
 
-    @app.post("/cases/{case_id}/delete")
-    async def delete(case_id: int, request: Request) -> Response:
-        form = await read_form(request, state)
-        if form.get("confirm") != "on":
-            raise service.InputError("Tick the box to confirm that the case should be deleted.")
+    @app.get("/api/search")
+    async def search(q: str = "", case: int | None = None) -> JSONResponse:
+        if not q.strip():
+            return _json({"query": "", "entities": [], "findings": [], "cases": {}})
+        try:
+            with connection() as conn:
+                if case is not None:
+                    service.require_case(conn, case)
+                hits = browse.search(conn, q, case_id=case)
+        except browse.QueryError as exc:
+            return problem(400, "Check the search", str(exc))
+        return _json(
+            {
+                "query": hits.query,
+                "entities": [_record(e) for e in hits.entities],
+                "findings": [
+                    {
+                        **_record(f),
+                        "entity": _label(hits.finding_entities[f.entity_id])
+                        if f.entity_id in hits.finding_entities
+                        else None,
+                    }
+                    for f in hits.findings
+                ],
+                "cases": {str(k): v.name for k, v in hits.cases.items()},
+                "truncated": hits.truncated,
+                "limit": hits.limit,
+            }
+        )
+
+    @app.get("/api/pivots")
+    async def pivots(kind: str = "domain", value: str = "") -> JSONResponse:
+        entity_type = PIVOT_KINDS.get(kind)
+        if entity_type is None:
+            raise service.InputError("Choose a value type from the list.")
+        links = pivot_links(entity_type, value) if value.strip() else []
+        return _json(
+            {
+                "links": [{"name": p.name, "category": p.category, "url": p.url} for p in links],
+                "sharing_note": SHARING_NOTE,
+            }
+        )
+
+    @app.get("/api/sources")
+    async def source_list(days: int = 7) -> JSONResponse:
+        days = min(max(days, 1), 3650)
+        with connection() as conn:
+            recent = sources.recent_outcomes(conn, _now() - timedelta(days=days))
+        environ = dict(os.environ)
+        rows = [
+            sources.source_row(c.meta, kind="scan", environ=environ, recent=recent)
+            for c in builtin_connectors().values()
+        ] + [
+            sources.source_row(p.meta, kind="search", environ=environ, recent=recent)
+            for p in builtin_providers().values()
+        ]
+        try:
+            sites = sources.site_summary(load_sites(), recent)
+        except (OSError, ValueError) as exc:
+            raise service.InputError(f"Cannot load the site list: {exc}") from None
+        return _json({"rows": rows, "sites": sites, "days": days})
+
+    # --- Changing ----------------------------------------------------------------------
+
+    @app.post("/api/cases")
+    async def create_case(request: Request) -> JSONResponse:
+        data = await read_json(request, state)
+        days = _int(data, "days", 90, 1, 3650)
+        with connection() as conn:
+            case = service.create_case(
+                conn,
+                name=_text(data, "name"),
+                purpose=_text(data, "purpose"),
+                now=_now(),
+                retention=service.parse_retention(f"{days}d"),
+                authorization_note=_text(data, "authorization_note") or None,
+            )
+        return _json(_record(case), 201)
+
+    @app.post("/api/cases/{case_id}/scope")
+    async def add_scope(case_id: int, request: Request) -> JSONResponse:
+        data = await read_json(request, state)
+        kind = _text(data, "kind")
+        if kind not in SCOPE_KINDS:
+            raise service.InputError("Choose a scope kind from the list.")
+        with connection() as conn:
+            entry = service.add_scope(
+                conn,
+                case_id,
+                EntityType(kind),
+                _text(data, "value"),
+                authorized=_flag(data, "authorized"),
+            )
+        return _json(_record(entry), 201)
+
+    @app.post("/api/cases/{case_id}/scans")
+    async def scan(case_id: int, request: Request) -> JSONResponse:
+        data = await read_json(request, state)
+        with connection() as conn:
+            service.require_case(conn, case_id)
+        plan = plan_scan(
+            state.environment(),
+            kind=_text(data, "kind"),
+            value=_text(data, "value"),
+            depth=_int(data, "depth", DEFAULT_DEPTH, 0, MAX_DEPTH),
+            max_requests=_int(data, "max_requests", DEFAULT_MAX_REQUESTS, 0, 100_000),
+            all_sites=_flag(data, "all_sites"),
+            deep=_flag(data, "deep"),
+        )
+        run_id = await start_scan(state, case_id, plan)
+        return _json({"case": case_id, "run": run_id}, 202)
+
+    @app.post("/api/cases/{case_id}/delete")
+    async def delete(case_id: int, request: Request) -> JSONResponse:
+        data = await read_json(request, state)
+        if not _flag(data, "confirm"):
+            raise service.InputError("Confirm that the case should be deleted.")
         busy = state.busy()
         if busy is not None and busy[0] == case_id:
             raise service.InputError("Wait for the running scan of this case to finish.")
         with connection() as conn:
             service.delete_case(conn, case_id)
-        return RedirectResponse("/?deleted=1", status_code=303)
+        return _json({"deleted": case_id})
+
+    @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
+    async def no_such_api(rest: str) -> JSONResponse:
+        return problem(404, "Not found", f"There is no API at /api/{rest}.")
+
+    # --- The app's files ---------------------------------------------------------------
+
+    @app.get("/assets/{name}")
+    async def asset(name: str) -> Response:
+        suffix = Path(name).suffix.lower()
+        body = _app_file("assets", name) if ASSET_NAME.match(name) else None
+        if body is None or suffix not in ASSET_TYPES:
+            return PlainTextResponse("Not found.", status_code=404)
+        # Built file names carry a content hash, so they never change.
+        return Response(
+            body,
+            media_type=ASSET_TYPES[suffix],
+            headers={"Cache-Control": "public, max-age=31536000, immutable"},
+        )
+
+    @app.get("/favicon.svg")
+    async def favicon() -> Response:
+        body = _app_file("favicon.svg")
+        if body is None:
+            return PlainTextResponse("Not found.", status_code=404)
+        return Response(body, media_type="image/svg+xml")
+
+    @app.get("/LICENSES.txt")
+    async def licenses() -> Response:
+        """The licenses of the packages bundled into the built UI."""
+        body = _app_file("LICENSES.txt")
+        if body is None:
+            return PlainTextResponse("Not found.", status_code=404)
+        return Response(body, media_type="text/plain; charset=utf-8")
+
+    @app.get("/{path:path}")
+    async def page(path: str) -> Response:
+        if path.startswith("assets/"):
+            # A missing or odd asset address is not a page of the app.
+            return PlainTextResponse("Not found.", status_code=404)
+        # Every other address is a page of the app, which picks it by the path.
+        nonce = secrets.token_urlsafe(16)
+        # Read on each request, so a rebuilt app is served without a restart.
+        index_html = (_app_file("index.html") or NOT_BUILT.encode()).decode("utf-8")
+        html = index_html.replace(CSRF_PLACEHOLDER, state.token).replace(NONCE_PLACEHOLDER, nonce)
+        return HTMLResponse(
+            html, headers={"Content-Security-Policy": content_security_policy(nonce)}
+        )
 
     return app
 

@@ -1,0 +1,253 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource/atkinson-hyperlegible-next/400.css";
+@import "@fontsource/atkinson-hyperlegible-next/500.css";
+@import "@fontsource/atkinson-hyperlegible-next/700.css";
+@import "@fontsource/atkinson-hyperlegible-mono/400.css";
+@import "@fontsource/atkinson-hyperlegible-mono/500.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * One dark, monochrome palette: neutral grays with white as the only accent.
+ * Confidence and outcomes are told apart by lightness and shape (bar count,
+ * filled or hollow dots), never by hue alone. Red is kept for errors and for
+ * actions that delete, where a missed warning costs data.
+ */
+:root {
+  color-scheme: dark;
+  --radius: 0.625rem;
+  --background: #0c0c0c;
+  --foreground: #ececec;
+  --card: #131313;
+  --card-foreground: #ececec;
+  --popover: #171717;
+  --popover-foreground: #ececec;
+  --primary: #f2f2f2;
+  --primary-foreground: #0c0c0c;
+  --secondary: #1d1d1d;
+  --secondary-foreground: #ececec;
+  --muted: #1a1a1a;
+  --muted-foreground: #8e8e8e;
+  --accent: #202020;
+  --accent-foreground: #f5f5f5;
+  --destructive: #e5534b;
+  --destructive-foreground: #0c0c0c;
+  --border: #262626;
+  --input: #2f2f2f;
+  --ring: #d4d4d4;
+  --mark: #f2f2f2;
+  --mark-foreground: #0c0c0c;
+  --sidebar: #090909;
+  --glow: rgb(255 255 255 / 0.06);
+
+  --confirmed: #f2f2f2;
+  --likely: #a3a3a3;
+  --weak: #666666;
+
+  --found: #f2f2f2;
+  --not-found: #5a5a5a;
+  --blocked: #bdbdbd;
+  --unknown: #8a8a8a;
+  --error: #e5534b;
+  --skipped: #3d3d3d;
+}
+
+@theme inline {
+  --font-sans: "Atkinson Hyperlegible Next", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
+
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.1rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.35rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.55rem;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.75rem;
+  --text-xl: 1.625rem;
+  --text-xl--line-height: 2.1rem;
+
+  --radius-sm: calc(var(--radius) - 3px);
+  --radius-md: calc(var(--radius) - 1px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-mark: var(--mark);
+  --color-mark-foreground: var(--mark-foreground);
+  --color-sidebar: var(--sidebar);
+
+  --color-confirmed: var(--confirmed);
+  --color-likely: var(--likely);
+  --color-weak: var(--weak);
+
+  --color-found: var(--found);
+  --color-not-found: var(--not-found);
+  --color-blocked: var(--blocked);
+  --color-unknown: var(--unknown);
+  --color-error: var(--error);
+  --color-skipped: var(--skipped);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    font-feature-settings: "ss01", "ss02";
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-size: 0.9375rem;
+    line-height: 1.5rem;
+    /* A soft light from the top of the page, and a dot grid that fades out under it. */
+    background-image:
+      radial-gradient(60rem 28rem at 50% -8rem, var(--glow), transparent 70%),
+      radial-gradient(circle at 1px 1px, rgb(255 255 255 / 0.035) 1px, transparent 0);
+    background-size:
+      100% 100%,
+      22px 22px;
+    background-attachment: fixed;
+  }
+  ::selection {
+    @apply bg-foreground text-background;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  mark {
+    @apply bg-mark text-mark-foreground rounded-[2px] px-0.5;
+  }
+  code,
+  kbd {
+    @apply font-mono;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/*
+ * Motion. One page entrance, the graph drawing itself, and feedback on what
+ * the user does. Everything here turns off under prefers-reduced-motion.
+ */
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+    filter: blur(3px);
+  }
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pulse-ring {
+  from {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+@utility animate-page-in {
+  animation: page-in 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@utility animate-draw {
+  stroke-dasharray: 1;
+  animation: draw 900ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+@utility animate-pop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pop 480ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@utility animate-fade {
+  animation: fade 600ms ease-out both;
+}
+@utility animate-pulse-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pulse-ring 1.8s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+}
+@utility animate-grow-x {
+  transform-origin: left;
+  animation: grow-x 800ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@utility animate-sweep {
+  animation: sweep 1.6s ease-in-out infinite;
+}
+
+@layer components {
+  /* Cards lift their border toward white under the pointer. */
+  [data-slot="card"] {
+    transition: border-color 200ms ease;
+  }
+  [data-slot="card"]:hover {
+    border-color: #363636;
+  }
+  [data-slot="button"] {
+    transition:
+      transform 120ms ease,
+      background-color 150ms ease,
+      color 150ms ease,
+      border-color 150ms ease;
+  }
+  [data-slot="button"]:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+}

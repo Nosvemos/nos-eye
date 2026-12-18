@@ -1,8 +1,0 @@
-{% extends "base.html.j2" %}
-{% block title %}{{ title }}{% endblock %}
-{% block main %}
-<h1>{{ title }}</h1>
-<p role="alert" class="warn">{{ message }}</p>
-{% if run_link is defined %}<p><a href="{{ run_link }}">See the running scan</a></p>{% endif %}
-<p><a href="/">Back to the case list</a></p>
-{% endblock %}

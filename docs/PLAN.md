@@ -67,7 +67,7 @@ Rules:
 | Command line | `typer` + `rich` | Typed commands, readable tables |
 | Database | SQLite through the standard `sqlite3` module | No setup, single file |
 | Reports | `jinja2` | HTML with automatic escaping |
-| Web UI | FastAPI + Jinja2 + HTMX (Phase 8) | No separate frontend build |
+| Web UI | FastAPI JSON API + React, Tailwind CSS, shadcn/ui (Radix) | The project owner chose a component framework over Jinja2 + HTMX after Phase 8. The built files are committed, so installing nos-eye needs no Node.js. |
 | Quality | `pytest`, `respx`, `ruff`, `mypy --strict` | Offline tests, formatting, and type checks |
 
 Neo4j, Redis, Celery, and Docker are not used. Relations are stored in a SQLite table. Only a measured need changes this decision.
