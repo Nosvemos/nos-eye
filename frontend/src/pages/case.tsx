@@ -9,7 +9,7 @@ import { FindingLine } from "@/components/finding-line";
 import { PageHeader } from "@/components/layout";
 import { ConfidenceMark, EntityLabel, OutcomeBar, OutcomeLabel, RunStatus, TypeSwatch } from "@/components/marks";
 import { ScanDialog } from "@/components/scan-dialog";
-import { Empty, ErrorState, FormError, Loading } from "@/components/states";
+import { Empty, ErrorState, FormError, Loading, Stale } from "@/components/states";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -915,6 +915,7 @@ function CaseView({
           </>
         }
       />
+      <Stale error={error} />
       {report.running_run ? (
         <Alert className="mb-4 border-primary/40">
           <Radar className="animate-spin text-primary [animation-duration:3s]" />

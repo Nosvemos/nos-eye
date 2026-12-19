@@ -5,7 +5,7 @@ import { Link, useParams } from "react-router";
 import { FindingLine } from "@/components/finding-line";
 import { PageHeader } from "@/components/layout";
 import { ConfidenceMark, EntityLabel, OutcomeBar, OutcomeLabel, RunStatus } from "@/components/marks";
-import { ErrorState, Loading } from "@/components/states";
+import { ErrorState, Loading, Stale } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { RunProgress } from "@/lib/api";
@@ -64,6 +64,7 @@ export function RunPage() {
           ) : null
         }
       />
+      <Stale error={error} />
       <RunBanner run={run} running={data.running} live={data.live} outcomes={data.outcomes} />
       <div className="grid gap-6 xl:grid-cols-[1fr_24rem]">
         <div className="grid content-start gap-6">

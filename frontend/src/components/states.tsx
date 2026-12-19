@@ -49,6 +49,23 @@ export function ErrorState({ error, retry }: { error: Error; retry?: () => void 
   );
 }
 
+/**
+ * Above data that could not be refreshed, for example a case deleted in another tab.
+ * A server that does not answer at all has its own notice in the layout.
+ */
+export function Stale({ error }: { error: Error | undefined }) {
+  if (!(error instanceof ApiError)) return null;
+  return (
+    <Alert variant="destructive" className="mb-4">
+      <AlertTriangle />
+      <AlertTitle>This page could not be refreshed</AlertTitle>
+      <AlertDescription>
+        <p>{error.message} What is shown below is the last answer and may be out of date.</p>
+      </AlertDescription>
+    </Alert>
+  );
+}
+
 export function FormError({ error }: { error: Error | undefined }) {
   if (!error) return null;
   return (

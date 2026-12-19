@@ -1,8 +1,19 @@
-import { ChevronRight, FolderSearch, Link2, Menu, Radar, Search, ServerCog, TextSearch } from "lucide-react";
+import {
+  AlertTriangle,
+  ChevronRight,
+  FolderSearch,
+  Link2,
+  Menu,
+  Radar,
+  Search,
+  ServerCog,
+  TextSearch,
+} from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from "react-router";
 
 import { Logo } from "@/components/logo";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -80,8 +91,17 @@ function SearchBox({ onDone }: { onDone?: () => void }) {
 }
 
 function ScanStatus({ onNavigate }: { onNavigate?: () => void }) {
-  const { session } = useSession();
+  const { session, error } = useSession();
   const busy = session?.busy;
+  if (error) {
+    // The last known state may be stale, so neither "running" nor "not running" is said.
+    return (
+      <p className="flex items-center gap-2 text-xs text-muted-foreground">
+        <span aria-hidden className="size-1.5 rounded-full bg-destructive" />
+        Server not answering
+      </p>
+    );
+  }
   if (!busy) {
     return (
       <p className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -100,6 +120,24 @@ function ScanStatus({ onNavigate }: { onNavigate?: () => void }) {
       <Radar aria-hidden className="size-3.5 animate-spin [animation-duration:3s]" />
       Run {busy.run} is scanning
     </Link>
+  );
+}
+
+/** Shown on every page while the server does not answer: what is on screen may be old. */
+function ServerDown() {
+  const { error } = useSession();
+  if (!error) return null;
+  return (
+    <Alert variant="destructive" className="mb-4">
+      <AlertTriangle />
+      <AlertTitle>The nos-eye server is not answering</AlertTitle>
+      <AlertDescription>
+        <p>
+          What this page shows may be out of date. Check that <code>nos-eye web</code> is still running, then
+          reload the page.
+        </p>
+      </AlertDescription>
+    </Alert>
   );
 }
 
@@ -198,6 +236,7 @@ export function Layout() {
       </Dialog>
       <main id="main" ref={main} tabIndex={-1} className="min-w-0 outline-none">
         <div key={location.pathname} className="animate-page-in mx-auto w-full max-w-[82rem] px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
+          <ServerDown />
           <Outlet />
         </div>
       </main>

@@ -59,6 +59,8 @@ Web UI
 - An empty table says that no row matches when a confidence or kind filter is on, instead of saying that no source found anything.
 - A page that cannot be loaded or drawn shows a message with a way back, not a blank screen.
 - The license list of the web UI builds in a folder whose path has a space.
+- When the server stops answering, every page says so and the sidebar no longer shows the last known scan as still running. A page whose refresh fails, for example because its case was deleted in another tab, says that it is out of date.
+- On a small screen, the menu closes when the logo or the running-scan link is used.
 
 ### Live-tested fixes
 
