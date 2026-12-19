@@ -2,14 +2,15 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { PageHeader } from "@/components/layout";
-import { ConfidenceMark, EntityLabel } from "@/components/marks";
+import { ConfidenceMark, EntityLabel, SeverityMark } from "@/components/marks";
 import { Empty, ErrorState, Loading } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { query, type SearchResult } from "@/lib/api";
 import { count, kindName, splitLabel } from "@/lib/format";
+import { dataPreview, findingSeverity, findingSummary } from "@/lib/summary";
 import { useApi } from "@/lib/use-api";
-import { dataPreview, EvidenceLink } from "@/pages/case";
+import { EvidenceLink } from "@/pages/case";
 
 function Highlight({ text, needle }: { text: string; needle: string }) {
   const at = needle ? text.toLocaleLowerCase().indexOf(needle.toLocaleLowerCase()) : -1;
@@ -21,6 +22,27 @@ function Highlight({ text, needle }: { text: string; needle: string }) {
       {text.slice(at + needle.length)}
     </>
   );
+}
+
+function matchesSummary(kind: string, data: Record<string, unknown>, needle: string): boolean {
+  return findingSummary(kind, data).toLocaleLowerCase().includes(needle.trim().toLocaleLowerCase());
+}
+
+/** The "key: value" pairs whose value holds the search text, when the summary line does not. */
+function matchingFields(data: Record<string, unknown>, needle: string): string {
+  const wanted = needle.trim().toLocaleLowerCase();
+  const parts: string[] = [];
+  for (const [key, value] of Object.entries(data)) {
+    const shown =
+      typeof value === "string"
+        ? value
+        : Array.isArray(value) && value.every((item) => typeof item !== "object" || item === null)
+          ? value.map(String).join(", ")
+          : JSON.stringify(value);
+    if (shown && shown.toLocaleLowerCase().includes(wanted)) parts.push(`${key.replace(/_/g, " ")}: ${shown}`);
+    if (parts.length === 2) break;
+  }
+  return parts.join("; ");
 }
 
 export function SearchPage() {
@@ -128,15 +150,24 @@ export function SearchPage() {
                         <EntityLabel type={type} value={value} to={`/cases/${finding.case_id}/entities/${finding.entity_id}`} />
                         <ConfidenceMark value={finding.confidence} />
                       </span>
+                      <span className="flex flex-wrap items-center gap-2 text-sm">
+                        <span className="font-medium">{kindName(finding.kind)}</span>
+                        {findingSeverity(finding.data) ? <SeverityMark value={findingSeverity(finding.data)!} /> : null}
+                      </span>
+                      <span className="text-[0.8125rem] [overflow-wrap:anywhere]">
+                        <Highlight text={findingSummary(finding.kind, finding.data)} needle={data.query} />
+                      </span>
                       <span className="text-xs text-muted-foreground">
-                        {kindName(finding.kind)} from {finding.source} in{" "}
+                        from {finding.source} in{" "}
                         <Link to={`/cases/${finding.case_id}`} className="underline hover:text-foreground">
                           {data.cases[String(finding.case_id)] ?? `case ${finding.case_id}`}
                         </Link>
                       </span>
-                      <span className="text-xs break-all">
-                        <Highlight text={dataPreview(finding.data)} needle={data.query} />
-                      </span>
+                      {matchesSummary(finding.kind, finding.data, data.query) ? null : (
+                        <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                          <Highlight text={matchingFields(finding.data, data.query) || dataPreview(finding.data)} needle={data.query} />
+                        </span>
+                      )}
                       <EvidenceLink url={finding.evidence_url} />
                     </li>
                   );

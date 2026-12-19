@@ -2,6 +2,7 @@ import { GitCompareArrows } from "lucide-react";
 import { useRef } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 
+import { FindingLine } from "@/components/finding-line";
 import { PageHeader } from "@/components/layout";
 import { ConfidenceMark, EntityLabel, OutcomeLabel } from "@/components/marks";
 import { Empty, ErrorState, Loading } from "@/components/states";
@@ -22,10 +23,8 @@ function Items({ items, why }: { items: ChangeItem[]; why?: boolean }) {
           <li key={`${item.id}`} className="grid gap-1 px-4 py-2.5 sm:grid-cols-[1fr_auto] sm:items-center sm:gap-4">
             <span className="grid min-w-0 gap-0.5">
               <EntityLabel type={type} value={value} />
-              <span className="text-xs text-muted-foreground">
-                {kindName(item.kind)} from {item.source}
-                {why && item.why ? `. ${item.why}` : ""}
-              </span>
+              <FindingLine className="text-sm" kind={item.kind} data={item.data} source={item.source} />
+              {why && item.why ? <span className="text-xs text-muted-foreground">{item.why}</span> : null}
             </span>
             <span className="flex items-center gap-4">
               <ConfidenceMark value={item.confidence} />

@@ -2,13 +2,14 @@ import { Radar } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 
+import { FindingLine } from "@/components/finding-line";
 import { PageHeader } from "@/components/layout";
 import { ConfidenceMark, EntityLabel, OutcomeBar, OutcomeLabel, RunStatus } from "@/components/marks";
 import { ErrorState, Loading } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { RunProgress } from "@/lib/api";
-import { ago, duration, kindName, runTarget, splitLabel, when } from "@/lib/format";
+import { ago, duration, runTarget, splitLabel, when } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/use-api";
 import { EvidenceLink } from "@/pages/case";
@@ -102,9 +103,13 @@ export function RunPage() {
                       <li key={finding.id} className="grid gap-1 py-2 sm:grid-cols-[1fr_auto] sm:items-center sm:gap-4">
                         <span className="grid min-w-0 gap-0.5">
                           <EntityLabel type={type} value={value} />
-                          <span className="text-xs text-muted-foreground">
-                            {kindName(finding.kind)} from {finding.source}, {ago(finding.fetched_at)}
-                          </span>
+                          <FindingLine
+                            className="text-sm"
+                            kind={finding.kind}
+                            data={finding.data}
+                            source={finding.source}
+                            after={ago(finding.fetched_at)}
+                          />
                         </span>
                         <span className="flex items-center gap-4">
                           <ConfidenceMark value={finding.confidence} reason={finding.confidence_reason} />

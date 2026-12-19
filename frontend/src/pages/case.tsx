@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { DataTable } from "@/components/data-table";
 import { EvidenceGraph } from "@/components/evidence-graph";
+import { FindingLine } from "@/components/finding-line";
 import { PageHeader } from "@/components/layout";
 import { ConfidenceMark, EntityLabel, OutcomeBar, OutcomeLabel, RunStatus, TypeSwatch } from "@/components/marks";
 import { ScanDialog } from "@/components/scan-dialog";
@@ -38,26 +39,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { post, type CaseDetail, type Confidence, type Entity, type GraphData, type ReportFinding } from "@/lib/api";
 import { ago, count, day, duration, kindName, runTarget, safeHref, splitLabel, typeName, when } from "@/lib/format";
 import { useSession } from "@/lib/session";
+import { findingSummary } from "@/lib/summary";
 import { useApi } from "@/lib/use-api";
 
 const TABS = ["graph", "findings", "entities", "links", "sources", "runs"] as const;
 type Tab = (typeof TABS)[number];
-
-export function dataPreview(data: Record<string, unknown>): string {
-  const parts: string[] = [];
-  for (const [key, value] of Object.entries(data)) {
-    if (value === null || value === "" || (Array.isArray(value) && value.length === 0)) continue;
-    const text = Array.isArray(value)
-      ? value.slice(0, 3).map((v) => (typeof v === "object" ? JSON.stringify(v) : String(v))).join(", ") +
-        (value.length > 3 ? ` and ${value.length - 3} more` : "")
-      : typeof value === "object"
-        ? JSON.stringify(value)
-        : String(value);
-    parts.push(`${key.replace(/_/g, " ")}: ${text}`);
-    if (parts.length === 3) break;
-  }
-  return parts.join("; ");
-}
 
 export function EvidenceLink({ url }: { url: string | null }) {
   const href = safeHref(url);
@@ -276,12 +262,50 @@ function DeleteCase({ report }: { report: CaseDetail }) {
   );
 }
 
+/** How many findings of each kind, most common first. */
+export function kindCounts(findings: { kind: string }[]): [string, number][] {
+  const counts = new Map<string, number>();
+  for (const finding of findings) counts.set(finding.kind, (counts.get(finding.kind) ?? 0) + 1);
+  return [...counts.entries()].sort((a, b) => b[1] - a[1] || kindName(a[0]).localeCompare(kindName(b[0])));
+}
+
+export function KindSelect({
+  kinds,
+  value,
+  onChange,
+}: {
+  kinds: [string, number][];
+  value: string;
+  onChange: (kind: string) => void;
+}) {
+  return (
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger className="h-8 w-56" aria-label="Finding kind">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="all">Every kind</SelectItem>
+        {kinds.map(([kind, n]) => (
+          <SelectItem key={kind} value={kind}>
+            {kindName(kind)} ({n})
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
 function FindingsTab({ report }: { report: CaseDetail }) {
   const [level, setLevel] = useState<string>("all");
+  const [kind, setKind] = useState<string>("all");
   const caseId = report.case.id;
+  const kinds = useMemo(() => kindCounts(report.findings), [report.findings]);
   const rows = useMemo(
-    () => (level === "all" ? report.findings : report.findings.filter((f) => f.confidence === level)),
-    [report.findings, level],
+    () =>
+      report.findings.filter(
+        (f) => (level === "all" || f.confidence === level) && (kind === "all" || f.kind === kind),
+      ),
+    [report.findings, level, kind],
   );
   const columns = useMemo<ColumnDef<ReportFinding, unknown>[]>(
     () => [
@@ -298,15 +322,14 @@ function FindingsTab({ report }: { report: CaseDetail }) {
       {
         id: "finding",
         header: "Finding",
-        accessorFn: (row) => `${row.kind} ${row.source}`,
+        accessorFn: (row) => `${kindName(row.kind)} ${findingSummary(row.kind, row.data)} ${row.source}`,
         cell: ({ row }) => (
-          <div className="grid max-w-[28rem] gap-0.5">
-            <span className="font-medium">{kindName(row.original.kind)}</span>
-            <span className="text-xs text-muted-foreground">from {row.original.source}</span>
-            {Object.keys(row.original.data).length ? (
-              <span className="line-clamp-2 text-xs break-all text-muted-foreground">{dataPreview(row.original.data)}</span>
-            ) : null}
-          </div>
+          <FindingLine
+            className="max-w-[30rem] min-w-[15rem]"
+            kind={row.original.kind}
+            data={row.original.data}
+            source={row.original.source}
+          />
         ),
       },
       {
@@ -353,17 +376,20 @@ function FindingsTab({ report }: { report: CaseDetail }) {
       }
       initialSort={[{ id: "confidence", desc: true }]}
       toolbar={
-        <Select value={level} onValueChange={setLevel}>
-          <SelectTrigger className="h-8 w-44" aria-label="Confidence">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Every confidence</SelectItem>
-            <SelectItem value="confirmed">Confirmed only</SelectItem>
-            <SelectItem value="likely">Likely only</SelectItem>
-            <SelectItem value="weak">Weak only</SelectItem>
-          </SelectContent>
-        </Select>
+        <>
+          <Select value={level} onValueChange={setLevel}>
+            <SelectTrigger className="h-8 w-44" aria-label="Confidence">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Every confidence</SelectItem>
+              <SelectItem value="confirmed">Confirmed only</SelectItem>
+              <SelectItem value="likely">Likely only</SelectItem>
+              <SelectItem value="weak">Weak only</SelectItem>
+            </SelectContent>
+          </Select>
+          {kinds.length > 1 ? <KindSelect kinds={kinds} value={kind} onChange={setKind} /> : null}
+        </>
       }
     />
   );

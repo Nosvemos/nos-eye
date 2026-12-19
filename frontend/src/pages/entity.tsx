@@ -1,30 +1,86 @@
 import { ArrowLeft, ArrowRight } from "lucide-react";
-import { Link, useParams } from "react-router";
+import { useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router";
 
 import { PageHeader } from "@/components/layout";
-import { ConfidenceMark, TypeSwatch } from "@/components/marks";
+import { ConfidenceMark, SeverityMark, TypeSwatch } from "@/components/marks";
 import { PivotList } from "@/components/pivot-list";
 import { Empty, ErrorState, Loading } from "@/components/states";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { EntityDetail } from "@/lib/api";
 import { ago, count, day, kindName, middle, typeName, when } from "@/lib/format";
+import { findingSeverity, findingSummary } from "@/lib/summary";
 import { useApi } from "@/lib/use-api";
-import { EvidenceLink } from "@/pages/case";
+import { EvidenceLink, KindSelect, kindCounts } from "@/pages/case";
+
+function scalar(value: unknown): string {
+  if (value === null || value === undefined) return "none";
+  if (typeof value === "boolean") return value ? "yes" : "no";
+  if (typeof value === "object") return JSON.stringify(value);
+  return String(value);
+}
+
+/** An object as "key value" pairs on one line, such as one open port or one gem. */
+function pairs(value: Record<string, unknown>): string {
+  return Object.entries(value)
+    .filter(([, item]) => item !== null && item !== "" && !(Array.isArray(item) && item.length === 0))
+    .map(([key, item]) =>
+      `${key.replace(/_/g, " ")} ${Array.isArray(item) ? item.map(scalar).join(", ") : scalar(item)}`,
+    )
+    .join(", ");
+}
+
+const SHOWN_ROWS = 12;
+
+function Value({ value }: { value: unknown }) {
+  const [all, setAll] = useState(false);
+  if (Array.isArray(value)) {
+    if (!value.some((item) => item !== null && typeof item === "object")) return <>{value.map(scalar).join(", ")}</>;
+    const rows = all ? value : value.slice(0, SHOWN_ROWS);
+    return (
+      <span className="grid gap-0.5">
+        {rows.map((item, index) => (
+          <span key={index}>{item !== null && typeof item === "object" ? pairs(item as Record<string, unknown>) : scalar(item)}</span>
+        ))}
+        {value.length > SHOWN_ROWS ? (
+          <button type="button" className="w-fit font-sans text-xs text-muted-foreground underline hover:text-foreground" onClick={() => setAll(!all)}>
+            {all ? "Show fewer" : `Show all ${value.length}`}
+          </button>
+        ) : null}
+      </span>
+    );
+  }
+  if (value !== null && typeof value === "object") {
+    return (
+      <span className="grid gap-0.5">
+        {Object.entries(value as Record<string, unknown>).map(([key, item]) => (
+          <span key={key}>
+            <span className="text-muted-foreground">{key.replace(/_/g, " ")}</span>{" "}
+            {item !== null && typeof item === "object" && !Array.isArray(item)
+              ? pairs(item as Record<string, unknown>)
+              : Array.isArray(item)
+                ? item.map(scalar).join(", ")
+                : scalar(item)}
+          </span>
+        ))}
+      </span>
+    );
+  }
+  return <>{scalar(value)}</>;
+}
 
 function DataList({ data }: { data: Record<string, unknown> }) {
-  const entries = Object.entries(data).filter(([, value]) => value !== null && value !== "");
+  const entries = Object.entries(data).filter(
+    ([, value]) => value !== null && value !== "" && !(Array.isArray(value) && value.length === 0),
+  );
   if (!entries.length) return null;
   return (
-    <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[minmax(8rem,auto)_1fr]">
+    <dl className="grid gap-x-4 gap-y-1.5 text-sm sm:grid-cols-[minmax(8rem,auto)_1fr]">
       {entries.map(([key, value]) => (
         <div key={key} className="contents">
           <dt className="text-muted-foreground">{key.replace(/_/g, " ")}</dt>
-          <dd className="min-w-0 font-mono text-[0.8125rem] break-all">
-            {Array.isArray(value)
-              ? value.map((item) => (typeof item === "object" ? JSON.stringify(item) : String(item))).join(", ")
-              : typeof value === "object"
-                ? JSON.stringify(value)
-                : String(value)}
+          <dd className="min-w-0 font-mono text-[0.8125rem] [overflow-wrap:anywhere]">
+            <Value value={value} />
           </dd>
         </div>
       ))}
@@ -56,12 +112,27 @@ export function EntityPage() {
   const { caseId, entityId } = useParams();
   const id = Number(caseId);
   const { data, error, loading, reload } = useApi<EntityDetail>(`/api/cases/${id}/entities/${Number(entityId)}`);
+  const [params, setParams] = useSearchParams();
 
   if (error && !data) return <ErrorState error={error} retry={reload} />;
   if (loading && !data) return <Loading />;
   if (!data) return null;
 
   const entity = data.entity;
+  const kinds = kindCounts(data.findings);
+  const wanted = params.get("kind");
+  const kind = wanted && kinds.some(([name]) => name === wanted) ? wanted : "all";
+  const findings = kind === "all" ? data.findings : data.findings.filter((finding) => finding.kind === kind);
+  const pickKind = (next: string) =>
+    setParams(
+      (current) => {
+        const updated = new URLSearchParams(current);
+        if (next === "all") updated.delete("kind");
+        else updated.set("kind", next);
+        return updated;
+      },
+      { replace: true },
+    );
   return (
     <>
       <PageHeader
@@ -83,12 +154,16 @@ export function EntityPage() {
       />
       <div className="grid gap-6 xl:grid-cols-[1fr_24rem]">
         <section className="grid content-start gap-3" aria-labelledby="entity-findings">
-          <h2 id="entity-findings" className="text-base font-bold">
-            {count(data.findings.length, "finding")}
-            {data.sources.length ? (
-              <span className="ml-2 text-sm font-normal text-muted-foreground">from {data.sources.join(", ")}</span>
-            ) : null}
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="entity-findings" className="text-base font-bold">
+              {kind === "all" ? "" : `${findings.length} of `}
+              {count(data.findings.length, "finding")}
+              {data.sources.length ? (
+                <span className="ml-2 text-sm font-normal text-muted-foreground">from {data.sources.join(", ")}</span>
+              ) : null}
+            </h2>
+            {kinds.length > 1 ? <KindSelect kinds={kinds} value={kind} onChange={pickKind} /> : null}
+          </div>
           {data.findings.length === 0 ? (
             data.problems.length ? (
               <Empty title="No findings, but some checks got no answer">
@@ -110,12 +185,16 @@ export function EntityPage() {
             )
           ) : (
             <ul className="grid gap-3">
-              {data.findings.map((finding) => (
+              {findings.map((finding) => (
                 <li key={finding.id}>
                   <Card>
                     <CardHeader>
                       <div className="grid gap-0.5">
-                        <CardTitle>{kindName(finding.kind)}</CardTitle>
+                        <CardTitle className="flex flex-wrap items-center gap-2">
+                          {kindName(finding.kind)}
+                          {findingSeverity(finding.data) ? <SeverityMark value={findingSeverity(finding.data)!} /> : null}
+                        </CardTitle>
+                        <p className="text-sm [overflow-wrap:anywhere]">{findingSummary(finding.kind, finding.data)}</p>
                         <CardDescription>
                           from {finding.source}, fetched <span title={when(finding.fetched_at)}>{ago(finding.fetched_at)}</span>
                           {finding.run_id ? (

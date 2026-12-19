@@ -16,6 +16,7 @@ import { Link } from "react-router";
 
 import type { Confidence } from "@/lib/api";
 import { OUTCOME_NAMES, typeName } from "@/lib/format";
+import type { Severity } from "@/lib/summary";
 import { cn } from "@/lib/utils";
 
 /** Each entity type has its own icon, so types are told apart without color. */
@@ -196,6 +197,30 @@ export function RunStatus({ status }: { status: string }) {
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm">
       <span aria-hidden className={cn("size-2 rounded-full", mark)} />
       {status}
+    </span>
+  );
+}
+
+const SEVERITY_STYLE: Record<Severity, string> = {
+  critical: "border-error bg-error/15 text-foreground",
+  high: "border-error/70 text-foreground",
+  medium: "border-foreground/40 text-foreground",
+  low: "border-border text-muted-foreground",
+  info: "border-border border-dashed text-muted-foreground",
+};
+
+/** The severity a detection template gave its match. It rates the template, not the evidence. */
+export function SeverityMark({ value, className }: { value: Severity; className?: string }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex h-5 items-center rounded-sm border px-1.5 text-[0.6875rem] leading-none font-medium",
+        SEVERITY_STYLE[value],
+        className,
+      )}
+      title={`Severity the detection template gives: ${value}`}
+    >
+      {value}
     </span>
   );
 }
