@@ -15,6 +15,7 @@ import pytest
 import respx
 from scanning import ConnectorHarness, make_entity, pinned
 
+from nos_eye import __version__
 from nos_eye.connectors.base import Connector, EntityRef, Link
 from nos_eye.connectors.infra import (
     AnubisConnector,
@@ -594,6 +595,19 @@ def test_private_address_is_skipped_without_a_request(connector: type[Connector]
         [result] = ConnectorHarness().run(connector(), entity)
     assert result.outcome is Outcome.SKIPPED
     assert not sent.called
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_isc_gets_no_contact_details_and_a_refusal_is_blocked(status: int) -> None:
+    """ISC asks for contact details in the User-Agent; nos-eye sends none."""
+    with respx.mock(assert_all_called=False) as mock:
+        sent = mock.get(scheme="https", host=pinned("isc.sans.edu")).respond(status)
+        with pytest.raises(BlockedError):
+            ConnectorHarness().run(IscConnector(), make_entity(EntityType.IP, IP))
+    request = sent.calls.last.request
+    assert request.headers["user-agent"] == f"nos-eye/{__version__}"
+    assert "from" not in request.headers
+    assert "@" not in str(request.url)
 
 
 # --- RIPEstat: three calls ----------------------------------------------------------------

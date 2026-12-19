@@ -327,7 +327,7 @@ Subdomains and passive DNS names are `weak` evidence: a list can be years old. O
 
 - Endpoint: `GET https://isc.sans.edu/api/ip/<ip>?json` (https://isc.sans.edu/api/). A record with no reports, no targets, and no threat feeds is `not_found`.
 - Rate: no strict limit, but `429` under load, after which ISC asks for a five-minute pause. nos-eye reports it as `blocked` and does not retry it.
-- ISC asks clients to put contact details in the User-Agent. nos-eye sends `nos-eye/<version>` with no personal contact; this is a known gap.
+- ISC asks clients to put contact details in the User-Agent. nos-eye deliberately sends none: every request carries only `nos-eye/<version>`, and no source can change that header. If ISC refuses a request for that reason (`401` or `403`), the result is `blocked`, never `not_found`.
 - Licence: CC BY-NC-SA 4.0, with "do not resell". Commercial use: `forbidden`. Each finding names ISC as its source and links to the address's page. Data is kept only in the local case database, never copied into this project.
 
 ### GLEIF API (organizations)
