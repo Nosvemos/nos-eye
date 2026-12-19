@@ -131,6 +131,19 @@ export function DorksPage() {
   const providers = catalog.data?.providers ?? [];
   const api = providers.find((item) => item.name === provider) ?? providers[0];
   const selectedCase = caseList.find((item) => String(item.id) === caseId);
+  // The target of the case's last scan fills the form when the case changes, until the reader types their own.
+  const [filled, setFilled] = useState<string | null>(null);
+  useEffect(() => {
+    const options = selectedCase?.last_run?.options ?? {};
+    const lastKind = typeof options.kind === "string" ? options.kind : "";
+    const lastTarget = typeof options.target === "string" ? options.target : "";
+    if (!lastTarget || !KINDS[lastKind]) return;
+    if (value !== "" && value !== filled) return;
+    if (value === lastTarget && kind === lastKind) return;
+    setKind(lastKind);
+    setValue(lastTarget);
+    setFilled(lastTarget);
+  }, [selectedCase]);
   const running = session?.busy;
 
   function changeKind(next: string) {

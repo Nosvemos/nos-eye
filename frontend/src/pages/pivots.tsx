@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router";
 
 import { PageHeader } from "@/components/layout";
 import { PivotList } from "@/components/pivot-list";
@@ -12,10 +13,26 @@ import { typeName } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/use-api";
 
+const PLACEHOLDERS: Record<string, string> = {
+  domain: "example.com",
+  host: "www.example.com",
+  ip: "192.0.2.10",
+  asn: "AS64500",
+  certificate: "SHA-256 fingerprint",
+  email: "someone@example.com",
+  username: "example_user",
+  organization: "Example Org",
+  url: "https://example.com/page",
+};
+
 export function PivotsPage() {
   const { session } = useSession();
-  const [kind, setKind] = useState("domain");
-  const [asked, setAsked] = useState<{ kind: string; value: string } | null>(null);
+  // The asked value lives in the address, so reloading or going back keeps it.
+  const [params, setParams] = useSearchParams();
+  const askedKind = params.get("kind");
+  const askedValue = params.get("value")?.trim();
+  const asked = askedKind && askedValue ? { kind: askedKind, value: askedValue } : null;
+  const [kind, setKind] = useState(asked?.kind ?? "domain");
   const { data, error, reload } = useApi<{ links: Pivot[]; sharing_note: string }>(
     asked ? `/api/pivots${query(asked)}` : null,
   );
@@ -23,7 +40,7 @@ export function PivotsPage() {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const value = String(new FormData(event.currentTarget).get("value") ?? "").trim();
-    setAsked(value ? { kind, value } : null);
+    setParams(value ? { kind, value } : {});
   }
 
   return (
@@ -50,7 +67,17 @@ export function PivotsPage() {
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="pivot-value">Value</Label>
-            <Input id="pivot-value" name="value" required className="font-mono" autoComplete="off" spellCheck={false} placeholder="example.com" />
+            <Input
+              key={asked ? `${asked.kind}:${asked.value}` : "empty"}
+              id="pivot-value"
+              name="value"
+              required
+              defaultValue={asked?.value ?? ""}
+              className="font-mono"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={PLACEHOLDERS[kind] ?? "value"}
+            />
           </div>
           <Button type="submit">Build links</Button>
         </form>

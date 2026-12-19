@@ -14,7 +14,24 @@ import { useApi } from "@/lib/use-api";
 
 export function SourcesPage() {
   const [days, setDays] = useState("7");
+  const [input, setInput] = useState("all");
+  const [status, setStatus] = useState("all");
   const { data, error, loading, reload } = useApi<Sources>(`/api/sources?days=${days}`);
+  const inputs = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const row of data?.rows ?? []) for (const type of row.accepts) counts.set(type, (counts.get(type) ?? 0) + 1);
+    return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [data]);
+  const rows = useMemo(
+    () =>
+      (data?.rows ?? []).filter(
+        (row) =>
+          (input === "all" || row.accepts.includes(input)) &&
+          (status === "all" ||
+            (status === "authorized" ? row.needs_authorization : row.status === status)),
+      ),
+    [data, input, status],
+  );
   const columns = useMemo<ColumnDef<SourceRow, unknown>[]>(
     () => [
       {
@@ -62,7 +79,7 @@ export function SourcesPage() {
           );
         },
       },
-      { id: "rate", header: "Rate limit", accessorFn: (row) => row.rate, cell: ({ getValue }) => <span className="text-sm">{String(getValue())}</span> },
+      { id: "rate", header: "Rate limit", accessorFn: (row) => row.rate, cell: ({ getValue }) => <span className="whitespace-nowrap text-sm">{String(getValue())}</span> },
       {
         id: "rules",
         header: "Storage and use",
@@ -146,7 +163,40 @@ export function SourcesPage() {
           <OutcomeBar outcomes={sites.recent} />
         </CardContent>
       </Card>
-      <DataTable columns={columns} data={data.rows} filterLabel="Filter sources" pageSize={50} />
+      <DataTable
+        columns={columns}
+        data={rows}
+        filterLabel="Filter sources"
+        pageSize={50}
+        toolbar={
+          <>
+            <Select value={input} onValueChange={setInput}>
+              <SelectTrigger className="h-8 w-44" aria-label="Input type">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Every input</SelectItem>
+                {inputs.map(([type, n]) => (
+                  <SelectItem key={type} value={type}>
+                    {typeName(type)} ({n})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={status} onValueChange={setStatus}>
+              <SelectTrigger className="h-8 w-48" aria-label="Status">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Every status</SelectItem>
+                <SelectItem value="ready">Ready</SelectItem>
+                <SelectItem value="needs key">Needs a key</SelectItem>
+                <SelectItem value="authorized">Authorized only</SelectItem>
+              </SelectContent>
+            </Select>
+          </>
+        }
+      />
       <SiteTable days={days} />
     </>
   );
