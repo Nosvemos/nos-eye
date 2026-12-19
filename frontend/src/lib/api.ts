@@ -27,7 +27,6 @@ export interface Run {
 
 export interface RunSummary {
   requests_used?: number;
-  request_limit?: number;
   request_limit_reached?: boolean;
   limits_reached?: string[];
   entities_seen?: number;
