@@ -79,7 +79,7 @@ function SearchBox({ onDone }: { onDone?: () => void }) {
   );
 }
 
-function ScanStatus() {
+function ScanStatus({ onNavigate }: { onNavigate?: () => void }) {
   const { session } = useSession();
   const busy = session?.busy;
   if (!busy) {
@@ -93,6 +93,7 @@ function ScanStatus() {
   return (
     <Link
       to={`/cases/${busy.case}/runs/${busy.run}`}
+      onClick={onNavigate}
       className="relative flex items-center gap-2 overflow-hidden rounded-md border border-foreground/15 bg-foreground/5 px-2 py-1.5 text-xs font-medium hover:bg-foreground/10"
     >
       <span aria-hidden className="animate-sweep pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-foreground/10 to-transparent" />
@@ -129,10 +130,10 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-function Brand() {
+function Brand({ onNavigate }: { onNavigate?: () => void }) {
   const { session } = useSession();
   return (
-    <Link to="/" className="flex items-center gap-2.5 rounded-md">
+    <Link to="/" onClick={onNavigate} className="flex items-center gap-2.5 rounded-md">
       <Logo className="size-7" />
       <span className="grid leading-tight">
         <span className="text-[0.9375rem] font-bold tracking-tight">nos-eye</span>
@@ -147,11 +148,11 @@ function Brand() {
 function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <div className="flex h-full flex-col gap-5 p-4">
-      <Brand />
+      <Brand onNavigate={onNavigate} />
       <SearchBox onDone={onNavigate} />
       <NavList onNavigate={onNavigate} />
       <div className="mt-auto grid gap-3">
-        <ScanStatus />
+        <ScanStatus onNavigate={onNavigate} />
         <p className="text-[0.6875rem] leading-4 text-muted-foreground">
           Findings are evidence, not identity. The same name on two sites is not the same person.
         </p>
