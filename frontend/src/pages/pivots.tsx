@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router";
 
 import { PageHeader } from "@/components/layout";
@@ -33,6 +33,10 @@ export function PivotsPage() {
   const askedValue = params.get("value")?.trim();
   const asked = askedKind && askedValue ? { kind: askedKind, value: askedValue } : null;
   const [kind, setKind] = useState(asked?.kind ?? "domain");
+  // Back and Forward change the address, and the type shown must follow it.
+  useEffect(() => {
+    if (askedKind) setKind(askedKind);
+  }, [askedKind]);
   const { data, error, reload } = useApi<{ links: Pivot[]; sharing_note: string }>(
     asked ? `/api/pivots${query(asked)}` : null,
   );

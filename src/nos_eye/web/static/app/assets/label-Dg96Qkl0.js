@@ -1,0 +1,1 @@
+import"./rolldown-runtime-Dl_DZoUm.js";import{L as e,v as t}from"./radix-DXwLRZ3I.js";import{R as n}from"./icons-B5_z8rdt.js";import{b as r}from"./index-BfcdWxB6.js";n();var i=e();function a({className:e,...n}){return i.jsx(t,{"data-slot":`label`,className:r(`flex select-none items-center gap-2 text-sm font-medium leading-none`,e),...n})}export{a as t};

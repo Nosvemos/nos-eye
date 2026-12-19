@@ -63,6 +63,7 @@ Web UI
 - On a small screen, the menu closes when the logo or the running-scan link is used.
 - The Graph and Entities tabs of a case load again when a running scan adds findings or entities, and when it ends. Before this, only the Findings tab and the counts did.
 - An entity page names the checks that got no answer even when the entity has findings; before this, one finding hid them and the entity read as fully checked. Only a source's newest run counts, not a source that has given a finding since, and each line links to its run.
+- On the Pivot links page, Back and Forward set the type along with the value; before this the type stayed, so the next lookup asked for the wrong kind. A page that stops asking for data no longer keeps the previous answer or error on screen.
 
 ### Live-tested fixes
 

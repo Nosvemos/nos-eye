@@ -20,7 +20,14 @@ export function useApi<T>(path: string | null, every?: number): Loaded<T> {
   const reload = useCallback(() => setTick((n) => n + 1), []);
 
   useEffect(() => {
-    if (path === null) return;
+    if (path === null) {
+      // Nothing is asked for any more: an old answer or error must not stay on screen.
+      setData(undefined);
+      setError(undefined);
+      setLoading(false);
+      last.current = null;
+      return;
+    }
     const controller = new AbortController();
     let timer: number | undefined;
     if (last.current !== path) {
