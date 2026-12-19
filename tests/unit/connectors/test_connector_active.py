@@ -170,6 +170,26 @@ class FlakyLookup(FakeLookup):
             self.errors.pop((name, rdtype), None)
 
 
+def test_subdomain_guess_keeps_what_resolved_when_the_budget_runs_out() -> None:
+    names = {f"{word}.{DOMAIN}" for word in WORDS[1:]} | {WILDCARD}
+    lookup = FakeLookup({(f"{WORDS[0]}.{DOMAIN}", "A"): [ADDRESS]}, missing=names)
+    results = ConnectorHarness(lookup, max_requests=20).run(SubdomainGuessConnector(), domain())
+    assert [result.outcome for result in results] == [Outcome.FOUND, Outcome.SKIPPED]
+    assert [finding.data["host"] for finding in results[0].findings] == [f"{WORDS[0]}.{DOMAIN}"]
+    assert "Not every name was tried" in (results[1].message or "")
+
+
+def test_subdomain_guess_reports_a_host_that_shares_one_wildcard_address() -> None:
+    other = "93.184.216.35"
+    lookup = FakeLookup(
+        {(WILDCARD, "A"): [ADDRESS], (f"api.{DOMAIN}", "A"): [ADDRESS, other]},
+        missing={f"{word}.{DOMAIN}" for word in WORDS if word != "api"},
+    )
+    results = ConnectorHarness(lookup).run(SubdomainGuessConnector(), domain())
+    assert results[0].outcome is Outcome.FOUND
+    assert [finding.data["host"] for finding in results[0].findings] == [f"api.{DOMAIN}"]
+
+
 def test_subdomain_guess_asks_timed_out_names_again() -> None:
     names = {f"{word}.{DOMAIN}" for word in WORDS} | {WILDCARD}
     lookup = FlakyLookup(
@@ -382,6 +402,24 @@ def test_portscan_with_no_open_port_is_not_found() -> None:
     [result] = ConnectorHarness(lookup).run(PortScanConnector(), domain())
     assert result.outcome is Outcome.NOT_FOUND
     assert ADDRESS in (result.message or "")
+
+
+def test_portscan_with_no_answer_at_all_is_unknown_not_not_found() -> None:
+    lookup = FakeLookup({(DOMAIN, "A"): [ADDRESS]})
+    prober = FakeProber({(ADDRESS, port): "filtered" for port in PORTS})
+    [result] = ConnectorHarness(lookup, prober=prober).run(PortScanConnector(), domain())
+    assert result.outcome is Outcome.UNKNOWN
+    assert ADDRESS in (result.message or "")
+
+
+def test_portscan_keeps_the_first_address_when_the_budget_runs_out() -> None:
+    second = "93.184.216.35"
+    lookup = FakeLookup({(DOMAIN, "A"): [ADDRESS, second]})
+    prober = FakeProber({(ADDRESS, 443): "open"})
+    harness = ConnectorHarness(lookup, prober=prober, max_requests=len(PORTS) + 5)
+    results = harness.run(PortScanConnector(), domain())
+    assert [result.outcome for result in results] == [Outcome.FOUND, Outcome.SKIPPED]
+    assert [finding.data["address"] for finding in results[0].findings] == [ADDRESS]
 
 
 def test_portscan_unreachable_address_is_an_error_not_not_found() -> None:

@@ -117,3 +117,13 @@ def test_idna_names_are_skipped() -> None:
     [result] = run(lookup, make_entity(EntityType.DOMAIN, "xn--bcher-kva.example"))
     assert result.outcome is Outcome.SKIPPED
     assert lookup.queries == []
+
+
+def test_a_used_up_request_budget_keeps_what_was_found() -> None:
+    entity = make_entity(EntityType.DOMAIN, "example.com")
+    first = lookalikes("example.com")[0][0]
+    lookup = FakeLookup({(first, "NS"): ["ns1.parking.example."]})
+    results = ConnectorHarness(lookup, max_requests=10).run(LookalikeConnector(), entity)
+    assert [result.outcome for result in results] == [Outcome.FOUND, Outcome.SKIPPED]
+    assert [finding.data["domain"] for finding in results[0].findings] == [first]
+    assert "of" in (results[1].message or "") and "budget" in (results[1].message or "")

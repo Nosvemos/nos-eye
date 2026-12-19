@@ -221,8 +221,10 @@ class ConnectorHarness:
         prober: FakeProber | None = None,
         tls: FakeTls | None = None,
         nuclei: FakeNuclei | None = None,
+        max_requests: int | None = None,
     ) -> None:
         self.api_key = api_key
+        self.max_requests = max_requests
         self.prober = prober or FakeProber()
         self.tls = tls or FakeTls()
         self.nuclei = nuclei or FakeNuclei()
@@ -238,15 +240,23 @@ class ConnectorHarness:
         results = into if into is not None else []
 
         async def main() -> list[Result]:
-            async with Gateway(resolver=self.resolver, clock=self.clock) as gateway:
+            async with Gateway(
+                resolver=self.resolver, clock=self.clock, max_requests=self.max_requests
+            ) as gateway:
                 policy = connector.meta.policy()
                 http = (
                     None
                     if policy is None
                     else gateway.for_source(policy, api_key=self.api_key, audit=self.audit)
                 )
+                # With a budget, lookups and probes count against it, as in a scan.
+                counted = gateway if self.max_requests is not None else None
                 dns = AuditedDns(
-                    self.lookup, source=connector.meta.name, clock=self.clock, audit=self.audit
+                    self.lookup,
+                    source=connector.meta.name,
+                    clock=self.clock,
+                    audit=self.audit,
+                    gateway=counted,
                 )
                 tcp = (
                     AuditedTcp(
@@ -254,6 +264,7 @@ class ConnectorHarness:
                         source=connector.meta.name,
                         clock=self.clock,
                         audit=self.audit,
+                        gateway=counted,
                     )
                     if connector.meta.probes_ports
                     else None

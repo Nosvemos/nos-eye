@@ -270,11 +270,13 @@ class SubdomainGuessConnector:
         wildcard = set(await _resolve(ctx, f"{_random_label()}.{domain}") or [])
         slots = asyncio.Semaphore(DNS_CONCURRENCY)
 
-        async def check(word: str) -> list[IPAddress] | DnsError | None:
+        async def check(word: str) -> list[IPAddress] | GatewayError | None:
             async with slots:
                 try:
                     return await _resolve(ctx, f"{word}.{domain}")
-                except DnsError as error:
+                except GatewayError as error:
+                    # A failed lookup, or the scan's request budget running out. Either
+                    # way the names already answered are kept.
                     return error
 
         answers = await asyncio.gather(*(check(word) for word in WORDS))
@@ -286,14 +288,18 @@ class SubdomainGuessConnector:
         findings: list[NewFinding] = []
         failed = 0
         hidden = 0
+        stopped: GatewayError | None = None
         subject = EntityRef(EntityType.DOMAIN, domain)
         for word, answer in zip(WORDS, answers, strict=True):
             if isinstance(answer, DnsError):
                 failed += 1
                 continue
+            if isinstance(answer, GatewayError):
+                stopped = stopped or answer
+                continue
             if not answer:
                 continue
-            if wildcard and wildcard.intersection(answer):
+            if wildcard and set(answer) <= wildcard:
                 hidden += 1
                 continue
             host = EntityRef.maybe(EntityType.HOST, f"{word}.{domain}")
@@ -323,7 +329,9 @@ class SubdomainGuessConnector:
         )
         if findings:
             yield Result(Outcome.FOUND, tuple(findings), message=note.strip() or None)
-        if failed:
+        if stopped is not None:
+            yield Result(stopped.outcome, message=f"Not every name was tried. {stopped}")
+        elif failed:
             yield Result(
                 Outcome.UNKNOWN,
                 message=f"{failed} of {len(WORDS)} names could not be looked up; they may exist.",
@@ -579,7 +587,9 @@ class PortScanConnector:
             return
         findings: list[NewFinding] = []
         unreachable: list[str] = []
+        silent: list[str] = []
         quiet: list[str] = []
+        stopped: GatewayError | None = None
         for address in public:
             answers = await asyncio.gather(
                 *(tcp.probe(address, port, timeout=PROBE_TIMEOUT) for port in PORTS),
@@ -587,23 +597,43 @@ class PortScanConnector:
             )
             states: dict[int, PortState] = {}
             for port, answer in zip(PORTS, answers, strict=True):
-                if isinstance(answer, BaseException):
+                if isinstance(answer, GatewayError):
+                    stopped = stopped or answer
+                elif isinstance(answer, BaseException):
                     raise answer
-                states[port] = answer
+                else:
+                    states[port] = answer
+            if stopped is not None:
+                # What the earlier addresses showed is kept; this one is incomplete.
+                break
             if all(state == "unreachable" for state in states.values()):
                 unreachable.append(str(address))
                 continue
             open_ports = [port for port, state in states.items() if state == "open"]
-            if not open_ports:
+            if open_ports:
+                findings.append(_open_ports(ctx, entity, address, states, open_ports))
+            elif any(state == "closed" for state in states.values()):
                 quiet.append(str(address))
-                continue
-            findings.append(_open_ports(ctx, entity, address, states, open_ports))
+            else:
+                # Nothing answered at all, so a firewall on either side may be
+                # dropping the probes. That is not the same as "no open port".
+                silent.append(str(address))
         if findings:
             yield Result(Outcome.FOUND, tuple(findings))
-        if unreachable:
+        if stopped is not None:
+            yield Result(stopped.outcome, message=str(stopped))
+        elif unreachable:
             yield Result(
                 Outcome.ERROR,
                 message=f"This machine could not reach {', '.join(unreachable)} at all.",
+            )
+        elif silent:
+            yield Result(
+                Outcome.UNKNOWN,
+                message=(
+                    f"No probe of {len(PORTS)} common ports was answered on"
+                    f" {', '.join(silent)}: a firewall may be dropping them."
+                ),
             )
         elif not findings:
             yield Result(
