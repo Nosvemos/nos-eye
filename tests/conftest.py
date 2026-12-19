@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import typer.rich_utils
 
 import nos_eye.net.tcp
 from nos_eye.connectors.reputation import SpamhausDropConnector
@@ -96,6 +97,18 @@ def _no_network(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch)
         asyncio.proactor_events.BaseProactorEventLoop,
     ):
         monkeypatch.setattr(loop_class, "sock_connect", guard_async(loop_class.sock_connect))
+
+
+@pytest.fixture(autouse=True)
+def _plain_cli_output(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CLI output without terminal colours, as on a developer machine.
+
+    Typer forces a colour terminal when GITHUB_ACTIONS, FORCE_COLOR, or PY_COLORS
+    is set, and the escape codes split option names such as `--version`.
+    """
+    for name in ("GITHUB_ACTIONS", "FORCE_COLOR", "PY_COLORS"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(typer.rich_utils, "FORCE_TERMINAL", None)
 
 
 @pytest.fixture(autouse=True)

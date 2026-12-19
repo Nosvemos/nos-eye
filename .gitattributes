@@ -1,2 +1,25 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# The web UI is built from these files and committed; LF everywhere keeps the
+# build byte-identical on Windows and Linux.
+frontend/**/*.html text eol=lf
+frontend/**/*.css text eol=lf
+frontend/**/*.js text eol=lf
+frontend/**/*.mjs text eol=lf
+frontend/**/*.ts text eol=lf
+frontend/**/*.tsx text eol=lf
+frontend/**/*.json text eol=lf
+frontend/**/*.svg text eol=lf
+frontend/**/*.txt text eol=lf
+src/nos_eye/web/static/**/*.html text eol=lf
+src/nos_eye/web/static/**/*.css text eol=lf
+src/nos_eye/web/static/**/*.js text eol=lf
+src/nos_eye/web/static/**/*.mjs text eol=lf
+src/nos_eye/web/static/**/*.ts text eol=lf
+src/nos_eye/web/static/**/*.tsx text eol=lf
+src/nos_eye/web/static/**/*.json text eol=lf
+src/nos_eye/web/static/**/*.svg text eol=lf
+src/nos_eye/web/static/**/*.txt text eol=lf
+*.woff binary
+*.woff2 binary
