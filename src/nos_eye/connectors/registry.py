@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from nos_eye.connectors.active import ACTIVE_CONNECTORS
 from nos_eye.connectors.asn import AsnConnector
 from nos_eye.connectors.base import Connector
 from nos_eye.connectors.certspotter import CertSpotterConnector
@@ -61,5 +62,6 @@ def builtin_connectors() -> dict[str, Connector]:
         *(cls() for cls in INFRA_CONNECTORS),
         *(cls() for cls in REPUTATION_CONNECTORS),
         *(cls() for cls in THREAT_INTEL_CONNECTORS),
+        *(cls() for cls in ACTIVE_CONNECTORS),
     ]
     return {connector.meta.name: connector for connector in connectors}

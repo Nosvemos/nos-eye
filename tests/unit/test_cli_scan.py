@@ -87,6 +87,8 @@ def test_scan_returns_results_with_source_and_time(db_path: Path, tmp_path: Path
         "hibp-catalog": "not_found",
         # Needs a key and a domain marked authorized; skipped, never not_found.
         "hibp-domain": "skipped",
+        "subdomain-guess": "skipped",
+        "bucket-guess": "skipped",
         "internetdb": "found",
         "rdap": "found",
         "wayback": "found",

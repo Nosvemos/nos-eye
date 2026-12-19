@@ -29,6 +29,7 @@ from nos_eye.net.clock import Clock
 from nos_eye.net.dns import RecordLookup, Resolver
 from nos_eye.net.gateway import Gateway
 from nos_eye.net.redact import redact
+from nos_eye.net.tcp import PortProber
 from nos_eye.normalize import NormalizationError, has_control_characters, normalize
 from nos_eye.store import db
 
@@ -215,6 +216,7 @@ async def scan(
     options: Mapping[str, JsonValue] | None = None,
     on_start: Callable[[Run], None] | None = None,
     sources: SourcePlan | None = None,
+    prober: PortProber | None = None,
 ) -> ScanResult:
     """Scan one target in a case.
 
@@ -270,6 +272,7 @@ async def scan(
         concurrency=concurrency,
         keys=keys,
         sources=sources,
+        prober=prober,
     )
     try:
         async with gateway:

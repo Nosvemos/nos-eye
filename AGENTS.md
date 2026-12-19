@@ -68,7 +68,7 @@ Do not add any of these, not even as a temporary workaround:
 - Probing accounts through login, sign-up, or password-reset forms.
 - Downloading, storing, or searching leaked data such as breach dumps, combo lists, or infostealer logs. The one exception is breach exposure checks for early defense: they go only through an official breach-notification API (Have I Been Pwned), keep only breach or website names, dates, and data types, never passwords, cookies, or other credentials, and the checks of a whole domain run only on a domain marked authorized in the case scope.
 - Collecting home addresses, phone numbers, national IDs, or information about relatives.
-- Port scanning, vulnerability scanning, or login attempts.
+- Vulnerability scanning, exploit payloads, or login attempts. Active checks are limited to the three in section 7 of PLAN.md (subdomain guessing, bucket-name guessing, and a TCP connect check of common ports); they run only on a domain marked authorized in the case scope, send no payload, read no banner, and download no object.
 - Copying code or data from projects licensed under GPL, AGPL, or CC BY-SA.
 
 ## Security

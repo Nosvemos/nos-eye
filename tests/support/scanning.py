@@ -14,10 +14,11 @@ from typing import Any
 
 from fakes import START, FakeClock, FakeResolver
 
-from nos_eye.connectors.base import AuditedDns, Connector, Context, Result
+from nos_eye.connectors.base import AuditedDns, AuditedTcp, Connector, Context, Result
 from nos_eye.models import Entity, EntityType
-from nos_eye.net.dns import NameNotFoundError
+from nos_eye.net.dns import IPAddress, NameNotFoundError
 from nos_eye.net.gateway import Gateway, MemoryAuditSink
+from nos_eye.net.tcp import PortState
 from nos_eye.normalize import normalize
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures" / "sources"
@@ -72,6 +73,8 @@ HOST_IPS = {
     "urlhaus-api.abuse.ch": "104.17.47.5",
     "threatfox-api.abuse.ch": "104.17.47.6",
     "safebrowsing.googleapis.com": "104.17.47.7",
+    "s3.amazonaws.com": "104.17.48.1",
+    "storage.googleapis.com": "104.17.48.2",
 }
 
 
@@ -135,11 +138,30 @@ def source_resolver() -> FakeResolver:
     return FakeResolver({host: [ip] for host, ip in HOST_IPS.items()})
 
 
+class FakeProber:
+    """Port states from a table; every other port is closed. Records each probe."""
+
+    def __init__(self, states: dict[tuple[str, int], PortState] | None = None) -> None:
+        self.states = states or {}
+        self.probes: list[tuple[str, int, float]] = []
+
+    async def probe(self, address: IPAddress, port: int, *, timeout: float) -> PortState:
+        self.probes.append((str(address), port, timeout))
+        return self.states.get((str(address), port), "closed")
+
+
 class ConnectorHarness:
     """Runs one connector on one entity, as the engine would, and keeps the audit."""
 
-    def __init__(self, lookup: FakeLookup | None = None, *, api_key: str | None = None) -> None:
+    def __init__(
+        self,
+        lookup: FakeLookup | None = None,
+        *,
+        api_key: str | None = None,
+        prober: FakeProber | None = None,
+    ) -> None:
         self.api_key = api_key
+        self.prober = prober or FakeProber()
         self.clock = FakeClock()
         self.resolver = source_resolver()
         self.lookup = lookup or FakeLookup()
@@ -162,7 +184,17 @@ class ConnectorHarness:
                 dns = AuditedDns(
                     self.lookup, source=connector.meta.name, clock=self.clock, audit=self.audit
                 )
-                ctx = Context(http=http, dns=dns, clock=self.clock)
+                tcp = (
+                    AuditedTcp(
+                        self.prober,
+                        source=connector.meta.name,
+                        clock=self.clock,
+                        audit=self.audit,
+                    )
+                    if connector.meta.probes_ports
+                    else None
+                )
+                ctx = Context(http=http, dns=dns, clock=self.clock, tcp=tcp)
                 async for result in connector.run(entity, ctx):
                     results.append(result)
                 return results

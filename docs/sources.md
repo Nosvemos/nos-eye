@@ -64,6 +64,9 @@ Rules were first checked on 2026-12-17. Every rule marked `not stated` or change
 | abuse.ch URLhaus | `urlhaus` (opt-in) | 1 request per second | transient (not stated) | forbidden (fair use; commercial use needs a subscription) |
 | abuse.ch ThreatFox | `threatfox` (opt-in) | 1 request per second | transient (not stated) | forbidden (fair use; commercial use needs a subscription) |
 | Google Safe Browsing v4 | `safebrowsing` (opt-in) | 1 request per second | transient (only while the answer's cache time lasts) | forbidden (non-commercial use) |
+| Active: subdomain guessing | `subdomain-guess` (authorized domains) | 20 DNS lookups per second | allowed (own DNS answers) | allowed (no third-party terms) |
+| Active: bucket-name guessing | `bucket-guess` (authorized domains) | 5 requests per second | allowed (bucket existence only) | allowed (anonymous requests to public endpoints) |
+| Active: TCP connect check | `portscan` (authorized, deep) | 10 connections per second | allowed (own hosts) | allowed (no third-party terms) |
 | Brave Search API | `brave` (dorks) | 1 request per second | forbidden, never stored | allowed under the API terms |
 | Mojeek Search API | `mojeek` (dorks) | 1 request per second | only with storage rights (`--save`) | allowed under the API terms |
 
@@ -437,6 +440,38 @@ Where they run: domains get `virustotal`, `otx`, `urlhaus`, `threatfox`, and `sa
 | CrowdSec CTI | No terms page was found (every candidate returned 404). The free community key allows 120 lookups a month. |
 | Shodan host lookups | The help pages say an IP lookup needs at least a paid Membership, and the terms page returned 404. InternetDB already covers free IP lookups. |
 | Google Custom Search JSON API | Closed to new customers and shut down on 2027-01-01. |
+
+## Active checks (authorized domains only)
+
+These checks do not read published data; they guess names and open connections. Each one runs only on a domain, or a host below a domain, marked authorized in the case scope (`nos-eye scope add <case> domain <domain> --authorized`). Anywhere else the engine records them as `skipped` with the reason. Mark a domain authorized only when you own it or have written permission to test it. Written on 2026-12-19; no external service publishes rules for these checks, so the notes below are nos-eye's own limits.
+
+### subdomain-guess
+
+- Looks up about 150 common host names (`www`, `api`, `vpn`, `staging`, ...) under the domain, through the system resolver, at most 20 lookups a second and 10 at a time. The word list was written for nos-eye.
+- An A query comes first; AAAA is asked only when the name exists without an A record. NXDOMAIN means the name does not exist.
+- A random name (`nos-eye-check-<random>`) is looked up first. When it resolves, the zone has a wildcard record, and guessed names that resolve to any of the wildcard addresses are dropped; the result says how many.
+- Each name that resolves is a `guessed_subdomain` finding linked to a new host, which the scan then follows like any other host in scope.
+- A lookup that fails (timeout, SERVFAIL) makes the source `unknown` with the number of names it could not check, never `not_found`. A failed wildcard check is an error, because without it no answer can be trusted.
+
+### bucket-guess
+
+- Bucket names: the domain's first label with 18 suffixes (`""`, `-backup`, `-assets`, `-static`, `-uploads`, `-logs`, `-dev`, `-staging`, `-prod`, `-public`, `-private`, ...), the domain with dashes (`example-com`), the domain itself, and `www.<domain>`. Names that start with `xn--` are left out, since S3 refuses them.
+- Amazon S3: `GET https://s3.amazonaws.com/<bucket>` without credentials and without following redirects. `404 NoSuchBucket` means no bucket; `403` means a private bucket; `301` or `307` means a bucket in another region (the region comes from `x-amz-bucket-region` when S3 sends it); `200` means the bucket lists its contents to anyone.
+- Google Cloud Storage: `GET https://storage.googleapis.com/<bucket>`, read the same way (`401` and `403` are private).
+- Azure Blob Storage: an A lookup of `<account>.blob.core.windows.net` for 9 account names (the label with `storage`, `backup`, `data`, ... appended, letters and digits only). A name that resolves is a storage account; nothing is requested from it.
+- For a public listing nos-eye keeps the number of objects on the first page, at most 10 object names, and whether the listing goes on. It never downloads an object.
+- A bucket name is global: anyone can own `example-backup`. These findings are `weak`, except a Google Cloud Storage bucket named like a domain, which Google creates only for someone who has verified that domain (`likely`).
+- Any other answer is an error. A rate limit (`429` or `503` after the retries) is `blocked`. Buckets found before a failure are kept.
+- The AWS Acceptable Use Policy forbids probing systems without authorization; the requests here are ordinary anonymous requests, but run the check only on names you are entitled to test.
+
+### portscan
+
+- Deep scans only. Resolves the domain or host (A and AAAA), keeps up to 4 public addresses, and opens a TCP connection to 27 common ports on each: 21, 22, 23, 25, 53, 80, 110, 143, 443, 445, 465, 587, 993, 995, 1433, 1521, 2375, 3306, 3389, 5432, 5900, 6379, 8080, 8443, 9200, 11211, 27017.
+- The connection is closed as soon as it opens. Nothing is sent and nothing is read: no banner, no service probe, no login.
+- Private, loopback, link-local, and other non-public addresses are never probed, also when a name resolves to them.
+- Ports are `open` (accepted), `closed` (refused), `filtered` (no answer within 3 seconds), or `unreachable` (this machine has no route, for example IPv6 without IPv6). Each address with an open port is an `open_ports` finding; `exposed` lists the open services that are rarely meant to face the internet (telnet, SMB, databases, RDP, VNC, Docker, Redis, Elasticsearch, Memcached, MongoDB).
+- At most 10 connections a second; each counts against the scan's request budget. An address this machine cannot reach at all makes the source an error, never `not_found`.
+- An address of a CDN or shared host belongs to its provider, not to the domain owner. Check whose address it is (the `rdap` and `asn` findings) before acting on a result.
 
 ## Username sites
 

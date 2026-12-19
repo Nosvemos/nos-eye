@@ -23,7 +23,7 @@ It differs from existing tools in three ways:
 | Generating dorks and running them through official APIs | Scraping Google result pages |
 | Public pages and official APIs | Bypassing CAPTCHAs, logins, or bot protection |
 | | Downloading, storing, or searching leaked databases, combo lists, or stealer logs directly |
-| | Port scanning, vulnerability scanning, login attempts |
+| Active checks of your own domains: subdomain guessing, cloud bucket-name guessing, and a TCP connect check of common ports (authorized domains only) | Vulnerability scanning, exploit payloads, login attempts, full port ranges |
 
 The "Out of scope" column is permanent. The agent must not add these features on its own initiative.
 
@@ -241,6 +241,14 @@ The username checker is the only component that contacts a large set of hosts. I
 | [Gravatar](https://docs.gravatar.com/rest/api-data-specifications/) | Email hash to public profile | 1,000 requests per hour with a key |
 | urlscan.io with a key | Domain scans under the account's own quota | Optional: urlscan works without a key. |
 | Shodan, SecurityTrails, CrowdSec | Domain and IP details | Left out: their terms could not be read on 2026-12-18, and Shodan IP lookups need a paid Membership. |
+
+Active checks. They run only on a domain marked authorized in the case scope; anywhere else they are `skipped` with the reason.
+
+| Source | What it does | Limits |
+|---|---|---|
+| `subdomain-guess` | Looks up about 150 common host names under the domain (A, then AAAA). A random name is asked first; when the zone answers every name, names that resolve only to those wildcard addresses are dropped. | DNS only, 20 lookups a second. |
+| `bucket-guess` | Asks Amazon S3 and Google Cloud Storage, with anonymous requests, whether 21 bucket names built from the domain exist and whether they list their contents, and asks DNS whether 9 Azure storage account names exist. | Keeps at most 10 object names of a public listing; downloads no object. 5 requests a second. |
+| `portscan` (deep scans) | Opens a TCP connection to 27 common ports on up to 4 public addresses of the domain or host, then closes it. | Sends nothing and reads nothing. 10 connections a second, 3 seconds each. Private addresses are never probed. |
 
 ### Search providers
 

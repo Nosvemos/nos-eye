@@ -26,7 +26,9 @@ greynoise (the sources with the smallest quotas) for IP addresses.
 
 A connector marked `needs_authorization` runs only on a domain, or an email
 address whose domain, equals or lies below a domain marked authorized in the
-case scope. Otherwise it is `skipped` with the reason.
+case scope. Otherwise it is `skipped` with the reason. The active checks are
+such connectors: subdomain-guess and bucket-guess for domains, and in a deep
+scan portscan for domains and hosts.
 
 A username, email address, or organization is scanned as the scan target by
 every connector that accepts its type. A deep scan also checks a username that a profile has
@@ -46,6 +48,7 @@ from dataclasses import dataclass, field
 
 from nos_eye.connectors.base import (
     AuditedDns,
+    AuditedTcp,
     Connector,
     Context,
     EntityRef,
@@ -58,6 +61,7 @@ from nos_eye.net.clock import Clock
 from nos_eye.net.dns import RecordLookup
 from nos_eye.net.errors import GatewayError
 from nos_eye.net.gateway import AuditEntry, Gateway, MemoryAuditSink
+from nos_eye.net.tcp import PortProber, TcpProber
 from nos_eye.normalize import NormalizationError, normalize_domain
 from nos_eye.store import db
 
@@ -91,6 +95,9 @@ DOMAIN_SOURCES = (
     "urlhaus",
     "threatfox",
     "safebrowsing",
+    # Active checks: they run only on a domain marked authorized in the case scope.
+    "subdomain-guess",
+    "bucket-guess",
 )
 HOST_SOURCES = ("dns",)
 IP_SOURCES = (
@@ -114,8 +121,17 @@ DEEP_DOMAIN_SOURCES = (
     "robtex",
     "mnemonic",
     "urlscan",
+    "portscan",
 )
-DEEP_HOST_SOURCES = ("dnsextra", "dnsfilter", "safebrowsing", "urlhaus", "threatfox", "otx")
+DEEP_HOST_SOURCES = (
+    "dnsextra",
+    "dnsfilter",
+    "safebrowsing",
+    "urlhaus",
+    "threatfox",
+    "otx",
+    "portscan",
+)
 DEEP_IP_SOURCES = ("isc", "mnemonic", "spamhaus-drop", "virustotal", "greynoise")
 # A deep scan checks a username that a profile has proven on the profile APIs.
 DEEP_USERNAME_SOURCES = PROFILE_SOURCES
@@ -250,8 +266,10 @@ class Engine:
         concurrency: int = DEFAULT_CONCURRENCY,
         keys: Mapping[str, str] | None = None,
         sources: SourcePlan | None = None,
+        prober: PortProber | None = None,
     ) -> None:
         self._db = connection
+        self._prober = prober or TcpProber()
         self._case_id = case_id
         self._run_id = run_id
         self._gateway = gateway
@@ -361,6 +379,18 @@ class Engine:
                 rate=meta.rate,
             ),
             clock=self._clock,
+            tcp=(
+                AuditedTcp(
+                    self._prober,
+                    source=meta.name,
+                    clock=self._clock,
+                    audit=audit,
+                    gateway=self._gateway,
+                    rate=meta.rate,
+                )
+                if meta.probes_ports
+                else None
+            ),
         )
         used = 0
         worst: Outcome | None = None

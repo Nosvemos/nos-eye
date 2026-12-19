@@ -1,8 +1,8 @@
 """The connector contract (PLAN.md, section 6).
 
 A connector turns one entity into findings. It reaches the network only through
-`ctx.http` and `ctx.dns`, never writes to the database, and reports how each
-call ended with a `Result`.
+`ctx.http`, `ctx.dns`, and, for the port check, `ctx.tcp`; it never writes to
+the database, and reports how each call ended with a `Result`.
 """
 
 from __future__ import annotations
@@ -18,8 +18,13 @@ from pydantic import JsonValue
 
 from nos_eye.models import Confidence, Entity, EntityType, Outcome
 from nos_eye.net.clock import Clock
-from nos_eye.net.dns import RecordLookup
-from nos_eye.net.errors import BlockedError, GatewayError, UnexpectedStatusError
+from nos_eye.net.dns import IPAddress, RecordLookup
+from nos_eye.net.errors import (
+    BlockedError,
+    GatewayError,
+    TargetRejectedError,
+    UnexpectedStatusError,
+)
 from nos_eye.net.gateway import (
     DEFAULT_MAX_BYTES,
     DEFAULT_TIMEOUT,
@@ -31,7 +36,9 @@ from nos_eye.net.gateway import (
     SourcePolicy,
     Storage,
 )
+from nos_eye.net.guard import is_public_ip
 from nos_eye.net.limiter import Rate
+from nos_eye.net.tcp import PortProber, PortState
 from nos_eye.normalize import NormalizationError, normalize
 
 # "not_stated": the operator's own pages were checked and give no rule.
@@ -61,10 +68,14 @@ class ConnectorMeta:
     # A keyed source that joins a scan only when its key is set. Without the key
     # it is left out of the plan, instead of adding a `skipped` result to every scan.
     opt_in: bool = False
+    # Gets `ctx.tcp` for TCP connect probes. Such a source must need authorization.
+    probes_ports: bool = False
 
     def __post_init__(self) -> None:
         if self.opt_in and not (self.key_required and self.api_key_env):
             raise ValueError("Only a source that needs a key can be opt-in.")
+        if self.probes_ports and not self.needs_authorization:
+            raise ValueError("A source that probes ports must need authorization.")
 
     def policy(self) -> SourcePolicy | None:
         """The gateway policy for this source, or None if it makes no HTTP requests."""
@@ -200,19 +211,92 @@ class AuditedDns:
             )
 
 
+class AuditedTcp:
+    """`ctx.tcp`: TCP connect probes that leave an audit entry like HTTP calls do.
+
+    Only public addresses are probed. With a gateway, each probe counts against
+    the scan's request budget and waits for the source's rate limit.
+    """
+
+    def __init__(
+        self,
+        prober: PortProber,
+        *,
+        source: str,
+        clock: Clock,
+        audit: AuditSink,
+        gateway: Gateway | None = None,
+        rate: Rate | None = None,
+    ) -> None:
+        self._prober = prober
+        self._source = source
+        self._clock = clock
+        self._audit = audit
+        self._gateway = gateway
+        self._rate = rate
+
+    async def probe(self, address: IPAddress, port: int, *, timeout: float) -> PortState:
+        """Try one TCP connection. Raises TargetRejectedError for a non-public address.
+
+        The audit log keeps the address; the port is in the source's finding.
+        """
+        host = str(address)
+        if not is_public_ip(address) or not 0 < port < 65536:
+            error = TargetRejectedError(
+                f"{host} port {port} is not a public address and port.", host=host
+            )
+            self._record(host, error.outcome, self._clock.monotonic())
+            raise error
+        started = self._clock.monotonic()
+        outcome: Outcome | None = None
+        try:
+            if self._gateway is not None:
+                self._gateway.take_request(str(address))
+                if self._rate is not None:
+                    await self._gateway.limiter(self._source, "tcp", self._rate).acquire()
+                started = self._clock.monotonic()
+            return await self._prober.probe(address, port, timeout=timeout)
+        except GatewayError as error:
+            outcome = error.outcome
+            raise
+        finally:
+            self._record(host, outcome, started)
+
+    def _record(self, host: str, outcome: Outcome | None, started: float) -> None:
+        self._audit.record(
+            AuditEntry(
+                source=self._source,
+                host=host,
+                status=None,
+                outcome=outcome,
+                duration_ms=max(0, round((self._clock.monotonic() - started) * 1000)),
+                at=self._clock.now(),
+            )
+        )
+
+
 @dataclass
 class Context:
-    """What a connector receives. `http` is None for sources without HTTP hosts."""
+    """What a connector receives. `http` is None for sources without HTTP hosts.
+
+    `tcp` is set only for sources that probe ports.
+    """
 
     http: SourceHttp | None
     dns: AuditedDns
     clock: Clock
     logger: logging.Logger = field(default_factory=lambda: logging.getLogger("nos_eye.connectors"))
+    tcp: AuditedTcp | None = None
 
     def require_http(self) -> SourceHttp:
         if self.http is None:
             raise RuntimeError("This connector has no HTTP hosts.")
         return self.http
+
+    def require_tcp(self) -> AuditedTcp:
+        if self.tcp is None:
+            raise RuntimeError("This connector has no port prober.")
+        return self.tcp
 
 
 class Connector(Protocol):

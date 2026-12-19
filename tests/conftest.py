@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 
+import nos_eye.net.tcp
 from nos_eye.connectors.reputation import SpamhausDropConnector
 
 
@@ -36,6 +37,16 @@ def _check_address(address: object) -> None:
     # Unix socket paths are local; only (host, port, ...) tuples can leave the machine.
     if isinstance(address, tuple) and address and not _is_loopback(address[0]):
         raise RealNetworkAccessError(f"Unit tests must not connect to {address[0]!r}.")
+
+
+@pytest.fixture(autouse=True)
+def _refused_ports(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every TCP probe of the port check is refused, so no scan test opens a connection."""
+
+    async def refuse(host: str, port: int) -> Any:
+        raise ConnectionRefusedError(f"{host}:{port}")
+
+    monkeypatch.setattr(nos_eye.net.tcp, "_open", refuse)
 
 
 @pytest.fixture(autouse=True)

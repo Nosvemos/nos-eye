@@ -14,7 +14,15 @@ from typing import Any
 import pytest
 import respx
 from fakes import FakeClock
-from scanning import FakeLookup, scan_lookup, scan_routes, source_resolver
+from scanning import (
+    TARGET_IP,
+    FakeLookup,
+    FakeProber,
+    pinned,
+    scan_lookup,
+    scan_routes,
+    source_resolver,
+)
 
 from nos_eye import service
 from nos_eye.connectors.base import (
@@ -421,6 +429,71 @@ def test_authorization_gated_source_runs_on_an_authorized_domain(
     gated = NeedsAuthorization()
     scan(connection, case_id, connectors={"hibp-domain": gated})
     assert gated.runs == ["example.com"]
+
+
+def active_scan(
+    connection: sqlite3.Connection, case_id: int, prober: FakeProber, *, deep: bool
+) -> service.ScanResult:
+    with respx.mock(assert_all_called=False) as mock:
+        scan_routes(mock)
+        for host in ("s3.amazonaws.com", "storage.googleapis.com"):
+            mock.get(scheme="https", host=pinned(host)).respond(
+                404, content=b"<Error><Code>NoSuchBucket</Code></Error>"
+            )
+        return asyncio.run(
+            service.scan(
+                connection,
+                case_id=case_id,
+                kind=EntityType.DOMAIN,
+                value="example.com",
+                resolver=source_resolver(),
+                lookup=scan_lookup(),
+                clock=FakeClock(),
+                connectors=builtin_connectors(),
+                limits=ScanLimits(),
+                sources=SourcePlan.of(deep=deep),
+                prober=prober,
+            )
+        )
+
+
+ACTIVE = {"subdomain-guess", "bucket-guess", "portscan"}
+
+
+def test_active_checks_are_skipped_without_authorization(
+    connection: sqlite3.Connection, case_id: int
+) -> None:
+    prober = FakeProber()
+    result = active_scan(connection, case_id, prober, deep=True)
+    skipped = {m.source for m in result.stats.messages if m.outcome is Outcome.SKIPPED}
+    assert skipped >= ACTIVE
+    assert prober.probes == []
+    calls = db.list_run_source_calls(connection, result.run.id)
+    assert all(call.outcome is Outcome.SKIPPED for call in calls if call.source in ACTIVE)
+
+
+def test_active_checks_run_on_an_authorized_domain(
+    connection: sqlite3.Connection, case_id: int
+) -> None:
+    service.add_scope(connection, case_id, EntityType.DOMAIN, "example.com", authorized=True)
+    prober = FakeProber({(TARGET_IP, 443): "open"})
+    result = active_scan(connection, case_id, prober, deep=True)
+    findings = db.list_run_findings(connection, result.run.id)
+    guessed = {f.data["host"] for f in findings if f.kind == "guessed_subdomain"}
+    assert guessed == {"www.example.com", "mail.example.com"}
+    ports = [f for f in findings if f.kind == "open_ports"]
+    assert ports
+    assert all(f.data["open"] == [{"port": 443, "service": "https"}] for f in ports)
+    assert {address for address, _, _ in prober.probes} == {TARGET_IP}
+    calls = {call.source for call in db.list_run_source_calls(connection, result.run.id)}
+    assert "bucket-guess" in calls
+
+
+def test_standard_scan_does_not_probe_ports(connection: sqlite3.Connection, case_id: int) -> None:
+    service.add_scope(connection, case_id, EntityType.DOMAIN, "example.com", authorized=True)
+    prober = FakeProber()
+    active_scan(connection, case_id, prober, deep=False)
+    assert prober.probes == []
 
 
 @pytest.mark.parametrize(
