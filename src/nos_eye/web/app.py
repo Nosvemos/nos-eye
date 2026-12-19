@@ -38,6 +38,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 from pydantic import JsonValue
 
@@ -195,7 +196,9 @@ async def read_json(request: Request, state: WebState) -> dict[str, Any]:
     """A JSON object from the app, after the CSRF checks."""
     if not _same_origin(request, state):
         raise CsrfError("The request came from another site.")
-    if not hmac.compare_digest(request.headers.get(CSRF_HEADER, ""), state.token):
+    # Compared as bytes: a header may hold characters a text comparison refuses.
+    sent = request.headers.get(CSRF_HEADER, "").encode("utf-8")
+    if not hmac.compare_digest(sent, state.token.encode("utf-8")):
         raise CsrfError("The session token is missing or wrong. Reload the page and try again.")
     media = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if media != "application/json":
@@ -233,7 +236,7 @@ def _int(data: Mapping[str, Any], name: str, default: int, low: int, high: int) 
         raise service.InputError(f"{name} must be a whole number.")
     try:
         value = int(raw)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise service.InputError(f"{name} must be a whole number.") from None
     if not low <= value <= high:
         raise service.InputError(f"{name} must be between {low} and {high}.")
@@ -261,7 +264,7 @@ def plan_scan(
     """
     entity_type = SCAN_KINDS.get(kind)
     if entity_type is None:
-        raise service.InputError("Choose domain, IP address, username, or email.")
+        raise service.InputError(f"Choose one of: {', '.join(SCAN_KINDS)}.")
     if not value.strip():
         raise service.InputError("Enter a value to scan.")
     options: dict[str, JsonValue] = {"started_from": "web"}
@@ -592,6 +595,9 @@ def create_app(
                 response = problem(404, "No such case", str(exc))
             except (service.InputError, NormalizationError, ValueError) as exc:
                 response = problem(400, "Check the input", str(exc))
+            except OverflowError:
+                # A number no row can have, such as an ID beyond what SQLite stores.
+                response = problem(404, "Not found", "There is no such record.")
             except ScanBusyError as exc:
                 response = problem(
                     409,
@@ -609,6 +615,15 @@ def create_app(
         for name, value in SECURITY_HEADERS.items():
             response.headers.setdefault(name, value)
         return response
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(_: Request, exc: RequestValidationError) -> JSONResponse:
+        """A path or query value of the wrong type, in the shape the app shows."""
+        errors = exc.errors()
+        if any(error.get("loc", ("",))[0] == "path" for error in errors):
+            return problem(404, "Not found", "There is no such page or record.")
+        names = sorted({str(error.get("loc", ("", "value"))[-1]) for error in errors})
+        return problem(400, "Check the input", f"Not a valid value: {', '.join(names)}.")
 
     # --- Reading -----------------------------------------------------------------------
 

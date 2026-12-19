@@ -874,3 +874,84 @@ def test_expired_cases_are_purged_only_when_confirmed(client: TestClient, db_pat
     assert purged.json() == {"deleted": [{"id": old, "name": "Old"}], "expired_findings": 0}
     ids = [item["id"] for item in client.get("/api/dashboard").json()["cases"]]
     assert ids == [kept]
+
+
+# --- Requests that must fail cleanly --------------------------------------------------
+
+
+def test_a_run_left_running_by_a_dead_process_is_closed_at_start(db_path: Path) -> None:
+    with closing(db.open_database(db_path)) as connection, db.transaction(connection):
+        case = service.create_case(connection, name="Killed", purpose="test", now=datetime.now(UTC))
+        run = db.insert_run(
+            connection,
+            case.id,
+            started_at=datetime.now(UTC),
+            options={"kind": "domain", "target": "example.com"},
+        )
+    application = web.create_app(db_path, port=PORT, environment=environment)
+    with TestClient(application, base_url=BASE) as test_client:
+        progress = test_client.get(f"/api/cases/{case.id}/runs/{run.id}").json()
+    assert progress["running"] is False
+    assert progress["run"]["status"] == "interrupted"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/cases/99999999999999999999",
+        "/api/cases/1/runs/99999999999999999999",
+        "/api/cases/1/entities/99999999999999999999",
+        "/api/cases/abc",
+        "/api/cases/1/runs/NaN",
+    ],
+)
+def test_an_id_that_cannot_exist_is_not_found(client: TestClient, path: str) -> None:
+    new_case(client)
+    response = client.get(path)
+    assert response.status_code == 404, response.text
+    assert set(response.json()) >= {"error", "message"}
+
+
+def test_a_bad_query_number_is_an_input_error_the_app_can_show(client: TestClient) -> None:
+    response = client.get("/api/sources?days=abc")
+    assert response.status_code == 400, response.text
+    assert set(response.json()) >= {"error", "message"}
+    huge = client.get("/api/search?q=abc&case=99999999999999999999")
+    assert huge.status_code in (400, 404), huge.text
+    assert set(huge.json()) >= {"error", "message"}
+
+
+def test_a_number_too_large_to_be_a_limit_is_an_input_error(client: TestClient) -> None:
+    case_id = new_case(client)
+    body = '{"kind": "domain", "value": "example.com", "depth": 1e999}'
+    response = client.post(
+        f"/api/cases/{case_id}/scans",
+        content=body,
+        headers={
+            "Origin": BASE,
+            "Content-Type": "application/json",
+            "X-CSRF-Token": token(client),
+        },
+    )
+    assert response.status_code == 400, response.text
+    assert "whole number" in response.json()["message"]
+
+
+def test_a_token_with_other_characters_is_refused_not_an_error(client: TestClient) -> None:
+    response = client.post(
+        "/api/cases",
+        content="{}",
+        headers={
+            "Origin": BASE,
+            "Content-Type": "application/json",
+            "X-CSRF-Token": b"caf\xe9",
+        },
+    )
+    assert response.status_code == 403, response.text
+
+
+def test_an_unknown_scan_kind_names_every_kind(client: TestClient) -> None:
+    case_id = new_case(client)
+    response = send(client, f"/api/cases/{case_id}/scans", {"kind": "phone", "value": "x"})
+    assert response.status_code == 400
+    assert "organization" in response.json()["message"]
