@@ -389,7 +389,12 @@ def scan_environment() -> ScanEnvironment:
     )
 
 
-MaxRequests = Annotated[int, typer.Option(help="Send at most this many HTTP requests.", min=0)]
+MaxRequests = Annotated[
+    int,
+    typer.Option(
+        help="Send at most this many requests: HTTP requests, DNS lookups, and probes.", min=0
+    ),
+]
 ReportOut = Annotated[
     Path | None,
     typer.Option("--out", help="Write the JSON report to this file.", dir_okay=False),
@@ -459,8 +464,8 @@ DeepOption = Annotated[
 DepthOption = Annotated[
     int | None,
     typer.Option(
-        help=f"How many steps to follow from the target. [default: {DEFAULT_DEPTH}, "
-        f"{DEEP_DEPTH} with --deep]",
+        help=f"How many steps to follow from the target. Default: {DEFAULT_DEPTH}, "
+        f"or {DEEP_DEPTH} with --deep.",
         min=0,
         max=MAX_DEPTH,
         show_default=False,
@@ -469,8 +474,8 @@ DepthOption = Annotated[
 MaxEntitiesOption = Annotated[
     int | None,
     typer.Option(
-        help=f"Stop recording new entities after this many. [default: {DEFAULT_MAX_ENTITIES}, "
-        f"{DEEP_MAX_ENTITIES} with --deep]",
+        help=f"Stop recording new entities after this many. Default: {DEFAULT_MAX_ENTITIES}, "
+        f"or {DEEP_MAX_ENTITIES} with --deep.",
         min=1,
         show_default=False,
     ),
@@ -478,8 +483,8 @@ MaxEntitiesOption = Annotated[
 NetworkMaxRequests = Annotated[
     int | None,
     typer.Option(
-        help=f"Send at most this many HTTP requests. [default: {DEFAULT_MAX_REQUESTS}, "
-        f"{DEEP_MAX_REQUESTS} with --deep]",
+        help="Send at most this many requests: HTTP requests, DNS lookups, and probes. "
+        f"Default: {DEFAULT_MAX_REQUESTS}, or {DEEP_MAX_REQUESTS} with --deep.",
         min=0,
         show_default=False,
     ),

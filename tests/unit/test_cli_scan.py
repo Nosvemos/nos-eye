@@ -223,3 +223,14 @@ def test_explicit_limits_win_over_deep_defaults(db_path: Path) -> None:
     with sqlite3.connect(db_path) as raw:
         options = json.loads(raw.execute("SELECT options_json FROM runs").fetchone()[0])
     assert options["depth"] == 1
+
+
+@pytest.mark.parametrize("command", ["domain", "ip"])
+def test_help_states_the_default_limits(command: str) -> None:
+    result = runner.invoke(cli.app, ["scan", command, "--help"], env={"COLUMNS": "200"})
+    assert result.exit_code == 0, result.output
+    text = " ".join(result.output.split())
+    assert "Default: 2, or 3 with --deep." in text
+    assert "Default: 500, or 2000 with --deep." in text
+    assert "Default: 1000, or 3000 with --deep." in text
+    assert "HTTP requests, DNS lookups, and probes" in text
