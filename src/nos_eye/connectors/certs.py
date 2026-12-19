@@ -49,7 +49,9 @@ def parse_time(value: object) -> datetime | None:
 
 
 def certificate_confidence(not_after: datetime | None, now: datetime) -> tuple[Confidence, str]:
-    if not_after is not None and not_after > now:
+    if not_after is None:
+        return Confidence.WEAK, "Certificate without a readable expiry date; it may have expired"
+    if not_after > now:
         return Confidence.LIKELY, "Certificate in a Certificate Transparency log and still valid"
     return Confidence.WEAK, "Certificate has expired; its names may no longer be in use"
 

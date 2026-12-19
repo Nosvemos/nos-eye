@@ -204,8 +204,31 @@ def test_tls_check_without_https_is_not_found() -> None:
     [("no_answer", Outcome.UNKNOWN), ("refused", Outcome.UNKNOWN), ("unreachable", Outcome.ERROR)],
 )
 def test_tls_check_failures_are_never_not_found(state: str, outcome: Outcome) -> None:
-    result, _ = run_tls(tls_answers(default=TlsAnswer(state)))  # type: ignore[arg-type]
+    answers = {(ADDRESS, None, True): TlsAnswer(state)}  # type: ignore[arg-type]
+    result, _ = run_tls(answers)
     assert result.outcome is outcome
+
+
+def test_tls_check_reports_a_server_that_speaks_only_old_versions() -> None:
+    answers = {
+        (ADDRESS, "TLSv1.0", False): TlsAnswer("accepted", "TLSv1"),
+        (ADDRESS, "TLSv1.1", False): TlsAnswer("accepted", "TLSv1.1"),
+    }
+    result, _ = run_tls(answers)
+    assert result.outcome is Outcome.FOUND
+    [finding] = result.findings
+    assert finding.data["protocols"] == {
+        "TLSv1.0": True,
+        "TLSv1.1": True,
+        "TLSv1.2": False,
+        "TLSv1.3": False,
+    }
+    assert finding.data["trusted"] is None and finding.data["certificate"] is None
+    assert finding.data["issues"][:3] == [
+        "handshake with default settings refused",
+        "TLS 1.0 accepted",
+        "TLS 1.1 accepted",
+    ]
 
 
 def test_tls_check_reads_a_malformed_certificate_without_failing() -> None:

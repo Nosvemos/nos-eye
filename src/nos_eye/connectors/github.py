@@ -29,7 +29,7 @@ from nos_eye.connectors.base import (
     username_of,
 )
 from nos_eye.models import Confidence, Entity, EntityType, Outcome
-from nos_eye.net.errors import BlockedError, MalformedResponseError
+from nos_eye.net.errors import BlockedError, GatewayError, MalformedResponseError
 from nos_eye.net.gateway import SourceHttp
 from nos_eye.net.limiter import Rate
 from nos_eye.profile.model import (
@@ -112,7 +112,13 @@ class GitHubConnector(Connector):
             links=(Link("has_account", account),),
         )
         yield Result(Outcome.FOUND, (account_finding,))
-        social = await self._social_accounts(http, login, headers)
+        refused: GatewayError | None = None
+        try:
+            social = await self._social_accounts(http, login, headers)
+        except GatewayError as error:
+            # The second call can hit the rate limit. The profile from the first
+            # answer is still reported, then the failure of this call.
+            social, refused = [], error
         profile = _profile(body, url, social)
         yield Result(
             Outcome.FOUND,
@@ -126,11 +132,13 @@ class GitHubConnector(Connector):
                 ),
             ),
         )
+        if refused is not None:
+            raise refused
 
     async def _social_accounts(
         self, http: SourceHttp, login: str, headers: dict[str, str]
     ) -> list[str]:
-        """The social account URLs on the profile. A failure here ends the run with its outcome."""
+        """The social account URLs on the profile. A failure is raised for the caller to report."""
         response = await http.get(f"https://{HOST}/users/{login}/social_accounts", headers=headers)
         if response.status == 404:
             return []

@@ -107,7 +107,9 @@ class TlsCheckConnector:
             address, TLS_PORT, server_name=domain, version=None, verify=True, timeout=TLS_TIMEOUT
         )
         ended = _ended(first, domain, address)
-        if ended is not None:
+        # A server that refuses the default handshake may still speak only the old
+        # versions, which is exactly what this check is for: ask for each version.
+        if ended is not None and first.state != "refused":
             yield ended
             return
         protocols: dict[str, JsonValue] = {}
@@ -127,6 +129,9 @@ class TlsCheckConnector:
                 if answer.state == "refused"
                 else None
             )
+        if ended is not None and not any(value is True for value in protocols.values()):
+            yield ended
+            return
         now = ctx.clock.now()
         certificate = _certificate(first.certificate, now) if first.certificate else None
         issues: list[JsonValue] = [
@@ -134,6 +139,8 @@ class TlsCheckConnector:
             for version in ("TLSv1.0", "TLSv1.1")
             if protocols[version] is True
         ]
+        if first.state == "refused":
+            issues.insert(0, "handshake with default settings refused")
         if protocols["TLSv1.3"] is False:
             issues.append("TLS 1.3 not supported")
         if first.state == "untrusted":
@@ -154,7 +161,8 @@ class TlsCheckConnector:
                         "port": TLS_PORT,
                         "negotiated": first.version,
                         "protocols": protocols,
-                        "trusted": first.state == "accepted",
+                        # Not known when no verified handshake could be made.
+                        "trusted": None if first.state == "refused" else first.state == "accepted",
                         "verify_error": first.verify_error,
                         "certificate": certificate,
                         "issues": issues,

@@ -761,6 +761,11 @@ TOR_FIELDS = (
 )
 
 
+def _items(value: object) -> list[object]:
+    """A JSON list as it is; a missing or null field as an empty one."""
+    return value if isinstance(value, list) else []
+
+
 def _address_of(text: str) -> str | None:
     """The address part of an Onionoo `or_addresses` entry such as `[2001:db8::1]:443`."""
     value = text.strip()
@@ -805,14 +810,14 @@ class TorConnector(Connector):
         for relay in relays:
             if not isinstance(relay, dict):
                 raise _malformed("Onionoo", self.HOST)
-            listed = [*relay.get("or_addresses", []), *relay.get("exit_addresses", [])]
+            listed = [*_items(relay.get("or_addresses")), *_items(relay.get("exit_addresses"))]
             addresses = {_address_of(item) for item in listed if isinstance(item, str)}
             if address not in addresses:
                 continue
-            flags = [flag for flag in relay.get("flags", []) if isinstance(flag, str)]
+            flags = [flag for flag in _items(relay.get("flags")) if isinstance(flag, str)]
             exits = {
                 _address_of(item)
-                for item in relay.get("exit_addresses", [])
+                for item in _items(relay.get("exit_addresses"))
                 if isinstance(item, str)
             }
             fingerprint = relay.get("fingerprint")
