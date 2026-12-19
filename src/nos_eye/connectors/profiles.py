@@ -367,7 +367,9 @@ class DevToConnector(ProfileApiConnector):
     )
 
     def request(self, username: str) -> tuple[str, Mapping[str, str]]:
-        return f"https://dev.to/api/users/{username}", {}
+        # Forem reads the path segment as a numeric id. A name is looked up only
+        # through the literal "by_username" with the name in the query.
+        return "https://dev.to/api/users/by_username", {"url": username}
 
     def parse(self, body: object, username: str) -> Profile | None:
         data = _obj(body)

@@ -245,7 +245,7 @@ Docker Hub was considered and left out: `/v2/users/<name>/` is not in the [offic
 
 ### DEV (Forem API)
 
-- Endpoint: `GET https://dev.to/api/users/<name>`; the [Forem v1 specification](https://developers.forem.com/api/v1) says the id may be the username. No key.
+- Endpoint: `GET https://dev.to/api/users/by_username?url=<name>`. The [Forem v1 specification](https://developers.forem.com/api/v1) says the id may be the username, but the [Forem controller](https://github.com/forem/forem/blob/main/app/controllers/concerns/api/users_controller.rb) (read on 2026-12-20) looks a name up only through the literal `by_username` with the name in `url`; any other value is read as a numeric id. No key.
 - Missing: only 200 is documented; a 404 is read as missing (`unverified`).
 - The GitHub and Twitter usernames on the profile are leads.
 - Rate limit: none documented for this endpoint. nos-eye sends one request per second.
