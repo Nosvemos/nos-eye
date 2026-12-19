@@ -66,6 +66,7 @@ Web UI
 - On the Pivot links page, Back and Forward set the type along with the value; before this the type stayed, so the next lookup asked for the wrong kind. A page that stops asking for data no longer keeps the previous answer or error on screen.
 - A request that declares a body over the 64 KiB limit is refused before the body is read, and a body with no declared length is read only up to the limit.
 - The dashboard, the entity list, and the entity page count a finding that several scans saw once, as the case page and the report do; before this, a second scan of the same target doubled their numbers. The entity page shows such a finding once, with how many scans saw it and when the first did.
+- The license notice of the web UI (`/LICENSES.txt`) covers the whole dependency tree of the bundle, 86 packages, not only the 14 that `package.json` names.
 
 ### Live-tested fixes
 
