@@ -61,6 +61,7 @@ Web UI
 - The license list of the web UI builds in a folder whose path has a space.
 - When the server stops answering, every page says so and the sidebar no longer shows the last known scan as still running. A page whose refresh fails, for example because its case was deleted in another tab, says that it is out of date.
 - On a small screen, the menu closes when the logo or the running-scan link is used.
+- The Graph and Entities tabs of a case load again when a running scan adds findings or entities, and when it ends. Before this, only the Findings tab and the counts did.
 
 ### Live-tested fixes
 

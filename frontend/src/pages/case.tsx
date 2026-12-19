@@ -1,6 +1,6 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { Download, ExternalLink, GitCompareArrows, Radar, TextSearch, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { DataTable } from "@/components/data-table";
@@ -396,8 +396,24 @@ function FindingsTab({ report }: { report: CaseDetail }) {
   );
 }
 
-function EntitiesTab({ caseId }: { caseId: number }) {
+/** Load the tab's data again when `stamp` changes: the page above polled and got something new. */
+function useReloadOn(stamp: string, reload: () => void) {
+  const seen = useRef(stamp);
+  useEffect(() => {
+    if (seen.current === stamp) return;
+    seen.current = stamp;
+    reload();
+  }, [stamp, reload]);
+}
+
+/** Changes when a scan adds findings or entities, and when it ends. */
+function dataStamp(report: CaseDetail): string {
+  return `${report.summary.findings}:${report.summary.entities}:${report.running_run ?? ""}`;
+}
+
+function EntitiesTab({ caseId, stamp }: { caseId: number; stamp: string }) {
   const { data, error, reload } = useApi<{ entities: (Entity & { findings: number })[] }>(`/api/cases/${caseId}/entities`);
+  useReloadOn(stamp, reload);
   const columns = useMemo<ColumnDef<Entity & { findings: number }, unknown>[]>(
     () => [
       {
@@ -427,7 +443,7 @@ function EntitiesTab({ caseId }: { caseId: number }) {
     ],
     [caseId],
   );
-  if (error) return <ErrorState error={error} retry={reload} />;
+  if (error && !data) return <ErrorState error={error} retry={reload} />;
   if (!data) return <Loading rows={3} />;
   return (
     <DataTable
@@ -803,9 +819,20 @@ function RunsTab({ report, reload }: { report: CaseDetail; reload: () => void })
   );
 }
 
-function GraphTab({ caseId, findings, onStarted }: { caseId: number; findings: number; onStarted: () => void }) {
+function GraphTab({
+  caseId,
+  findings,
+  stamp,
+  onStarted,
+}: {
+  caseId: number;
+  findings: number;
+  stamp: string;
+  onStarted: () => void;
+}) {
   const { data, error, reload } = useApi<GraphData>(`/api/cases/${caseId}/graph`);
-  if (error) return <ErrorState error={error} retry={reload} />;
+  useReloadOn(stamp, reload);
+  if (error && !data) return <ErrorState error={error} retry={reload} />;
   if (!data) return <Loading rows={2} />;
   if (data.nodes.length === 0) {
     return (
@@ -967,13 +994,13 @@ function CaseView({
           </TabsList>
         </div>
         <TabsContent value="graph">
-          <GraphTab caseId={c.id} findings={report.summary.findings} onStarted={reload} />
+          <GraphTab caseId={c.id} findings={report.summary.findings} stamp={dataStamp(report)} onStarted={reload} />
         </TabsContent>
         <TabsContent value="findings">
           <FindingsTab report={report} />
         </TabsContent>
         <TabsContent value="entities">
-          <EntitiesTab caseId={c.id} />
+          <EntitiesTab caseId={c.id} stamp={dataStamp(report)} />
         </TabsContent>
         <TabsContent value="links">
           <LinksTab report={report} />
