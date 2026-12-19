@@ -1089,6 +1089,10 @@ def create_app(
             raise ScanBusyError(*busy)
         env = provider.meta.api_key_env
 
+        def on_start(run: Any) -> None:
+            # The run the other pages link to while the searches are being sent.
+            state.running = (case_id, run.id)
+
         async def job() -> service.DorkRun:
             conn = db.connect(state.db_path)
             try:
@@ -1105,6 +1109,7 @@ def create_app(
                     max_requests=max_requests,
                     categories=categories,
                     save=save,
+                    on_start=on_start,
                 )
             finally:
                 conn.close()

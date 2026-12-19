@@ -434,11 +434,13 @@ async def run_dorks_api(
     max_requests: int,
     categories: Sequence[str] | None = None,
     save: bool = False,
+    on_start: Callable[[Run], None] | None = None,
 ) -> DorkRun:
     """Run dorks through a search API.
 
     Source calls are recorded without URLs. Results are written to the case
     only when `save` is set and the provider's terms allow storing them.
+    ``on_start`` is called with the new run before any search is sent.
     """
     if save and not provider.results_storable:
         raise InputError(f"{provider.meta.name} results may not be stored: {provider.storage_note}")
@@ -465,6 +467,8 @@ async def run_dorks_api(
             status=RunStatus.RUNNING,
             summary=_owner(),
         )
+    if on_start is not None:
+        on_start(run)
     gateway = Gateway(resolver=resolver, clock=clock, max_requests=max_requests)
     try:
         async with gateway:

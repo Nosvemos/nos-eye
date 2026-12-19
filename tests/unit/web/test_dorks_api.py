@@ -16,6 +16,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 import respx
 from fakes import FakeClock
@@ -249,6 +250,26 @@ def test_brave_results_are_shown_but_never_kept(client: TestClient, db_path: Pat
     assert json.loads(answer["files"]["json"])["results_withheld"]
     assert SECRET_URL not in database_text(db_path)
     assert SECRET_TITLE not in database_text(db_path)
+
+
+def test_a_running_search_names_its_run(client: TestClient) -> None:
+    # Other pages link to the run that is busy, so it must be a run that exists.
+    case_id = new_case(client)
+    seen: list[tuple[int, int] | None] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        seen.append(client.app.state.web.running)  # type: ignore[attr-defined]
+        return httpx.Response(200, json={"web": {"results": []}})
+
+    with respx.mock(assert_all_called=False) as mock:
+        mock.get(scheme="https", host=pinned("api.search.brave.com")).mock(side_effect=answer)
+        result = send(
+            client,
+            f"/api/cases/{case_id}/dorks",
+            {"kind": "domain", "value": "example.com", "mode": "api", "categories": ["mentions"]},
+        ).json()
+    assert seen and all(busy == (case_id, result["run"]) for busy in seen)
+    assert client.get("/api/session").json()["busy"] is None
 
 
 def test_brave_save_is_refused(client: TestClient) -> None:
