@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronRight, ChevronsDownUp, ChevronsUpDown } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 
@@ -6,10 +6,11 @@ import { PageHeader } from "@/components/layout";
 import { ConfidenceMark, SeverityMark, TypeSwatch } from "@/components/marks";
 import { PivotList } from "@/components/pivot-list";
 import { Empty, ErrorState, Loading } from "@/components/states";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { EntityDetail } from "@/lib/api";
 import { ago, count, day, kindName, middle, typeName, when } from "@/lib/format";
-import { findingSeverity, findingSummary } from "@/lib/summary";
+import { findingSeverity, findingSummary, type Severity } from "@/lib/summary";
 import { useApi } from "@/lib/use-api";
 import { EvidenceLink, KindSelect, kindCounts } from "@/pages/case";
 
@@ -85,6 +86,148 @@ function DataList({ data }: { data: Record<string, unknown> }) {
         </div>
       ))}
     </dl>
+  );
+}
+
+type FindingItem = EntityDetail["findings"][number];
+
+const SEVERITY_RANK: Record<Severity, number> = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
+const CONFIDENCE_RANK: Record<string, number> = { confirmed: 0, likely: 1, weak: 2 };
+const CONFIDENCE_ORDER = ["confirmed", "likely", "weak"] as const;
+
+function severityRank(finding: FindingItem): number {
+  const severity = findingSeverity(finding.data);
+  return severity ? SEVERITY_RANK[severity] : 5;
+}
+
+/** Findings of one kind together, in the order the kinds first appear; the most severe and surest first. */
+function groupByKind(findings: FindingItem[]): { kind: string; findings: FindingItem[] }[] {
+  const groups = new Map<string, FindingItem[]>();
+  for (const finding of findings) groups.set(finding.kind, [...(groups.get(finding.kind) ?? []), finding]);
+  return [...groups.entries()].map(([kind, members]) => ({
+    kind,
+    findings: [...members].sort(
+      (a, b) =>
+        severityRank(a) - severityRank(b) ||
+        (CONFIDENCE_RANK[a.confidence] ?? 3) - (CONFIDENCE_RANK[b.confidence] ?? 3),
+    ),
+  }));
+}
+
+/** Findings this many or fewer start open; more start as one line each. */
+const OPEN_UP_TO = 6;
+
+function FindingGroups({ findings, caseId }: { findings: FindingItem[]; caseId: number }) {
+  const [open, setOpen] = useState(findings.length <= OPEN_UP_TO);
+  // Remounting the rows applies "expand all" and "collapse all" to rows the reader toggled.
+  const [version, setVersion] = useState(0);
+  const groups = groupByKind(findings);
+  return (
+    <div className="grid gap-3">
+      {findings.length > 1 ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+          <span>
+            {count(groups.length, "kind")}, grouped
+          </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setOpen(!open);
+              setVersion((v) => v + 1);
+            }}
+          >
+            {open ? <ChevronsDownUp aria-hidden /> : <ChevronsUpDown aria-hidden />}
+            {open ? "Collapse all" : "Expand all"}
+          </Button>
+        </div>
+      ) : null}
+      {groups.map((group) => {
+        const worst = group.findings.map((finding) => findingSeverity(finding.data)).find(Boolean) ?? null;
+        const levels = CONFIDENCE_ORDER.map(
+          (level) => [level, group.findings.filter((finding) => finding.confidence === level).length] as const,
+        ).filter(([, n]) => n > 0);
+        return (
+          <section
+            key={group.kind}
+            className="rounded-lg border bg-card text-card-foreground"
+            aria-labelledby={`kind-${group.kind}`}
+          >
+            <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-2.5">
+              <h3 id={`kind-${group.kind}`} className="text-sm font-bold">
+                {kindName(group.kind)}
+              </h3>
+              <span className="rounded-sm bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">
+                {group.findings.length}
+              </span>
+              {worst ? <SeverityMark value={worst} /> : null}
+              <span className="ml-auto flex flex-wrap items-center gap-3">
+                {levels.map(([level, n]) => (
+                  <span key={level} className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                    <ConfidenceMark value={level} showLabel={false} />
+                    <span className="tabular-nums">{n}</span>
+                    <span>{level}</span>
+                  </span>
+                ))}
+              </span>
+            </header>
+            <ul className="divide-y">
+              {group.findings.map((finding) => (
+                <FindingRow key={`${finding.id}:${version}`} finding={finding} caseId={caseId} open={open} />
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+function FindingRow({ finding, caseId, open }: { finding: FindingItem; caseId: number; open: boolean }) {
+  const severity = findingSeverity(finding.data);
+  return (
+    <li>
+      <details open={open} className="group">
+        <summary className="flex cursor-pointer list-none items-start gap-2.5 px-4 py-2.5 hover:bg-accent/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+          <ChevronRight
+            aria-hidden
+            className="mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90 motion-reduce:transition-none"
+          />
+          <span className="grid min-w-0 flex-1 gap-0.5">
+            <span className="text-sm [overflow-wrap:anywhere]">{findingSummary(finding.kind, finding.data)}</span>
+            <span className="text-xs text-muted-foreground">
+              from {finding.source}, <span title={when(finding.fetched_at)}>{ago(finding.fetched_at)}</span>
+            </span>
+          </span>
+          <span className="flex shrink-0 items-center gap-2 pt-0.5">
+            {severity ? <SeverityMark value={severity} /> : null}
+            <ConfidenceMark value={finding.confidence} />
+          </span>
+        </summary>
+        <div className="grid gap-3 pr-4 pb-4 pl-[2.375rem]">
+          <p className="text-sm text-muted-foreground">
+            {/[.!?]$/.test(finding.confidence_reason.trim())
+              ? finding.confidence_reason.trim()
+              : `${finding.confidence_reason.trim()}.`}
+            {finding.run_id ? (
+              <>
+                {" "}
+                Found in{" "}
+                <Link className="underline hover:text-foreground" to={`/cases/${caseId}/runs/${finding.run_id}`}>
+                  run {finding.run_id}
+                </Link>
+                .
+              </>
+            ) : null}
+          </p>
+          <DataList data={finding.data} />
+          <p className="text-sm">
+            <span className="text-muted-foreground">Evidence: </span>
+            <EvidenceLink url={finding.evidence_url} />
+          </p>
+        </div>
+      </details>
+    </li>
   );
 }
 
@@ -184,44 +327,7 @@ export function EntityPage() {
               </Empty>
             )
           ) : (
-            <ul className="grid gap-3">
-              {findings.map((finding) => (
-                <li key={finding.id}>
-                  <Card>
-                    <CardHeader>
-                      <div className="grid gap-0.5">
-                        <CardTitle className="flex flex-wrap items-center gap-2">
-                          {kindName(finding.kind)}
-                          {findingSeverity(finding.data) ? <SeverityMark value={findingSeverity(finding.data)!} /> : null}
-                        </CardTitle>
-                        <p className="text-sm [overflow-wrap:anywhere]">{findingSummary(finding.kind, finding.data)}</p>
-                        <CardDescription>
-                          from {finding.source}, fetched <span title={when(finding.fetched_at)}>{ago(finding.fetched_at)}</span>
-                          {finding.run_id ? (
-                            <>
-                              {" "}
-                              in{" "}
-                              <Link className="underline hover:text-foreground" to={`/cases/${id}/runs/${finding.run_id}`}>
-                                run {finding.run_id}
-                              </Link>
-                            </>
-                          ) : null}
-                        </CardDescription>
-                      </div>
-                      <ConfidenceMark value={finding.confidence} />
-                    </CardHeader>
-                    <CardContent className="grid gap-3">
-                      <p className="text-sm text-muted-foreground">{finding.confidence_reason}</p>
-                      <DataList data={finding.data} />
-                      <p className="text-sm">
-                        <span className="text-muted-foreground">Evidence: </span>
-                        <EvidenceLink url={finding.evidence_url} />
-                      </p>
-                    </CardContent>
-                  </Card>
-                </li>
-              ))}
-            </ul>
+            <FindingGroups key={`${entityId}:${kind}`} findings={findings} caseId={id} />
           )}
         </section>
         <div className="grid content-start gap-4">
