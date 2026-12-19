@@ -118,6 +118,12 @@ def _isolated_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _no_env_file(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Never let a test read API keys from a developer's own `.env` file."""
+    monkeypatch.setenv("NOS_EYE_ENV_FILE", "")
+
+
+@pytest.fixture(autouse=True)
 def _forget_drop_lists() -> Iterator[None]:
     """The Spamhaus DROP files are kept per process; no test sees another test's file."""
     SpamhausDropConnector.forget()

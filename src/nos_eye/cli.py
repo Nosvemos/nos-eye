@@ -24,7 +24,13 @@ from rich.table import Table
 from rich.text import Text
 
 from nos_eye import __version__, browse, changes, service, sources
-from nos_eye.config import DB_ENV_VAR, default_db_path
+from nos_eye.config import (
+    DB_ENV_VAR,
+    DEFAULT_ENV_FILE,
+    ENV_FILE_VAR,
+    default_db_path,
+    load_env_file,
+)
 from nos_eye.connectors.base import Connector
 from nos_eye.connectors.email import syntax_problems
 from nos_eye.connectors.registry import builtin_connectors
@@ -139,6 +145,32 @@ def _report_expired_cases(path: Path) -> None:
         )
 
 
+def key_names() -> frozenset[str]:
+    """Every environment variable a source or search API reads its key from."""
+    metas = [c.meta for c in builtin_connectors().values()]
+    names = {meta.api_key_env for meta in metas}
+    names |= {p.meta.api_key_env for p in builtin_providers().values()}
+    return frozenset(name for name in names if name)
+
+
+def _load_api_keys() -> None:
+    """Read API keys from the env file, for the keys the environment does not set.
+
+    The file is `.env` in the current directory, or the one NOS_EYE_ENV_FILE
+    names. An empty NOS_EYE_ENV_FILE means no file is read.
+    """
+    named = os.environ.get(ENV_FILE_VAR)
+    if named is not None and not named.strip():
+        return
+    path = Path(named) if named is not None else Path(DEFAULT_ENV_FILE)
+    if named is None and not path.is_file():
+        return
+    try:
+        load_env_file(path, key_names(), os.environ)
+    except OSError as exc:
+        _fail(f"cannot read the env file {path}: {exc}")
+
+
 def _print_version(value: bool) -> None:
     if value:
         typer.echo(f"nos-eye {__version__}")
@@ -170,6 +202,7 @@ def root(
     """Evidence-based OSINT tool."""
     path = db_path if db_path is not None else default_db_path()
     ctx.obj = State(db_path=path)
+    _load_api_keys()
     if ctx.invoked_subcommand != "purge":
         _report_expired_cases(path)
 
