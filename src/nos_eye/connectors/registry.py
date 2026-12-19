@@ -33,6 +33,7 @@ from nos_eye.connectors.ptr import PtrConnector
 from nos_eye.connectors.rdap import RdapConnector
 from nos_eye.connectors.reputation import REPUTATION_CONNECTORS
 from nos_eye.connectors.threatintel import THREAT_INTEL_CONNECTORS
+from nos_eye.connectors.vuln import VULN_CONNECTORS
 from nos_eye.connectors.wayback import WaybackConnector
 
 
@@ -69,5 +70,6 @@ def builtin_connectors() -> dict[str, Connector]:
         *(cls() for cls in REPUTATION_CONNECTORS),
         *(cls() for cls in THREAT_INTEL_CONNECTORS),
         *(cls() for cls in ACTIVE_CONNECTORS),
+        *(cls() for cls in VULN_CONNECTORS),
     ]
     return {connector.meta.name: connector for connector in connectors}

@@ -14,11 +14,21 @@ from typing import Any
 
 from fakes import START, FakeClock, FakeResolver
 
-from nos_eye.connectors.base import AuditedDns, AuditedTcp, Connector, Context, Result
+from nos_eye.connectors.base import (
+    AuditedDns,
+    AuditedNuclei,
+    AuditedTcp,
+    AuditedTls,
+    Connector,
+    Context,
+    Result,
+)
 from nos_eye.models import Entity, EntityType
 from nos_eye.net.dns import IPAddress, NameNotFoundError
 from nos_eye.net.gateway import Gateway, MemoryAuditSink
+from nos_eye.net.nuclei import NucleiMissingError, NucleiRun
 from nos_eye.net.tcp import PortState
+from nos_eye.net.tls import TlsAnswer, TlsVersion
 from nos_eye.normalize import normalize
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures" / "sources"
@@ -76,6 +86,11 @@ HOST_IPS = {
     "s3.amazonaws.com": "104.17.48.1",
     "storage.googleapis.com": "104.17.48.2",
     "registry.npmjs.org": "104.17.49.1",
+    "leakix.net": "104.17.50.1",
+    # The scan target itself, for the checks that fetch it on an authorized domain.
+    "example.com": "93.184.216.34",
+    "www.example.com": "93.184.216.34",
+    "mail.example.com": "93.184.216.34",
 }
 
 
@@ -151,6 +166,48 @@ class FakeProber:
         return self.states.get((str(address), port), "closed")
 
 
+class FakeTls:
+    """Handshake answers by (address, version, verify); anything else is refused.
+
+    The key's version is None for a handshake with the default versions.
+    """
+
+    def __init__(
+        self, answers: dict[tuple[str, TlsVersion | None, bool], TlsAnswer] | None = None
+    ) -> None:
+        self.answers = answers or {}
+        self.handshakes: list[tuple[str, int, str, TlsVersion | None, bool]] = []
+
+    async def handshake(
+        self,
+        address: IPAddress,
+        port: int,
+        *,
+        server_name: str,
+        version: TlsVersion | None,
+        verify: bool,
+        timeout: float,
+    ) -> TlsAnswer:
+        self.handshakes.append((str(address), port, server_name, version, verify))
+        return self.answers.get((str(address), version, verify), TlsAnswer("refused"))
+
+
+class FakeNuclei:
+    """A nuclei run from a canned answer; by default nuclei is not installed."""
+
+    def __init__(self, run: NucleiRun | BaseException | None = None) -> None:
+        self.answer = run
+        self.targets: list[tuple[str, float]] = []
+
+    async def run(self, target: str, *, timeout: float) -> NucleiRun:
+        self.targets.append((target, timeout))
+        if self.answer is None:
+            raise NucleiMissingError("nuclei is not installed.")
+        if isinstance(self.answer, BaseException):
+            raise self.answer
+        return self.answer
+
+
 class ConnectorHarness:
     """Runs one connector on one entity, as the engine would, and keeps the audit."""
 
@@ -160,9 +217,13 @@ class ConnectorHarness:
         *,
         api_key: str | None = None,
         prober: FakeProber | None = None,
+        tls: FakeTls | None = None,
+        nuclei: FakeNuclei | None = None,
     ) -> None:
         self.api_key = api_key
         self.prober = prober or FakeProber()
+        self.tls = tls or FakeTls()
+        self.nuclei = nuclei or FakeNuclei()
         self.clock = FakeClock()
         self.resolver = source_resolver()
         self.lookup = lookup or FakeLookup()
@@ -195,7 +256,18 @@ class ConnectorHarness:
                     if connector.meta.probes_ports
                     else None
                 )
-                ctx = Context(http=http, dns=dns, clock=self.clock, tcp=tcp)
+                meta = connector.meta
+                tls = (
+                    AuditedTls(self.tls, source=meta.name, clock=self.clock, audit=self.audit)
+                    if meta.checks_tls
+                    else None
+                )
+                nuclei = (
+                    AuditedNuclei(self.nuclei, source=meta.name, clock=self.clock, audit=self.audit)
+                    if meta.runs_nuclei
+                    else None
+                )
+                ctx = Context(http=http, dns=dns, clock=self.clock, tcp=tcp, tls=tls, nuclei=nuclei)
                 async for result in connector.run(entity, ctx):
                     results.append(result)
                 return results
@@ -307,4 +379,8 @@ def scan_routes(mock: Any, *, crtsh: dict[str, Any] | Exception | None = None) -
     )
     get(scheme="https", host=pinned("index.commoncrawl.org"), path="/cc-index").respond(
         content=b'{"url": "https://www.example.com/start", "timestamp": "20261201000000"}'
+    )
+    # The home page, fetched by the WAF check only on an authorized domain.
+    get(scheme="https", host=TARGET_IP, path="/").respond(
+        200, headers={"server": "cloudflare", "cf-ray": "8f00000000000000-AMS"}
     )

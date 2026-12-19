@@ -71,6 +71,10 @@ Rules were first checked on 2026-12-17. Every rule marked `not stated` or change
 | Active: subdomain guessing | `subdomain-guess` (authorized domains) | 20 DNS lookups per second | allowed (own DNS answers) | allowed (no third-party terms) |
 | Active: bucket-name guessing | `bucket-guess` (authorized domains) | 5 requests per second | allowed (bucket existence only) | allowed (anonymous requests to public endpoints) |
 | Active: TCP connect check | `portscan` (authorized, deep) | 10 connections per second | allowed (own hosts) | allowed (no third-party terms) |
+| Vulnerability: TLS check | `tls-check` (authorized) | 5 handshakes per second | allowed (own hosts) | allowed (no third-party terms) |
+| Vulnerability: WAF detection | `waf` (authorized) | 1 request per second | allowed (header names and products only) | allowed (no third-party terms) |
+| Vulnerability: nuclei detection scan | `nuclei` (authorized, deep; needs nuclei installed) | 10 requests per second inside nuclei | allowed (template matches only) | allowed (nuclei is MIT; templates are MIT) |
+| LeakIX API | `leakix` (opt-in, authorized) | 1 request per second | transient (no redistribution) | forbidden (no commercial use without a written agreement) |
 | Brave Search API | `brave` (dorks) | 1 request per second | forbidden, never stored | allowed under the API terms |
 | Mojeek Search API | `mojeek` (dorks) | 1 request per second | only with storage rights (`--save`) | allowed under the API terms |
 
@@ -507,6 +511,40 @@ These checks do not read published data; they guess names and open connections. 
 - Ports are `open` (accepted), `closed` (refused), `filtered` (no answer within 3 seconds), or `unreachable` (this machine has no route, for example IPv6 without IPv6). Each address with an open port is an `open_ports` finding; `exposed` lists the open services that are rarely meant to face the internet (telnet, SMB, databases, RDP, VNC, Docker, Redis, Elasticsearch, Memcached, MongoDB).
 - At most 10 connections a second; each counts against the scan's request budget. An address this machine cannot reach at all makes the source an error, never `not_found`.
 - An address of a CDN or shared host belongs to its provider, not to the domain owner. Check whose address it is (the `rdap` and `asn` findings) before acting on a result.
+
+### tls-check
+
+- Resolves the domain or host (A, then AAAA) and uses its first public address. Port 443 only.
+- One handshake with default settings and full verification (system trust store, host name match) gives the negotiated version and the certificate: subject common name, issuer, number of DNS names, expiry, and days left. A verification failure keeps the reason (for example, a self-signed or expired certificate) and marks the result untrusted.
+- Then one handshake for each of TLS 1.0, 1.1, 1.2, and 1.3, without verification, to see which versions the server accepts. `true` means accepted, `false` means the server refused it, `null` means no answer. This machine's OpenSSL must still allow TLS 1.0 and 1.1 at security level 0 for those two to be meaningful; when it does not, the server looks like it refused them.
+- Only the handshake happens: no HTTP request, nothing is read after it. Non-public addresses are never contacted.
+- `issues` lists TLS 1.0 or 1.1 accepted, TLS 1.3 not supported, an untrusted certificate, and a certificate that expires within 30 days or has expired.
+- Port 443 closed is `not_found`. No answer, or a refused handshake with default settings, is `unknown`; an address this machine cannot reach is an error.
+
+### waf
+
+- One `GET https://<domain>/`, without following redirects, with nos-eye's normal User-Agent. Any status counts: a block page is itself an answer. No query string, no attack-like path, no payload.
+- Products are named from response header names, a few header values (`server`, `via`, `x-cdn`), and cookie names: Cloudflare, Akamai, Amazon CloudFront, AWS Elastic Load Balancing, Fastly, Imperva, Sucuri, F5 BIG-IP, Azure Front Door, Google Cloud Load Balancing, Barracuda, DDoS-Guard, Vercel, and Netlify. The signatures were written for nos-eye from the vendors' documented header and cookie names.
+- Kept: the URL, the status code, and for each product its name, its role (`waf`, `cdn`, `cdn_waf`, `load_balancer`, `hosting`), and the names of the headers and cookies that matched. Never header values, cookie values, or the body.
+- The findings are `likely`: any server can send such headers. A WAF that adds no header is not detected, so `not_found` means no known signature, not that no WAF is there.
+
+### nuclei
+
+- Deep scans only. Runs the nuclei scanner (https://github.com/projectdiscovery/nuclei, MIT) if it is installed: on the `PATH`, or named by `NOS_EYE_NUCLEI`. Otherwise the source is `skipped` with install instructions. nuclei is a separate program, not a Python dependency. Install it from the project's releases, then run `nuclei -update-templates` once to get the templates (https://github.com/projectdiscovery/nuclei-templates, MIT).
+- The domain must resolve to a public address. nuclei runs with `-restrict-local-network-access`, so it does not follow a redirect or a DNS answer into a private network.
+- Templates: only `http/exposures/`, `http/misconfiguration/`, `http/technologies/`, `http/takeovers/`, `ssl/`, and `dns/`; protocol types `http`, `ssl`, and `dns`. CVE templates are not used.
+- Excluded tags, even inside those folders: `intrusive`, `fuzz`, `dast`, `dos`, `bruteforce`, `brute-force`, `default-login`, `rce`, `sqli`, `xss`, `lfi`, `ssrf`, `oast`, and `headless`. Interactsh (OAST callbacks) is off, and so are update checks.
+- At most 10 requests per second, 5 templates at a time, 10 seconds per request, and 15 minutes in all. The User-Agent is nos-eye's.
+- Kept for each match: template id, name, severity, matched URL, type, matcher name, up to 10 tags, and up to 3 reference URLs. Requests, responses, and extracted values are never read into nos-eye (`-omit-raw`, and the parser keeps only the fields above). At most 200 matches, ordered by severity.
+- A non-zero exit is an error with nuclei's last error line; output that is not nuclei results is `unknown`, never `not_found`. Matches are `likely`: templates can report false positives.
+
+### leakix
+
+- `GET https://leakix.net/domain/<domain>` with the `api-key` header (https://docs.leakix.net/docs/api/domain/). Needs `LEAKIX_API_KEY` (a free account) and runs only on an authorized domain.
+- Rate: the API asks for about 1 request per second and answers `429` with `x-limited-for` beyond that; the terms set 60 requests a minute per address. `204` means nothing indexed.
+- Terms (https://leakix.net/terms-and-conditions, read 2026-12-19): use the data only to find and fix vulnerabilities; no commercial use without a written agreement; no redistribution; personal data only within those purposes. So results are `transient` and commercial use is `forbidden`.
+- Kept from each service or leak event: host, address, port, protocol, time, the LeakIX plugin that found it, the software name and version, and for leaks the type, severity, stage, and dataset size (rows, files, bytes, collections). Never the event summary, HTTP headers, location, or the credentials field: those can hold the leaked data itself.
+- Two findings: `leakix_leaks` and `leakix_services`, at most 100 events each, leaks ordered by severity. They are `likely`: an event shows what LeakIX saw at that time, and it may have been fixed since.
 
 ## Username sites
 

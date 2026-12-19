@@ -1,8 +1,9 @@
 """The connector contract (PLAN.md, section 6).
 
 A connector turns one entity into findings. It reaches the network only through
-`ctx.http`, `ctx.dns`, and, for the port check, `ctx.tcp`; it never writes to
-the database, and reports how each call ended with a `Result`.
+`ctx.http`, `ctx.dns`, and, for the active checks on authorized domains,
+`ctx.tcp`, `ctx.tls`, and `ctx.nuclei`; it never writes to the database, and
+reports how each call ended with a `Result`.
 """
 
 from __future__ import annotations
@@ -38,7 +39,9 @@ from nos_eye.net.gateway import (
 )
 from nos_eye.net.guard import is_public_ip
 from nos_eye.net.limiter import Rate
+from nos_eye.net.nuclei import NucleiRun, NucleiRunner
 from nos_eye.net.tcp import PortProber, PortState
+from nos_eye.net.tls import TlsAnswer, TlsProber, TlsVersion
 from nos_eye.normalize import NormalizationError, normalize
 
 # "not_stated": the operator's own pages were checked and give no rule.
@@ -70,16 +73,24 @@ class ConnectorMeta:
     opt_in: bool = False
     # Gets `ctx.tcp` for TCP connect probes. Such a source must need authorization.
     probes_ports: bool = False
+    # Gets `ctx.tls` for TLS handshakes. Such a source must need authorization.
+    checks_tls: bool = False
+    # Gets `ctx.nuclei` to run the nuclei scanner. Such a source must need authorization.
+    runs_nuclei: bool = False
+    # Fetches the scan target itself over HTTP, naming it on each call with
+    # `extra_hosts`. Such a source must need authorization.
+    fetches_target: bool = False
 
     def __post_init__(self) -> None:
         if self.opt_in and not (self.key_required and self.api_key_env):
             raise ValueError("Only a source that needs a key can be opt-in.")
-        if self.probes_ports and not self.needs_authorization:
-            raise ValueError("A source that probes ports must need authorization.")
+        active = self.probes_ports or self.checks_tls or self.runs_nuclei or self.fetches_target
+        if active and not self.needs_authorization:
+            raise ValueError("A source that contacts the target itself must need authorization.")
 
     def policy(self) -> SourcePolicy | None:
         """The gateway policy for this source, or None if it makes no HTTP requests."""
-        if not self.hosts:
+        if not self.hosts and not self.fetches_target:
             return None
         return SourcePolicy(
             name=self.name,
@@ -88,6 +99,7 @@ class ConnectorMeta:
             rate=self.rate,
             timeout=self.timeout,
             max_bytes=self.max_bytes,
+            per_call_hosts=self.fetches_target,
         )
 
 
@@ -275,11 +287,127 @@ class AuditedTcp:
         )
 
 
+class AuditedTls:
+    """`ctx.tls`: TLS handshakes that leave an audit entry like HTTP calls do.
+
+    Only public addresses are contacted. With a gateway, each handshake counts
+    against the scan's request budget and waits for the source's rate limit.
+    """
+
+    def __init__(
+        self,
+        prober: TlsProber,
+        *,
+        source: str,
+        clock: Clock,
+        audit: AuditSink,
+        gateway: Gateway | None = None,
+        rate: Rate | None = None,
+    ) -> None:
+        self._prober = prober
+        self._source = source
+        self._clock = clock
+        self._audit = audit
+        self._gateway = gateway
+        self._rate = rate
+
+    async def handshake(
+        self,
+        address: IPAddress,
+        port: int,
+        *,
+        server_name: str,
+        version: TlsVersion | None,
+        verify: bool,
+        timeout: float,
+    ) -> TlsAnswer:
+        """One handshake. Raises TargetRejectedError for a non-public address."""
+        host = str(address)
+        started = self._clock.monotonic()
+        outcome: Outcome | None = None
+        try:
+            if not is_public_ip(address) or not 0 < port < 65536:
+                raise TargetRejectedError(
+                    f"{host} port {port} is not a public address and port.", host=host
+                )
+            if self._gateway is not None:
+                self._gateway.take_request(host)
+                if self._rate is not None:
+                    await self._gateway.limiter(self._source, "tls", self._rate).acquire()
+                started = self._clock.monotonic()
+            return await self._prober.handshake(
+                address,
+                port,
+                server_name=server_name,
+                version=version,
+                verify=verify,
+                timeout=timeout,
+            )
+        except GatewayError as error:
+            outcome = error.outcome
+            raise
+        finally:
+            _record(self._audit, self._clock, self._source, host, outcome, started)
+
+
+class AuditedNuclei:
+    """`ctx.nuclei`: one nuclei run per target, with an audit entry for the target."""
+
+    def __init__(
+        self,
+        runner: NucleiRunner,
+        *,
+        source: str,
+        clock: Clock,
+        audit: AuditSink,
+        gateway: Gateway | None = None,
+    ) -> None:
+        self._runner = runner
+        self._source = source
+        self._clock = clock
+        self._audit = audit
+        self._gateway = gateway
+
+    async def run(self, target: str, *, timeout: float) -> NucleiRun:
+        """Scan a domain. Raises NucleiMissingError or TimeoutError from the runner."""
+        started = self._clock.monotonic()
+        outcome: Outcome | None = None
+        try:
+            if self._gateway is not None:
+                self._gateway.take_request(target)
+            return await self._runner.run(target, timeout=timeout)
+        except GatewayError as error:
+            outcome = error.outcome
+            raise
+        finally:
+            _record(self._audit, self._clock, self._source, target, outcome, started)
+
+
+def _record(
+    audit: AuditSink,
+    clock: Clock,
+    source: str,
+    host: str,
+    outcome: Outcome | None,
+    started: float,
+) -> None:
+    audit.record(
+        AuditEntry(
+            source=source,
+            host=host,
+            status=None,
+            outcome=outcome,
+            duration_ms=max(0, round((clock.monotonic() - started) * 1000)),
+            at=clock.now(),
+        )
+    )
+
+
 @dataclass
 class Context:
     """What a connector receives. `http` is None for sources without HTTP hosts.
 
-    `tcp` is set only for sources that probe ports.
+    `tcp`, `tls`, and `nuclei` are set only for the sources that use them.
     """
 
     http: SourceHttp | None
@@ -287,6 +415,8 @@ class Context:
     clock: Clock
     logger: logging.Logger = field(default_factory=lambda: logging.getLogger("nos_eye.connectors"))
     tcp: AuditedTcp | None = None
+    tls: AuditedTls | None = None
+    nuclei: AuditedNuclei | None = None
 
     def require_http(self) -> SourceHttp:
         if self.http is None:
@@ -297,6 +427,16 @@ class Context:
         if self.tcp is None:
             raise RuntimeError("This connector has no port prober.")
         return self.tcp
+
+    def require_tls(self) -> AuditedTls:
+        if self.tls is None:
+            raise RuntimeError("This connector has no TLS prober.")
+        return self.tls
+
+    def require_nuclei(self) -> AuditedNuclei:
+        if self.nuclei is None:
+            raise RuntimeError("This connector has no nuclei runner.")
+        return self.nuclei
 
 
 class Connector(Protocol):

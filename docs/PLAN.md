@@ -23,7 +23,7 @@ It differs from existing tools in three ways:
 | Generating dorks and running them through official APIs | Scraping Google result pages |
 | Public pages and official APIs | Bypassing CAPTCHAs, logins, or bot protection |
 | | Downloading, storing, or searching leaked databases, combo lists, or stealer logs directly |
-| Active checks of your own domains: subdomain guessing, cloud bucket-name guessing, and a TCP connect check of common ports (authorized domains only) | Vulnerability scanning, exploit payloads, login attempts, full port ranges |
+| Active and vulnerability checks of your own domains: subdomain guessing, cloud bucket-name guessing, a TCP connect check of common ports, a TLS check, WAF detection, a nuclei detection scan, and LeakIX (authorized domains only) | Exploit payloads, fuzzing, denial of service, login attempts, full port ranges |
 
 The "Out of scope" column is permanent. The agent must not add these features on its own initiative.
 
@@ -250,6 +250,10 @@ Active checks. They run only on a domain marked authorized in the case scope; an
 | `subdomain-guess` | Looks up about 150 common host names under the domain (A, then AAAA). A random name is asked first; when the zone answers every name, names that resolve only to those wildcard addresses are dropped. | DNS only, 20 lookups a second. |
 | `bucket-guess` | Asks Amazon S3 and Google Cloud Storage, with anonymous requests, whether 21 bucket names built from the domain exist and whether they list their contents, and asks DNS whether 9 Azure storage account names exist. | Keeps at most 10 object names of a public listing; downloads no object. 5 requests a second. |
 | `portscan` (deep scans) | Opens a TCP connection to 27 common ports on up to 4 public addresses of the domain or host, then closes it. | Sends nothing and reads nothing. 10 connections a second, 3 seconds each. Private addresses are never probed. |
+| `tls-check` | Completes TLS handshakes with the domain on port 443: which of TLS 1.0 to 1.3 it accepts, whether its certificate is trusted and matches the name, and when it expires. | Handshakes only; no HTTP request. Public addresses only. |
+| `waf` | Sends one GET request for the domain's home page and names the WAF or CDN in front of it from response headers and cookie names. | No attack-like request to provoke a block. Keeps header names and the product, not the body or cookie values. |
+| `nuclei` (deep scans) | Runs the nuclei scanner, if it is installed, with detection templates only: exposures, misconfigurations, technologies, takeovers, TLS, and DNS. | Excludes intrusive, fuzz, dos, bruteforce, default-login, rce, sqli, xss, lfi, and ssrf templates and OAST callbacks; blocks private networks; 10 requests a second. Keeps template id, name, severity, and the matched URL, never the response or extracted values. Skipped when nuclei is not installed. |
+| `leakix` (opt-in key) | Asks LeakIX what it has indexed for the domain: exposed services and leak events. | Needs `LEAKIX_API_KEY`. Keeps host, port, protocol, software, plugin, and leak type and severity, never the event summary or credentials. Non-commercial use. |
 
 ### Search providers
 

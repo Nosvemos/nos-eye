@@ -17,7 +17,9 @@ from fakes import FakeClock
 from scanning import (
     TARGET_IP,
     FakeLookup,
+    FakeNuclei,
     FakeProber,
+    FakeTls,
     pinned,
     scan_lookup,
     scan_routes,
@@ -39,6 +41,7 @@ from nos_eye.connectors.registry import builtin_connectors
 from nos_eye.engine import ScanLimits, SourcePlan, authorized, in_scope
 from nos_eye.models import Confidence, Entity, EntityType, Outcome, ScopeEntry
 from nos_eye.net.limiter import Rate
+from nos_eye.net.tls import TlsAnswer
 from nos_eye.store import db
 
 
@@ -432,7 +435,13 @@ def test_authorization_gated_source_runs_on_an_authorized_domain(
 
 
 def active_scan(
-    connection: sqlite3.Connection, case_id: int, prober: FakeProber, *, deep: bool
+    connection: sqlite3.Connection,
+    case_id: int,
+    prober: FakeProber,
+    *,
+    deep: bool,
+    tls: FakeTls | None = None,
+    nuclei: FakeNuclei | None = None,
 ) -> service.ScanResult:
     with respx.mock(assert_all_called=False) as mock:
         scan_routes(mock)
@@ -453,21 +462,27 @@ def active_scan(
                 limits=ScanLimits(),
                 sources=SourcePlan.of(deep=deep),
                 prober=prober,
+                tls=tls or FakeTls(),
+                nuclei=nuclei or FakeNuclei(),
             )
         )
 
 
-ACTIVE = {"subdomain-guess", "bucket-guess", "portscan"}
+ACTIVE = {"subdomain-guess", "bucket-guess", "portscan", "tls-check", "waf", "nuclei"}
 
 
 def test_active_checks_are_skipped_without_authorization(
     connection: sqlite3.Connection, case_id: int
 ) -> None:
     prober = FakeProber()
-    result = active_scan(connection, case_id, prober, deep=True)
+    tls = FakeTls()
+    nuclei = FakeNuclei()
+    result = active_scan(connection, case_id, prober, deep=True, tls=tls, nuclei=nuclei)
     skipped = {m.source for m in result.stats.messages if m.outcome is Outcome.SKIPPED}
     assert skipped >= ACTIVE
     assert prober.probes == []
+    assert tls.handshakes == []
+    assert nuclei.targets == []
     calls = db.list_run_source_calls(connection, result.run.id)
     assert all(call.outcome is Outcome.SKIPPED for call in calls if call.source in ACTIVE)
 
@@ -477,7 +492,9 @@ def test_active_checks_run_on_an_authorized_domain(
 ) -> None:
     service.add_scope(connection, case_id, EntityType.DOMAIN, "example.com", authorized=True)
     prober = FakeProber({(TARGET_IP, 443): "open"})
-    result = active_scan(connection, case_id, prober, deep=True)
+    tls = FakeTls({(TARGET_IP, None, True): TlsAnswer("accepted", "TLSv1.3")})
+    nuclei = FakeNuclei()
+    result = active_scan(connection, case_id, prober, deep=True, tls=tls, nuclei=nuclei)
     findings = db.list_run_findings(connection, result.run.id)
     guessed = {f.data["host"] for f in findings if f.kind == "guessed_subdomain"}
     assert guessed == {"www.example.com", "mail.example.com"}
@@ -487,13 +504,24 @@ def test_active_checks_run_on_an_authorized_domain(
     assert {address for address, _, _ in prober.probes} == {TARGET_IP}
     calls = {call.source for call in db.list_run_source_calls(connection, result.run.id)}
     assert "bucket-guess" in calls
+    kinds = {f.kind for f in findings}
+    assert {"tls_check", "waf"} <= kinds
+    assert {address for address, *_ in tls.handshakes} == {TARGET_IP}
+    # nuclei is not installed in the fake: the source says so instead of failing.
+    assert nuclei.targets
+    skipped = {m.source: m.message for m in result.stats.messages if m.outcome is Outcome.SKIPPED}
+    assert "not installed" in skipped["nuclei"]
+    # leakix is opt-in: without its key it does not run at all.
+    assert "leakix" not in calls
 
 
 def test_standard_scan_does_not_probe_ports(connection: sqlite3.Connection, case_id: int) -> None:
     service.add_scope(connection, case_id, EntityType.DOMAIN, "example.com", authorized=True)
     prober = FakeProber()
-    active_scan(connection, case_id, prober, deep=False)
+    nuclei = FakeNuclei()
+    active_scan(connection, case_id, prober, deep=False, nuclei=nuclei)
     assert prober.probes == []
+    assert nuclei.targets == []
 
 
 @pytest.mark.parametrize(

@@ -89,6 +89,8 @@ def test_scan_returns_results_with_source_and_time(db_path: Path, tmp_path: Path
         "hibp-domain": "skipped",
         "subdomain-guess": "skipped",
         "bucket-guess": "skipped",
+        "tls-check": "skipped",
+        "waf": "skipped",
         "internetdb": "found",
         "rdap": "found",
         "wayback": "found",

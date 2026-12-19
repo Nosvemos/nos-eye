@@ -28,8 +28,9 @@ greynoise (the sources with the smallest quotas) for IP addresses.
 A connector marked `needs_authorization` runs only on a domain, or an email
 address whose domain, equals or lies below a domain marked authorized in the
 case scope. Otherwise it is `skipped` with the reason. The active checks are
-such connectors: subdomain-guess and bucket-guess for domains, and in a deep
-scan portscan for domains and hosts.
+such connectors: subdomain-guess, bucket-guess, tls-check, waf, and the opt-in
+leakix for domains, and in a deep scan portscan, tls-check, and waf for hosts,
+and portscan and nuclei for domains.
 
 A username, email address, or organization is scanned as the scan target by
 every connector that accepts its type. A deep scan also checks a username that a profile has
@@ -49,7 +50,9 @@ from dataclasses import dataclass, field
 
 from nos_eye.connectors.base import (
     AuditedDns,
+    AuditedNuclei,
     AuditedTcp,
+    AuditedTls,
     Connector,
     Context,
     EntityRef,
@@ -62,7 +65,9 @@ from nos_eye.net.clock import Clock
 from nos_eye.net.dns import RecordLookup
 from nos_eye.net.errors import GatewayError
 from nos_eye.net.gateway import AuditEntry, Gateway, MemoryAuditSink
+from nos_eye.net.nuclei import NucleiRunner, ProcessNucleiRunner
 from nos_eye.net.tcp import PortProber, TcpProber
+from nos_eye.net.tls import SslTlsProber, TlsProber
 from nos_eye.normalize import NormalizationError, normalize_domain
 from nos_eye.store import db
 
@@ -99,6 +104,9 @@ DOMAIN_SOURCES = (
     # Active checks: they run only on a domain marked authorized in the case scope.
     "subdomain-guess",
     "bucket-guess",
+    "tls-check",
+    "waf",
+    "leakix",
 )
 HOST_SOURCES = ("dns",)
 IP_SOURCES = (
@@ -126,6 +134,7 @@ DEEP_DOMAIN_SOURCES = (
     "urlscan",
     "lookalike",
     "portscan",
+    "nuclei",
 )
 DEEP_HOST_SOURCES = (
     "dnsextra",
@@ -135,6 +144,8 @@ DEEP_HOST_SOURCES = (
     "threatfox",
     "otx",
     "portscan",
+    "tls-check",
+    "waf",
 )
 DEEP_IP_SOURCES = ("isc", "mnemonic", "spamhaus-drop", "virustotal", "greynoise")
 # A deep scan checks a username that a profile has proven on the profile APIs.
@@ -271,9 +282,13 @@ class Engine:
         keys: Mapping[str, str] | None = None,
         sources: SourcePlan | None = None,
         prober: PortProber | None = None,
+        tls: TlsProber | None = None,
+        nuclei: NucleiRunner | None = None,
     ) -> None:
         self._db = connection
         self._prober = prober or TcpProber()
+        self._tls = tls or SslTlsProber()
+        self._nuclei = nuclei or ProcessNucleiRunner()
         self._case_id = case_id
         self._run_id = run_id
         self._gateway = gateway
@@ -393,6 +408,29 @@ class Engine:
                     rate=meta.rate,
                 )
                 if meta.probes_ports
+                else None
+            ),
+            tls=(
+                AuditedTls(
+                    self._tls,
+                    source=meta.name,
+                    clock=self._clock,
+                    audit=audit,
+                    gateway=self._gateway,
+                    rate=meta.rate,
+                )
+                if meta.checks_tls
+                else None
+            ),
+            nuclei=(
+                AuditedNuclei(
+                    self._nuclei,
+                    source=meta.name,
+                    clock=self._clock,
+                    audit=audit,
+                    gateway=self._gateway,
+                )
+                if meta.runs_nuclei
                 else None
             ),
         )

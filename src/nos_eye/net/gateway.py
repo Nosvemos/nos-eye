@@ -78,13 +78,16 @@ class SourcePolicy:
     rate: Rate = DEFAULT_RATE
     timeout: float = DEFAULT_TIMEOUT
     max_bytes: int = DEFAULT_MAX_BYTES
+    # For a source that fetches the scan target itself: it has no fixed hosts
+    # and names the allowed host on each call with `extra_hosts`.
+    per_call_hosts: bool = False
 
     def __post_init__(self) -> None:
         if not self.name:
             raise ValueError("A source needs a name.")
         if self.storage not in ("allowed", "transient"):
             raise ValueError(f"Unknown storage rule: {self.storage!r}")
-        if not self.hosts:
+        if not self.hosts and not self.per_call_hosts:
             raise ValueError("A source needs at least one allowed host.")
         object.__setattr__(self, "hosts", frozenset(normalize_host(host)[0] for host in self.hosts))
         if not self.timeout > 0:

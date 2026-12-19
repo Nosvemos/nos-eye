@@ -28,8 +28,10 @@ from nos_eye.models import Case, Confidence, EntityType, Outcome, Run, ScopeEntr
 from nos_eye.net.clock import Clock
 from nos_eye.net.dns import RecordLookup, Resolver
 from nos_eye.net.gateway import Gateway
+from nos_eye.net.nuclei import NucleiRunner
 from nos_eye.net.redact import redact
 from nos_eye.net.tcp import PortProber
+from nos_eye.net.tls import TlsProber
 from nos_eye.normalize import NormalizationError, has_control_characters, normalize
 from nos_eye.store import db
 
@@ -217,6 +219,8 @@ async def scan(
     on_start: Callable[[Run], None] | None = None,
     sources: SourcePlan | None = None,
     prober: PortProber | None = None,
+    tls: TlsProber | None = None,
+    nuclei: NucleiRunner | None = None,
 ) -> ScanResult:
     """Scan one target in a case.
 
@@ -273,6 +277,8 @@ async def scan(
         keys=keys,
         sources=sources,
         prober=prober,
+        tls=tls,
+        nuclei=nuclei,
     )
     try:
         async with gateway:
