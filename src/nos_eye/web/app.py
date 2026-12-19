@@ -526,8 +526,13 @@ def create_app(
     environment: Callable[[], ScanEnvironment],
     dork_environment: Callable[[], DorkEnvironment] | None = None,
 ) -> FastAPI:
-    # Create or migrate the database once, before the first request.
-    db.open_database(db_path).close()
+    # Create or migrate the database once, before the first request, and close the
+    # runs a killed process left behind, so no page waits on a scan that is gone.
+    opened = db.open_database(db_path)
+    try:
+        service.close_abandoned_runs(opened, _now())
+    finally:
+        opened.close()
     if dork_environment is None:
 
         def dork_environment() -> DorkEnvironment:

@@ -125,6 +125,22 @@ def _database(ctx: typer.Context) -> Iterator[sqlite3.Connection]:
         connection.close()
 
 
+def _close_abandoned_runs(path: Path) -> None:
+    """Close runs whose process died. Does nothing if the database does not exist yet."""
+    if not path.exists():
+        return
+    try:
+        connection = db.open_database(path)
+    except (sqlite3.Error, db.SchemaError, OSError):
+        return  # The command itself reports the problem.
+    try:
+        service.close_abandoned_runs(connection, _now())
+    except sqlite3.Error:
+        pass  # Another process holds the database; the next start tries again.
+    finally:
+        connection.close()
+
+
 def _report_expired_cases(path: Path) -> None:
     """Warn about expired cases. Does nothing if the database does not exist yet."""
     if not path.exists():
@@ -203,6 +219,7 @@ def root(
     path = db_path if db_path is not None else default_db_path()
     ctx.obj = State(db_path=path)
     _load_api_keys()
+    _close_abandoned_runs(path)
     if ctx.invoked_subcommand != "purge":
         _report_expired_cases(path)
 

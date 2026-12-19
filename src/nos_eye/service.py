@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import re
 import sqlite3
 from collections.abc import Callable, Mapping, Sequence
@@ -33,6 +34,7 @@ from nos_eye.net.redact import redact
 from nos_eye.net.tcp import PortProber
 from nos_eye.net.tls import TlsProber
 from nos_eye.normalize import NormalizationError, has_control_characters, normalize
+from nos_eye.process import process_alive
 from nos_eye.store import db
 
 DEFAULT_RETENTION = timedelta(days=90)
@@ -259,6 +261,7 @@ async def scan(
                 **(options or {}),
             },
             status=RunStatus.RUNNING,
+            summary=_owner(),
         )
     if on_start is not None:
         on_start(run)
@@ -312,6 +315,47 @@ async def scan(
         "internal_errors": stats.internal_errors,
     }
     return replace(result, run=_finish(connection, run.id, clock, status, summary))
+
+
+ABANDONED = "The process running this scan stopped before the scan finished."
+
+
+def _owner() -> dict[str, JsonValue]:
+    """What a running run records about the process that runs it."""
+    return {"pid": os.getpid()}
+
+
+def close_abandoned_runs(
+    connection: sqlite3.Connection,
+    now: datetime,
+    *,
+    alive: Callable[[int], bool] = process_alive,
+) -> int:
+    """Mark running runs whose process is gone as interrupted; return how many.
+
+    A scan that is cancelled closes its own run. One whose process is killed
+    (a closed terminal, a crash, a power cut) cannot, and would stay "running"
+    forever. A run that names no process was written before runs recorded one,
+    so no process can still be running it.
+    """
+    closed = 0
+    for run in db.runs_with_status(connection, RunStatus.RUNNING):
+        pid = run.summary.get("pid")
+        if isinstance(pid, int) and not isinstance(pid, bool) and alive(pid):
+            continue
+        with db.transaction(connection):
+            current = db.get_run(connection, run.id)
+            if current is None or current.status != RunStatus.RUNNING:
+                continue  # Its own process finished it in the meantime.
+            db.finish_run(
+                connection,
+                run.id,
+                finished_at=now,
+                status=RunStatus.INTERRUPTED,
+                summary={"error": ABANDONED},
+            )
+        closed += 1
+    return closed
 
 
 def _used(gateway: Gateway) -> dict[str, JsonValue]:
@@ -419,6 +463,7 @@ async def run_dorks_api(
                 "save": save,
             },
             status=RunStatus.RUNNING,
+            summary=_owner(),
         )
     gateway = Gateway(resolver=resolver, clock=clock, max_requests=max_requests)
     try:

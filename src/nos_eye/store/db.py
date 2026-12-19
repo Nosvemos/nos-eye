@@ -423,14 +423,23 @@ def insert_run(
     started_at: datetime,
     options: Mapping[str, JsonValue],
     status: str = "running",
+    summary: Mapping[str, JsonValue] | None = None,
 ) -> Run:
     row = _one(
         connection,
-        "INSERT INTO runs (case_id, started_at, options_json, status)"
-        " VALUES (?, ?, ?, ?) RETURNING *",
-        (case_id, to_db_time(started_at), _json(options), status),
+        "INSERT INTO runs (case_id, started_at, options_json, status, summary_json)"
+        " VALUES (?, ?, ?, ?, ?) RETURNING *",
+        (case_id, to_db_time(started_at), _json(options), status, _json(summary or {})),
     )
     return _run(row)
+
+
+def runs_with_status(connection: sqlite3.Connection, status: str) -> list[Run]:
+    """Every run in that state, in any case, oldest first."""
+    rows = connection.execute(
+        "SELECT * FROM runs WHERE status = ? ORDER BY id", (status,)
+    ).fetchall()
+    return [_run(row) for row in rows]
 
 
 def insert_finding(
