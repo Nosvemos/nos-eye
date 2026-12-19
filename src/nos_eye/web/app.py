@@ -203,9 +203,22 @@ async def read_json(request: Request, state: WebState) -> dict[str, Any]:
     media = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if media != "application/json":
         raise CsrfError("Requests that change something must be JSON.")
-    body = await request.body()
-    if len(body) > MAX_BODY_BYTES:
+    declared = request.headers.get("content-length", "")
+    # More digits than the limit has cannot be a smaller number.
+    if (
+        declared.isascii()
+        and declared.isdigit()
+        and (len(declared) > len(str(MAX_BODY_BYTES)) or int(declared) > MAX_BODY_BYTES)
+    ):
         raise service.InputError("The request is too large.")
+    # Read piece by piece, so a missing or wrong length cannot make the server
+    # hold more than the limit.
+    received = bytearray()
+    async for piece in request.stream():
+        received += piece
+        if len(received) > MAX_BODY_BYTES:
+            raise service.InputError("The request is too large.")
+    body = bytes(received)
     try:
         data = json.loads(body.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):

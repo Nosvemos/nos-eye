@@ -416,6 +416,59 @@ def test_a_large_change_is_refused(client: TestClient) -> None:
     assert "too large" in response.json()["message"]
 
 
+def test_a_change_that_declares_a_large_body_is_refused_before_it_is_read(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def not_read(self: Any) -> Any:
+        raise AssertionError("the body was read")
+        yield b""
+
+    monkeypatch.setattr("starlette.requests.Request.stream", not_read)
+    response = send(
+        client,
+        "/api/cases",
+        {"name": "X", "purpose": "p"},
+        **{"Content-Length": str(web.MAX_BODY_BYTES + 1)},
+    )
+    assert response.status_code == 400
+    assert "too large" in response.json()["message"]
+
+
+@pytest.mark.parametrize("declared", ["9" * 5000, "\u00b2", "-1", "many"])
+def test_an_unreadable_declared_length_is_not_a_server_error(
+    client: TestClient, declared: str
+) -> None:
+    response = client.post(
+        "/api/cases",
+        content=json.dumps({"name": "X", "purpose": "p"}).encode(),
+        headers={
+            "Origin": BASE,
+            "Content-Type": "application/json",
+            "X-CSRF-Token": token(client),
+            "Content-Length": declared.encode("utf-8"),
+        },
+    )
+    assert response.status_code in (201, 400)
+
+
+def test_a_large_body_without_a_declared_length_is_refused(client: TestClient) -> None:
+    def pieces() -> Any:
+        for _ in range(8):
+            yield b"x" * (web.MAX_BODY_BYTES // 4)
+
+    response = client.post(
+        "/api/cases",
+        content=pieces(),
+        headers={
+            "Origin": BASE,
+            "Content-Type": "application/json",
+            "X-CSRF-Token": token(client),
+        },
+    )
+    assert response.status_code == 400
+    assert "too large" in response.json()["message"]
+
+
 @pytest.mark.parametrize(
     "headers",
     [
