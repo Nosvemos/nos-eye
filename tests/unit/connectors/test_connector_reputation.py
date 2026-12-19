@@ -15,6 +15,7 @@ from scanning import ConnectorHarness, FakeLookup, make_entity, pinned
 
 from nos_eye.connectors.reputation import (
     DnsFilterConnector,
+    SpamCopConnector,
     SpamhausDblConnector,
     SpamhausDropConnector,
     SpamhausZenConnector,
@@ -296,3 +297,45 @@ def test_drop_ipv6_uses_the_v6_file() -> None:
 def test_parse_drop_skips_metadata() -> None:
     entries = parse_drop(DROP_V4.decode())
     assert [str(entry.network) for entry in entries] == ["93.184.216.0/22", "192.0.2.0/24"]
+
+
+# --- SpamCop -----------------------------------------------------------------------------
+
+SPAMCOP_NAME = "34.216.184.93.bl.spamcop.net"
+
+
+def run_spamcop(lookup: FakeLookup, address: str = IP) -> list:  # type: ignore[type-arg]
+    return ConnectorHarness(lookup).run(SpamCopConnector(), make_entity(EntityType.IP, address))
+
+
+def test_spamcop_listing_is_found() -> None:
+    [result] = run_spamcop(FakeLookup({(SPAMCOP_NAME, "A"): ["127.0.0.2"]}))
+    assert result.outcome is Outcome.FOUND
+    [finding] = result.findings
+    assert finding.kind == "spamcop"
+    assert finding.data == {"zone": "bl.spamcop.net", "listings": ["recently sent reported spam"]}
+    assert finding.confidence is Confidence.CONFIRMED
+
+
+def test_spamcop_unlisted_is_not_found() -> None:
+    [result] = run_spamcop(FakeLookup(missing={SPAMCOP_NAME}))
+    assert result.outcome is Outcome.NOT_FOUND
+
+
+def test_spamcop_unknown_code_is_unknown_never_not_found() -> None:
+    [result] = run_spamcop(FakeLookup({(SPAMCOP_NAME, "A"): ["127.0.0.9"]}))
+    assert result.outcome is Outcome.UNKNOWN
+
+
+def test_spamcop_failing_lookup_is_an_error() -> None:
+    lookup = FakeLookup(errors={(SPAMCOP_NAME, "A"): DnsError("timed out", host=SPAMCOP_NAME)})
+    [result] = run_spamcop(lookup)
+    assert result.outcome is Outcome.ERROR
+
+
+@pytest.mark.parametrize("address", ["2001:4860::1", "10.0.0.1"])
+def test_spamcop_skips_ipv6_and_private_addresses(address: str) -> None:
+    lookup = FakeLookup()
+    [result] = run_spamcop(lookup, address)
+    assert result.outcome is Outcome.SKIPPED
+    assert lookup.queries == []

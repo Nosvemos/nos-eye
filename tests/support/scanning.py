@@ -75,6 +75,7 @@ HOST_IPS = {
     "safebrowsing.googleapis.com": "104.17.47.7",
     "s3.amazonaws.com": "104.17.48.1",
     "storage.googleapis.com": "104.17.48.2",
+    "registry.npmjs.org": "104.17.49.1",
 }
 
 

@@ -11,10 +11,11 @@ of PLAN.md section 10 allow it:
 |                     | hibp-catalog, hibp-domain, entra, tranco,          |
 |                     | spamhaus-dbl, dnsfilter, anubis, thc               |
 | host within scope   | dns                                                |
-| ip                  | rdap, internetdb, asn, ripestat, tor, spamhaus-zen |
+| ip                  | rdap, internetdb, asn, ripestat, tor, spamhaus-zen, |
+|                     | spamcop, ptr                                       |
 
 A deep scan (`SourcePlan.of(deep=True)`) adds dnsextra, commoncrawl,
-hibp-stealer, hibp-stealer-customers, robtex, mnemonic, and urlscan for
+hibp-stealer, hibp-stealer-customers, robtex, mnemonic, urlscan, and lookalike for
 domains, dnsextra and dnsfilter for hosts, and isc, mnemonic, and
 spamhaus-drop for IP addresses.
 
@@ -107,6 +108,8 @@ IP_SOURCES = (
     "ripestat",
     "tor",
     "spamhaus-zen",
+    "spamcop",
+    "ptr",
     # Opt-in: they run only when their key is set.
     "abuseipdb",
     "otx",
@@ -121,6 +124,7 @@ DEEP_DOMAIN_SOURCES = (
     "robtex",
     "mnemonic",
     "urlscan",
+    "lookalike",
     "portscan",
 )
 DEEP_HOST_SOURCES = (

@@ -18,6 +18,8 @@ Rules were first checked on 2026-12-17. Every rule marked `not stated` or change
 | Shodan InternetDB | `internetdb` | 1 request per second | transient (not stated) | forbidden |
 | GitHub REST API | `github` | 1 request per second | allowed | allowed |
 | Team Cymru IP to ASN (DNS) | `asn` | 10 queries per second, through the local resolver | transient | not stated |
+| Reverse DNS (PTR) | `ptr` | 10 queries per second, through the local resolver | transient | allowed (no third-party terms) |
+| Lookalike domains (DNS) | `lookalike` (deep) | 20 queries per second, through the local resolver, at most 250 names a domain | transient | allowed (no third-party terms) |
 | Extra DNS records | `dnsextra` (deep) | Local resolver, no HTTP | not applicable | allowed |
 | Common Crawl index | `commoncrawl` (deep) | 1 request per 2 seconds | transient (not stated) | not stated |
 | GitLab.com users API | `gitlab` | 1 request per minute | transient (no bulk collection) | allowed |
@@ -42,6 +44,7 @@ Rules were first checked on 2026-12-17. Every rule marked `not stated` or change
 | Chess.com PubAPI | `chesscom` | 1 request per second | transient (not stated) | not stated |
 | Lichess | `lichess` | 1 request per second | transient (not stated) | allowed |
 | Codeforces | `codeforces` | 1 request per 2 seconds | transient (not stated) | not stated |
+| npm registry search | `npm` | 1 request per second | transient (not stated) | allowed |
 | AnubisDB | `anubis` | 1 request per second | transient (not stated) | not stated |
 | ip.thc.org | `thc` | 1 request per 2 seconds | transient (not stated) | not stated |
 | Robtex free API | `robtex` (deep) | 10 requests per hour | transient (not stated) | not stated |
@@ -57,6 +60,7 @@ Rules were first checked on 2026-12-17. Every rule marked `not stated` or change
 | Spamhaus DBL (DNS) | `spamhaus-dbl` | 5 queries per second, through the local resolver | transient | forbidden (free for non-commercial use) |
 | Spamhaus ZEN (DNS) | `spamhaus-zen` | 5 queries per second, through the local resolver | transient | forbidden (free for non-commercial use) |
 | Spamhaus DROP | `spamhaus-drop` (deep) | each file at most once an hour per process | transient (kept in memory only) | allowed ("free for any use") |
+| SpamCop Blocking List (DNS) | `spamcop` | 5 queries per second, through the local resolver | transient | not stated |
 | VirusTotal API v3 | `virustotal` (opt-in) | 1 request per 15 seconds | transient (not stated) | forbidden (public API) |
 | AlienVault OTX | `otx` (opt-in) | 2 requests per second | transient (not stated) | forbidden (non-commercial use) |
 | AbuseIPDB API v2 | `abuseipdb` (opt-in) | 1 request per second | transient (no resale) | forbidden (free plan) |
@@ -150,6 +154,21 @@ Rules were first checked on 2026-12-17. Every rule marked `not stated` or change
 - Host: CNAME.
 - These names are standard records that any resolver answers. Guessing DKIM selectors is not brute force: the list is fixed and short.
 
+## Reverse DNS (PTR)
+
+- Same resolver as the DNS connector; no third-party service is involved.
+- Query: PTR for the address's `in-addr.arpa` or `ip6.arpa` name. `NXDOMAIN` or an empty answer is `not_found`. Private and reserved addresses are `skipped`.
+- Each PTR name (at most 10) is looked up forward (A for IPv4, AAAA for IPv6). A name that resolves back to the address is forward-confirmed and `confirmed`; anyone who controls an address's reverse zone can write any name into a PTR record, so an unconfirmed name is `weak`. A failed forward lookup keeps the name as `weak` and adds an `error`.
+- The audit log uses the reverse name (for example `34.216.184.93.in-addr.arpa`) as the host.
+
+## Lookalike domains (deep scans)
+
+- Same resolver as the DNS connector. Nothing is sent to the domain's own name servers or to any web server.
+- nos-eye builds the names itself from the first label of the domain: another top-level domain (only for names with two labels), a character left out, two neighbours swapped, an ASCII lookalike (`o`/`0`, `l`/`1`, `rn`/`m`, `vv`/`w`, `cl`/`d`, and others), a character doubled, a hyphen added, a vowel changed, and a neighbouring QWERTY key. Names already in IDNA form (`xn--`) are `skipped`. At most 250 names are checked, the more likely techniques first; the result says how many were left out.
+- A name is registered when its NS lookup returns name servers. `NXDOMAIN` or an answer without NS records is not a registration, so wildcard answers do not count. For a registered name, nos-eye also keeps its A and MX records.
+- A failed NS lookup is an `error` with the count of failed names, never `not_found`; what was found is still reported.
+- A registered lookalike may belong to the brand owner or be unrelated. The finding says only that it is registered. Lookalike domains are recorded, never scanned, because they are outside the case scope.
+
 ## Common Crawl index (deep scans)
 
 - Operator: Common Crawl Foundation. Endpoints: `GET https://index.commoncrawl.org/collinfo.json` for the newest collection, then that collection's CDX API with `matchType=domain&output=json&limit=300`.
@@ -171,6 +190,14 @@ Rules were first checked on 2026-12-17. Every rule marked `not stated` or change
 - The documentation says "There is currently no rate limit". nos-eye still limits itself to 2 requests per second.
 - Kept: ID, profile URL, creation date, and karma. The free-text `about` field is not stored.
 - Storage and commercial use: not stated. The README publishes no data terms; the MIT license covers the repository (checked 2026-12-18).
+
+## npm registry search
+
+- Operator: npm, Inc. (GitHub). Endpoint: `GET https://registry.npmjs.org/-/v1/search?text=maintainer:<name>&size=100` ([documentation](https://github.com/npm/registry/blob/main/docs/REGISTRY-API.md)). No key.
+- Only packages whose `maintainers` list holds exactly this user name are kept, because search results can be fuzzy. An empty list is `not_found`; a user with no packages looks the same, and the message says "no packages".
+- Kept: package name, version, date, and page URL, and the user's profile URL. Maintainer and publisher email addresses are in the answer and are never stored. Names that npm does not allow (npm user names are lower case) are `skipped` without a request.
+- Rate limit: not published for the registry API. The [crawler policy](https://docs.npmjs.com/policies/crawlers) asks website crawlers for at most 1 request per second; nos-eye uses that rate for the registry too.
+- Terms: the [npm Open-Source Terms](https://docs.npmjs.com/policies/open-source-terms) (updated 2022-03-10) say "You are free to use npm Open Source for commercial projects". Commercial use: `allowed`. Storage: not stated. Checked on 2026-12-19.
 
 ## Public profile APIs
 
@@ -361,6 +388,12 @@ Subdomains and passive DNS names are `weak` evidence: a list can be years old. O
 - The FAQ asks for automated downloads at least one hour apart. nos-eye keeps each file in memory for an hour and shares it across every scan of the process, so the web server fetches it at most once an hour. Each separate CLI process fetches it once.
 - Terms (https://www.spamhaus.org/blocklists/drop-fair-use-policy/): free of charge, revocable, keep it up to date; the FAQ says it is "free for any use". Commercial use: `allowed`. ASN-DROP is not used.
 
+### SpamCop Blocking List (DNS)
+
+- Query: `<reversed IPv4>.bl.spamcop.net`, A record, through the local resolver. `127.0.0.2` is a listing, `NXDOMAIN` is `not_found`, and any other code is `unknown` ([source](https://www.spamcop.net/fom-serve/cache/291.html)). IPv6 and private addresses are `skipped`.
+- The list holds addresses that recently sent mail SpamCop users reported. Listings expire on their own when the reports stop ([source](https://www.spamcop.net/fom-serve/cache/297.html)), so a listing describes the address now.
+- SpamCop publishes no refusal codes and no rule for queries through public resolvers: both `unverified`. Storage and commercial use: not stated; the pages checked on 2026-12-19 give only a warranty disclaimer. nos-eye keeps the answer transient.
+
 ### Left out
 
 | Source | Why |
@@ -373,6 +406,8 @@ Subdomains and passive DNS names are `weak` evidence: a list can be years old. O
 | Tor bulk exit list | Onionoo answers per address, with relay details. |
 | ip.thc.org reverse DNS | Its JSON shape is not documented. |
 | Robtex address lookups | 10 requests an hour is too few for scans with many addresses. |
+| Docker Hub user lookups | The [API reference](https://docs.docker.com/reference/api/hub/latest/) says most endpoints need authentication and does not document a public user endpoint, and the [terms](https://www.docker.com/legal/docker-terms-service/) grant use "for internal purposes" (checked 2026-12-19). Docker Hub stays a username site. |
+| Firebase database guessing | Reading `<name>.firebaseio.com/.json` downloads the database's data, which the active-check rules forbid. |
 
 ## Keyed threat intelligence (opt-in)
 

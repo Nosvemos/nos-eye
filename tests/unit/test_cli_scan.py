@@ -99,6 +99,8 @@ def test_scan_returns_results_with_source_and_time(db_path: Path, tmp_path: Path
         "ripestat": "not_found",
         "spamhaus-dbl": "not_found",
         "spamhaus-zen": "not_found",
+        "spamcop": "not_found",
+        "ptr": "not_found",
         "thc": "not_found",
         "tor": "not_found",
         "tranco": "not_found",
@@ -179,6 +181,8 @@ def test_scan_ip(db_path: Path, tmp_path: Path) -> None:
         "rdap": "found",
         "ripestat": "not_found",
         "spamhaus-zen": "not_found",
+        "spamcop": "not_found",
+        "ptr": "not_found",
         "tor": "not_found",
     }
     kinds = {finding["kind"] for finding in report["findings"]}

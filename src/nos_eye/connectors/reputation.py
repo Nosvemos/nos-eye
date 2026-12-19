@@ -1,4 +1,4 @@
-"""Keyless reputation sources: filtering resolvers and Spamhaus.
+"""Keyless reputation sources: filtering resolvers, Spamhaus, and SpamCop.
 
 | Connector      | Input        | How                                                      |
 |----------------|--------------|----------------------------------------------------------|
@@ -9,6 +9,8 @@
 | spamhaus-zen   | ip           | `<reversed IPv4>.zen.spamhaus.org` through the local     |
 |                |              | resolver                                                 |
 | spamhaus-drop  | ip           | the DROP list files, downloaded at most once an hour     |
+| spamcop        | ip           | `<reversed IPv4>.bl.spamcop.net` through the local       |
+|                |              | resolver                                                 |
 
 Spamhaus answers 127.255.255.x when it refuses a query (most often because it
 came through a public resolver). nos-eye reports that as `blocked`, never as
@@ -417,9 +419,75 @@ def _drop_malformed() -> MalformedResponseError:
     return MalformedResponseError("The Spamhaus DROP file has an unexpected shape.", host=DROP_HOST)
 
 
+# --- SpamCop ------------------------------------------------------------------------------
+
+SPAMCOP_ZONE = "bl.spamcop.net"
+SPAMCOP_LISTED = "127.0.0.2"
+
+
+class SpamCopConnector(Connector):
+    """The SpamCop Blocking List: IPv4 addresses that recently sent reported spam.
+
+    Listings expire on their own when the reports stop, so a listing describes
+    the address now, not its history.
+    """
+
+    meta = ConnectorMeta(
+        name="spamcop",
+        accepts=frozenset({EntityType.IP}),
+        produces=frozenset(),
+        hosts=frozenset(),
+        rate=Rate(5, per_seconds=1),
+        api_key_env=None,
+        key_required=False,
+        storage="transient",
+        commercial_use="not_stated",
+        terms_url="https://www.spamcop.net/fom-serve/cache/297.html",
+        terms_checked_on=date(2026, 12, 19),
+    )
+
+    async def run(self, entity: Entity, ctx: Context) -> AsyncIterator[Result]:
+        address = ipaddress.ip_address(entity.normalized)
+        if not isinstance(address, ipaddress.IPv4Address):
+            yield Result(Outcome.SKIPPED, message="SpamCop lists IPv4 addresses only.")
+            return
+        if not is_public_ip(address):
+            yield Result(Outcome.SKIPPED, message="Not a public address.")
+            return
+        query = ".".join(reversed(str(address).split("."))) + "." + SPAMCOP_ZONE
+        try:
+            answers = await ctx.dns.query(query, "A", audit_host=SPAMCOP_ZONE)
+        except NameNotFoundError:
+            answers = []
+        except DnsError as error:
+            yield Result(Outcome.ERROR, message=str(error))
+            return
+        if not answers:
+            yield Result(Outcome.NOT_FOUND, message="Not listed in the SpamCop Blocking List.")
+            return
+        unknown = sorted(answer for answer in answers if answer != SPAMCOP_LISTED)
+        if unknown:
+            yield Result(
+                Outcome.UNKNOWN,
+                message=f"SpamCop answered {', '.join(unknown)}, an unknown code.",
+            )
+            return
+        finding = NewFinding(
+            subject=ref(entity),
+            kind="spamcop",
+            data={"zone": SPAMCOP_ZONE, "listings": ["recently sent reported spam"]},
+            evidence_url=f"https://www.spamcop.net/w3m?action=checkblock&ip={address}",
+            fetched_at=ctx.clock.now(),
+            confidence=Confidence.CONFIRMED,
+            confidence_reason=f"Listed in {SPAMCOP_ZONE} at the time of the query",
+        )
+        yield Result(Outcome.FOUND, (finding,))
+
+
 REPUTATION_CONNECTORS: tuple[type[Connector], ...] = (
     DnsFilterConnector,
     SpamhausDblConnector,
     SpamhausZenConnector,
     SpamhausDropConnector,
+    SpamCopConnector,
 )

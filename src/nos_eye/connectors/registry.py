@@ -25,8 +25,11 @@ from nos_eye.connectors.hibpdomain import (
 from nos_eye.connectors.hibpemail import HibpPastesConnector, HibpStealerEmailConnector
 from nos_eye.connectors.infra import INFRA_CONNECTORS
 from nos_eye.connectors.internetdb import InternetDbConnector
+from nos_eye.connectors.lookalike import LookalikeConnector
+from nos_eye.connectors.npm import NpmConnector
 from nos_eye.connectors.openpgp import OpenPgpConnector
 from nos_eye.connectors.profiles import PROFILE_API_CONNECTORS
+from nos_eye.connectors.ptr import PtrConnector
 from nos_eye.connectors.rdap import RdapConnector
 from nos_eye.connectors.reputation import REPUTATION_CONNECTORS
 from nos_eye.connectors.threatintel import THREAT_INTEL_CONNECTORS
@@ -58,6 +61,9 @@ def builtin_connectors() -> dict[str, Connector]:
         HibpStealerCustomersConnector(),
         HibpPastesConnector(),
         HibpStealerEmailConnector(),
+        PtrConnector(),
+        LookalikeConnector(),
+        NpmConnector(),
         *(cls() for cls in PROFILE_API_CONNECTORS),
         *(cls() for cls in INFRA_CONNECTORS),
         *(cls() for cls in REPUTATION_CONNECTORS),
