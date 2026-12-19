@@ -793,16 +793,33 @@ def create_app(
             messages = db.list_case_source_messages(conn, case_id)
         if view is None:
             return problem(404, "No such entity", f"Case {case_id} has no entity {entity_id}.")
-        # Checks of this entity that got no usable answer: without them an empty
-        # finding list would read as a negative result.
+        # Checks of this entity that got no usable answer: without them the page
+        # would read as fully checked. Only a source's newest run counts, and not
+        # when the source has given a finding about the entity since.
+        unanswered = [
+            message
+            for message in messages
+            if message.entity == view.entity.normalized and message.outcome in NOT_ANSWERED
+        ]
+        newest: dict[str, int] = {}
+        for message in unanswered:
+            newest[message.source] = max(newest.get(message.source, 0), message.run_id)
+        answered: dict[str, int] = {}
+        for finding in view.findings:
+            if finding.run_id is not None:
+                answered[finding.source] = max(answered.get(finding.source, 0), finding.run_id)
         problems: dict[tuple[str, str], dict[str, JsonValue]] = {}
-        for message in messages:
-            if message.entity == view.entity.normalized and message.outcome in NOT_ANSWERED:
-                problems[(message.source, message.message)] = {
-                    "source": message.source,
-                    "outcome": message.outcome.value,
-                    "message": message.message,
-                }
+        for message in unanswered:
+            if message.run_id != newest[message.source]:
+                continue
+            if answered.get(message.source, 0) > message.run_id:
+                continue
+            problems[(message.source, message.message)] = {
+                "source": message.source,
+                "outcome": message.outcome.value,
+                "message": message.message,
+                "run": message.run_id,
+            }
         return _json(
             {
                 "entity": _record(view.entity),

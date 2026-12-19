@@ -62,6 +62,7 @@ Web UI
 - When the server stops answering, every page says so and the sidebar no longer shows the last known scan as still running. A page whose refresh fails, for example because its case was deleted in another tab, says that it is out of date.
 - On a small screen, the menu closes when the logo or the running-scan link is used.
 - The Graph and Entities tabs of a case load again when a running scan adds findings or entities, and when it ends. Before this, only the Findings tab and the counts did.
+- An entity page names the checks that got no answer even when the entity has findings; before this, one finding hid them and the entity read as fully checked. Only a source's newest run counts, not a source that has given a finding since, and each line links to its run.
 
 ### Live-tested fixes
 

@@ -28,7 +28,7 @@ from typer.testing import CliRunner
 
 from nos_eye import cli, service
 from nos_eye.connectors.registry import builtin_connectors
-from nos_eye.models import EntityType
+from nos_eye.models import EntityType, Outcome
 from nos_eye.store import db
 from nos_eye.web import app as web
 
@@ -633,6 +633,51 @@ def test_the_entity_list_and_entity_page(client: TestClient, mocked: Any) -> Non
     assert all(p["url"].startswith("https://") for p in detail["pivots"])
     assert detail["sharing_note"]
     assert detail["case_name"] == "Web"
+
+
+def test_the_entity_page_lists_the_checks_that_got_no_answer(
+    client: TestClient, mocked: Any, db_path: Path
+) -> None:
+    case_id = new_case(client)
+    first = scan_email(client, case_id)
+    second = scan_email(client, case_id)
+    at = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
+    with closing(db.open_database(db_path)) as conn:
+        for run_id, source, outcome, message in [
+            # Blocked in the first run and again, for another reason, in the second.
+            (first, "invented", "blocked", "The invented source refused the request."),
+            (second, "invented", "error", "The invented source did not answer."),
+            # Failed once, but the second run got its findings.
+            (first, "hibp", "error", "The breach service did not answer."),
+            # About another entity of the same case.
+            (second, "invented-dns", "error", "No answer for example.com."),
+        ]:
+            db.insert_source_message(
+                conn,
+                run_id=run_id,
+                source=source,
+                entity="example.com" if source == "invented-dns" else "someone@example.com",
+                outcome=Outcome(outcome),
+                message=message,
+                at=at,
+            )
+    entities = client.get(f"/api/cases/{case_id}/entities").json()["entities"]
+    email = next(e for e in entities if e["type"] == "email")
+    detail = client.get(f"/api/cases/{case_id}/entities/{email['id']}").json()
+
+    # The entity has findings, and the check that failed is still named: only its
+    # newest answer, and not a source that has answered since.
+    assert {f["source"] for f in detail["findings"]} >= {"hibp"}
+    problems = {problem["source"]: problem for problem in detail["problems"]}
+    assert problems["invented"] == {
+        "source": "invented",
+        "outcome": "error",
+        "message": "The invented source did not answer.",
+        "run": second,
+    }
+    assert "hibp" not in problems
+    assert "invented-dns" not in problems
+    assert [p["source"] for p in detail["problems"]].count("invented") == 1
 
 
 def test_an_entity_of_another_case_is_not_shown(client: TestClient, mocked: Any) -> None:

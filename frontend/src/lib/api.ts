@@ -282,7 +282,7 @@ export interface EntityDetail {
   pivots: Pivot[];
   sources: string[];
   /** Checks of this entity that got no usable answer. */
-  problems: { source: string; outcome: Outcome; message: string }[];
+  problems: { source: string; outcome: Outcome; message: string; run: number }[];
   sharing_note: string;
 }
 
