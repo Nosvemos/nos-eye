@@ -79,8 +79,10 @@ def test_empty_answer_is_not_found() -> None:
 
 
 def test_missing_name_is_not_found() -> None:
-    _, results = run(FakeLookup(missing={"example.com", "_dmarc.example.com"}))
+    harness, results = run(FakeLookup(missing={"example.com", "_dmarc.example.com"}))
     assert [result.outcome for result in results] == [Outcome.NOT_FOUND] * 6
+    # The audit log records NXDOMAIN as an answer, never as a failure.
+    assert {entry.outcome for entry in harness.audit.entries} == {Outcome.NOT_FOUND}
 
 
 def test_failing_server_is_error() -> None:

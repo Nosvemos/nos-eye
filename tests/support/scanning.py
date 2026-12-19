@@ -86,6 +86,8 @@ HOST_IPS = {
     "s3.amazonaws.com": "104.17.48.1",
     "storage.googleapis.com": "104.17.48.2",
     "registry.npmjs.org": "104.17.49.1",
+    "rubygems.org": "151.101.1.227",
+    "codeberg.org": "217.197.84.140",
     "leakix.net": "104.17.50.1",
     # The scan target itself, for the checks that fetch it on an authorized domain.
     "example.com": "93.184.216.34",

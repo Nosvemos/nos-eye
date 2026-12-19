@@ -160,6 +160,29 @@ def test_subdomain_guess_failures_are_unknown_not_not_found() -> None:
     assert "1 of" in (result.message or "")
 
 
+class FlakyLookup(FakeLookup):
+    """Each error is raised once; the next query for that name is answered."""
+
+    async def query(self, name: str, rdtype: str, *, nameserver: str | None = None) -> list[str]:
+        try:
+            return await super().query(name, rdtype, nameserver=nameserver)
+        finally:
+            self.errors.pop((name, rdtype), None)
+
+
+def test_subdomain_guess_asks_timed_out_names_again() -> None:
+    names = {f"{word}.{DOMAIN}" for word in WORDS} | {WILDCARD}
+    lookup = FlakyLookup(
+        {(f"www.{DOMAIN}", "A"): [ADDRESS]},
+        missing=names - {f"www.{DOMAIN}"},
+        errors={(f"www.{DOMAIN}", "A"): DnsError("timed out", host=f"www.{DOMAIN}")},
+    )
+    [result] = ConnectorHarness(lookup).run(SubdomainGuessConnector(), domain())
+    assert result.outcome is Outcome.FOUND
+    assert [finding.data["host"] for finding in result.findings] == [f"www.{DOMAIN}"]
+    assert lookup.queries.count((f"www.{DOMAIN}", "A")) == 2
+
+
 def test_subdomain_guess_failed_wildcard_check_is_an_error() -> None:
     lookup = FakeLookup(errors={(WILDCARD, "A"): DnsError("SERVFAIL", host=WILDCARD)})
     with pytest.raises(DnsError):

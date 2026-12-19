@@ -128,6 +128,7 @@ def _meta(
     terms_url: str,
     storage: Storage = "transient",
     commercial: CommercialUse = "not_stated",
+    checked: date = CHECKED,
 ) -> ConnectorMeta:
     return ConnectorMeta(
         name=name,
@@ -140,7 +141,7 @@ def _meta(
         storage=storage,
         commercial_use=commercial,
         terms_url=terms_url,
-        terms_checked_on=CHECKED,
+        terms_checked_on=checked,
     )
 
 
@@ -623,6 +624,51 @@ class CodeforcesConnector(ProfileApiConnector):
         return Profile(self.site, f"https://codeforces.com/profile/{name}", fields)
 
 
+class CodebergConnector(ProfileApiConnector):
+    """Codeberg: the public user record from its Forgejo API.
+
+    The answer carries an email address, a Codeberg no-reply address unless the
+    user made one public; it is never stored.
+    """
+
+    site = "Codeberg"
+    meta = _meta(
+        "codeberg",
+        "codeberg.org",
+        rate=Rate(1, per_seconds=1),
+        terms_url="https://codeberg.org/codeberg/org/src/branch/main/TermsOfUse.md",
+        checked=date(2026, 12, 19),
+    )
+
+    def request(self, username: str) -> tuple[str, Mapping[str, str]]:
+        return f"https://codeberg.org/api/v1/users/{username}", {}
+
+    def parse(self, body: object, username: str) -> Profile | None:
+        data = _obj(body)
+        if data is None:
+            raise self.malformed()
+        name = self.same_name(data.get("login"), username)
+        fields = clean_fields(
+            {
+                "uid": data.get("id"),
+                "username": name,
+                "fullname": data.get("full_name"),
+                "bio": data.get("description"),
+                "location": data.get("location"),
+                "website": data.get("website"),
+                "image": data.get("avatar_url"),
+                "followers": data.get("followers_count"),
+                "following": data.get("following_count"),
+                "created_at": data.get("created"),
+            }
+        )
+        links: list[LinkedAccount] = []
+        website = fields.get("website")
+        if isinstance(website, str):
+            links.append(LinkedAccount(website, False, "The Codeberg profile lists this link."))
+        return Profile(self.site, f"https://codeberg.org/{name}", fields, tuple(links))
+
+
 PROFILE_API_CONNECTORS: tuple[type[ProfileApiConnector], ...] = (
     KeybaseConnector,
     BlueskyConnector,
@@ -633,5 +679,6 @@ PROFILE_API_CONNECTORS: tuple[type[ProfileApiConnector], ...] = (
     ChessComConnector,
     LichessConnector,
     CodeforcesConnector,
+    CodebergConnector,
 )
 PROFILE_SOURCES: tuple[str, ...] = tuple(cls.meta.name for cls in PROFILE_API_CONNECTORS)

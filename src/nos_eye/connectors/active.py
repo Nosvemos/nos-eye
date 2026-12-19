@@ -278,6 +278,11 @@ class SubdomainGuessConnector:
                     return error
 
         answers = await asyncio.gather(*(check(word) for word in WORDS))
+        # A burst can make the domain's own name servers slow; the names that timed
+        # out are asked once more, one at a time.
+        for index, (word, answer) in enumerate(zip(WORDS, answers, strict=True)):
+            if isinstance(answer, DnsError):
+                answers[index] = await check(word)
         findings: list[NewFinding] = []
         failed = 0
         hidden = 0

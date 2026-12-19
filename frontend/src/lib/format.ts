@@ -150,6 +150,7 @@ const KIND_NAMES: Record<string, string> = {
   reverse_dns: "Reverse DNS name",
   lookalike_domain: "Lookalike domain",
   npm_packages: "npm packages",
+  rubygems_gems: "RubyGems gems",
   spamhaus_drop: "Spamhaus DROP listing",
   virustotal: "VirusTotal verdict",
   otx_pulses: "OTX pulses",

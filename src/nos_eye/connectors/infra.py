@@ -328,19 +328,10 @@ class RobtexConnector(Connector):
             return
         check_status(response)
         rows: list[dict[str, JsonValue]] = []
-        for line in response.text().splitlines():
-            if not line.strip():
-                continue
-            try:
-                record = json.loads(line)
-            except ValueError:
-                raise _malformed("Robtex", self.HOST) from None
-            if not isinstance(record, dict):
-                raise _malformed("Robtex", self.HOST)
-            if record.get("status") == "ratelimited":
-                raise BlockedError("Robtex rate limit reached.", host=self.HOST, status=429)
+        for record in self._records(response.text()):
             if "rrname" not in record or "rrdata" not in record:
                 raise _malformed("Robtex", self.HOST)
+            count = record.get("count")
             rows.append(
                 {
                     "name": str(record["rrname"]).lower().rstrip("."),
@@ -348,7 +339,9 @@ class RobtexConnector(Connector):
                     "answer": str(record["rrdata"]).lower().rstrip("."),
                     "first_seen": iso_date(record.get("time_first")),
                     "last_seen": iso_date(record.get("time_last")),
-                    "count": record.get("count") if isinstance(record.get("count"), int) else None,
+                    "count": count
+                    if isinstance(count, int) and not isinstance(count, bool)
+                    else None,
                 }
             )
         if not rows:
@@ -364,6 +357,45 @@ class RobtexConnector(Connector):
             domain=domain,
         )
         yield Result(Outcome.FOUND, (finding,))
+
+    def _records(self, text: str) -> list[dict[str, object]]:
+        """The records of either answer shape the API has used.
+
+        The documentation describes newline-delimited JSON, one record per line;
+        the API has also answered with one object, `{"status": "ok", "records": [...]}`.
+        """
+        lines = [line for line in text.splitlines() if line.strip()]
+        items: list[object] = []
+        for line in lines:
+            try:
+                items.append(json.loads(line))
+            except ValueError:
+                items = []
+                break
+        else:
+            if len(items) == 1 and isinstance(items[0], dict) and "records" in items[0]:
+                wrapper = items[0]
+                self._check_status(wrapper)
+                records = wrapper["records"]
+                if not isinstance(records, list):
+                    raise _malformed("Robtex", self.HOST)
+                items = list(records)
+        if lines and not items:
+            raise _malformed("Robtex", self.HOST)
+        result: list[dict[str, object]] = []
+        for item in items:
+            if not isinstance(item, dict):
+                raise _malformed("Robtex", self.HOST)
+            self._check_status(item)
+            result.append(item)
+        return result
+
+    def _check_status(self, record: dict[str, object]) -> None:
+        status = record.get("status")
+        if status == "ratelimited":
+            raise BlockedError("Robtex rate limit reached.", host=self.HOST, status=429)
+        if status is not None and status != "ok":
+            raise _malformed("Robtex", self.HOST)
 
 
 class MnemonicConnector(Connector):

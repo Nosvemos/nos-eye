@@ -11367,9 +11367,9 @@
     "commit": "54ed38aae427591e53043271c8e4ccd70afdc5c0"
    },
    "health": {
-    "state": "verified",
-    "checked_at": "2026-12-18T01:34:20.372146Z",
-    "note": "known username found, random username not found"
+    "state": "failed",
+    "checked_at": "2026-12-19T00:00:00Z",
+    "note": "every profile URL returns the same page; a random username looks found"
    }
   },
   {

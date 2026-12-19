@@ -521,6 +521,47 @@ def test_robtex_rate_limit_line_is_blocked() -> None:
             run(case)
 
 
+def test_robtex_reads_the_single_object_answer() -> None:
+    """The live API has answered with one JSON object instead of NDJSON (2026-12-19)."""
+    case = CASES[2]
+    body = {
+        "status": "ok",
+        "records": [
+            {"rrname": "example.com", "rrdata": IP, "rrtype": "A", "time_first": 1700000000},
+            {"rrname": "example.com", "rrdata": "ns1.example.net", "rrtype": "NS"},
+        ],
+    }
+    with respx.mock(assert_all_called=False) as mock:
+        route(mock, case).respond(json=body)
+        [result] = run(case)
+    assert result.outcome is Outcome.FOUND
+    assert len(result.findings[0].data["records"]) == 2
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b'{"status": "ok", "records": "x"}',
+        b'{"status": "error", "records": []}',
+        b'{"status": "ok", "records": [1]}',
+    ],
+)
+def test_robtex_malformed_single_object(body: bytes) -> None:
+    case = CASES[2]
+    with respx.mock(assert_all_called=False) as mock:
+        route(mock, case).respond(content=body)
+        with pytest.raises(MalformedResponseError):
+            run(case)
+
+
+def test_robtex_rate_limited_single_object_is_blocked() -> None:
+    case = CASES[2]
+    with respx.mock(assert_all_called=False) as mock:
+        route(mock, case).respond(json={"status": "ratelimited", "records": []})
+        with pytest.raises(BlockedError):
+            run(case)
+
+
 def test_mnemonic_daily_limit_is_blocked() -> None:
     case = CASES[3]
     with respx.mock(assert_all_called=False) as mock:

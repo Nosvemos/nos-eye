@@ -90,6 +90,37 @@ def test_failures_become_dns_errors(exception: type[Exception]) -> None:
     assert info.value.host == "example.com"
 
 
+def test_one_timeout_is_retried() -> None:
+    resolver = make_resolver()
+    tries: list[str] = []
+
+    def answer(name: str, rdtype: str) -> list[str]:
+        tries.append(rdtype)
+        if len(tries) == 1:
+            raise dns.resolver.LifetimeTimeout
+        return ["93.184.216.34"]
+
+    install(resolver, answer)
+
+    assert asyncio.run(resolver.query("example.com", "A")) == ["93.184.216.34"]
+    assert tries == ["A", "A"]
+
+
+def test_two_timeouts_are_an_error() -> None:
+    resolver = make_resolver()
+    tries: list[str] = []
+
+    def answer(name: str, rdtype: str) -> list[str]:
+        tries.append(rdtype)
+        raise dns.resolver.LifetimeTimeout
+
+    install(resolver, answer)
+
+    with pytest.raises(DnsError, match="timed out twice"):
+        asyncio.run(resolver.query("example.com", "A"))
+    assert tries == ["A", "A"]
+
+
 def test_no_records_at_all_is_an_error() -> None:
     resolver = make_resolver()
 

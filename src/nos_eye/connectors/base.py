@@ -19,7 +19,7 @@ from pydantic import JsonValue
 
 from nos_eye.models import Confidence, Entity, EntityType, Outcome
 from nos_eye.net.clock import Clock
-from nos_eye.net.dns import IPAddress, RecordLookup
+from nos_eye.net.dns import IPAddress, NameNotFoundError, RecordLookup
 from nos_eye.net.errors import (
     BlockedError,
     GatewayError,
@@ -207,6 +207,10 @@ class AuditedDns:
             if nameserver is None:
                 return await self._lookup.query(name, rdtype)
             return await self._lookup.query(name, rdtype, nameserver=nameserver)
+        except NameNotFoundError:
+            # NXDOMAIN is an answer, not a failure: the name does not exist.
+            outcome = Outcome.NOT_FOUND
+            raise
         except GatewayError as error:
             outcome = error.outcome
             raise

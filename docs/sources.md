@@ -45,6 +45,8 @@ Rules were first checked on 2026-12-17. Every rule marked `not stated` or change
 | Lichess | `lichess` | 1 request per second | transient (not stated) | allowed |
 | Codeforces | `codeforces` | 1 request per 2 seconds | transient (not stated) | not stated |
 | npm registry search | `npm` | 1 request per second | transient (not stated) | allowed |
+| RubyGems.org owner API | `rubygems` | 2 requests per second | transient (not stated) | not stated |
+| Codeberg (Forgejo API) | `codeberg` | 1 request per second | transient (not stated) | not stated |
 | AnubisDB | `anubis` | 1 request per second | transient (not stated) | not stated |
 | ip.thc.org | `thc` | 1 request per 2 seconds | transient (not stated) | not stated |
 | Robtex free API | `robtex` (deep) | 10 requests per hour | transient (not stated) | not stated |
@@ -203,6 +205,14 @@ Rules were first checked on 2026-12-17. Every rule marked `not stated` or change
 - Rate limit: not published for the registry API. The [crawler policy](https://docs.npmjs.com/policies/crawlers) asks website crawlers for at most 1 request per second; nos-eye uses that rate for the registry too.
 - Terms: the [npm Open-Source Terms](https://docs.npmjs.com/policies/open-source-terms) (updated 2022-03-10) say "You are free to use npm Open Source for commercial projects". Commercial use: `allowed`. Storage: not stated. Checked on 2026-12-19.
 
+## RubyGems.org owner API
+
+- Operator: Ruby Central. Endpoint: `GET https://rubygems.org/api/v1/owners/<handle>/gems.json` ([documentation](https://guides.rubygems.org/rubygems-org-api/#owner-methods)). No key.
+- Missing: an unknown handle answers `404` with the text "Owner could not be found." (seen on 2026-12-19 with an invented handle; the status is not documented). An account that owns no gem answers `[]`. Both are `not_found`, with different messages.
+- Kept: gem name, version, version date, download count, and page URL, up to 100 gems with the total, and the profile URL. Author names, gem metadata, and checksums are not kept. The separate profile endpoint, which can return an email address, is not called.
+- Rate limit: "API and website: 10 requests per second" ([source](https://guides.rubygems.org/rubygems-org-rate-limits/)). nos-eye sends at most 2 per second.
+- Terms: the [Acceptable Use Policy](https://rubygems.org/policies/acceptable-use) forbids "excessive automated bulk activity" and placing undue burden on the servers through automated means; one request per username scan is far below that. The [terms of service](https://rubygems.org/policies/terms-of-service) say nothing about storage or commercial use of API answers. Storage and commercial use: not stated. Checked on 2026-12-19.
+
 ## Public profile APIs
 
 These connectors run on every username scan target, and in deep scans on usernames another profile has proven (a Keybase proof, a Mastodon link with a verification date). Each one keeps the profile fields in PLAN.md section 6 (id, name, display name, bio, avatar, website, location, follower counts, creation date) and the links the profile lists. Phone-number-like text is removed from free text before it is stored. A link the platform has verified is `confirmed`; any other link is a lead with `weak` confidence. Nothing here is stored outside the case database. All were checked on 2026-12-18; endpoints were read from the official documentation, and no profile was fetched while checking.
@@ -278,6 +288,14 @@ Docker Hub was considered and left out: `/v2/users/<name>/` is not in the [offic
 - Kept: handle, first and last name, country and city, rating, and friend count. The email, VK id, and OpenID fields are never kept.
 - Rate limit: "at most 1 time per two seconds" ([source](https://codeforces.com/apiHelp)). nos-eye sends one request every 2 seconds.
 - Terms: none found on the API pages. Storage and commercial use: not stated.
+
+### Codeberg
+
+- Endpoint: `GET https://codeberg.org/api/v1/users/<name>` (Forgejo API, [reference](https://codeberg.org/api/swagger)). No key.
+- Missing: `404` with `{"message":"user redirect does not exist [name: ...]"}` (seen on 2026-12-19 with an invented name).
+- Kept: id, login, full name, description, location, website, avatar, follower and following counts, and creation date. The answer carries an email address (a Codeberg no-reply address unless the user made one public), pronouns, and the last login time; none of them is kept.
+- Rate limit: not documented. The answer headers state `ratelimit-policy: "baseline";q=2000;w=600`, 2,000 requests per 10 minutes (seen on 2026-12-19). nos-eye sends at most 1 per second.
+- Terms: the [Terms of Use](https://codeberg.org/codeberg/org/src/branch/main/TermsOfUse.md) forbid doxxing and say that excessive traffic or resource use normally gets a warning first; they have no rule on API use, storage, or commercial use. Storage and commercial use: not stated. Checked on 2026-12-19.
 
 ### Profile data on username sites
 

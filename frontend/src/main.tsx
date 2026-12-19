@@ -10,36 +10,59 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { pageNonce } from "@/lib/api";
 import { SessionProvider } from "@/lib/session";
 import { applyTheme } from "@/lib/theme";
-import { CasePage } from "@/pages/case";
-import { CasesPage } from "@/pages/cases";
-import { ChangesPage } from "@/pages/changes";
-import { EntityPage } from "@/pages/entity";
-import { NotFoundPage } from "@/pages/not-found";
-import { DorksPage } from "@/pages/dorks";
-import { PivotsPage } from "@/pages/pivots";
-import { RunPage } from "@/pages/run";
-import { SearchPage } from "@/pages/search";
-import { SourcesPage } from "@/pages/sources";
 
 // The page's Content-Security-Policy allows style elements only with this
 // nonce; Radix's scroll lock adds one when a dialog opens.
 setNonce(pageNonce());
 applyTheme();
 
+// Each page is its own chunk, loaded the first time it is opened.
 const router = createBrowserRouter([
   {
     element: <Layout />,
+    // Shown for the moment the first page's chunk is loading.
+    hydrateFallbackElement: <div className="min-h-screen bg-background" />,
     children: [
-      { index: true, element: <CasesPage /> },
-      { path: "cases/:caseId", element: <CasePage /> },
-      { path: "cases/:caseId/runs/:runId", element: <RunPage /> },
-      { path: "cases/:caseId/entities/:entityId", element: <EntityPage /> },
-      { path: "cases/:caseId/changes", element: <ChangesPage /> },
-      { path: "search", element: <SearchPage /> },
-      { path: "dorks", element: <DorksPage /> },
-      { path: "pivots", element: <PivotsPage /> },
-      { path: "sources", element: <SourcesPage /> },
-      { path: "*", element: <NotFoundPage /> },
+      {
+        index: true,
+        lazy: async () => ({ Component: (await import("@/pages/cases")).CasesPage }),
+      },
+      {
+        path: "cases/:caseId",
+        lazy: async () => ({ Component: (await import("@/pages/case")).CasePage }),
+      },
+      {
+        path: "cases/:caseId/runs/:runId",
+        lazy: async () => ({ Component: (await import("@/pages/run")).RunPage }),
+      },
+      {
+        path: "cases/:caseId/entities/:entityId",
+        lazy: async () => ({ Component: (await import("@/pages/entity")).EntityPage }),
+      },
+      {
+        path: "cases/:caseId/changes",
+        lazy: async () => ({ Component: (await import("@/pages/changes")).ChangesPage }),
+      },
+      {
+        path: "search",
+        lazy: async () => ({ Component: (await import("@/pages/search")).SearchPage }),
+      },
+      {
+        path: "dorks",
+        lazy: async () => ({ Component: (await import("@/pages/dorks")).DorksPage }),
+      },
+      {
+        path: "pivots",
+        lazy: async () => ({ Component: (await import("@/pages/pivots")).PivotsPage }),
+      },
+      {
+        path: "sources",
+        lazy: async () => ({ Component: (await import("@/pages/sources")).SourcesPage }),
+      },
+      {
+        path: "*",
+        lazy: async () => ({ Component: (await import("@/pages/not-found")).NotFoundPage }),
+      },
     ],
   },
 ]);

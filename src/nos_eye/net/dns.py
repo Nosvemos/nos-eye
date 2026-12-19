@@ -88,13 +88,17 @@ class DnsResolver:
             raise ValueError(f"Unsupported record type: {rdtype}")
         resolver = self._for(nameserver)
         try:
-            answer = await resolver.resolve(name, rdtype, search=False)
+            try:
+                answer = await resolver.resolve(name, rdtype, search=False)
+            except dns.exception.Timeout:
+                # Public resolvers drop the odd query under load; one more try settles most.
+                answer = await resolver.resolve(name, rdtype, search=False)
         except dns.resolver.NoAnswer:
             return []
         except dns.resolver.NXDOMAIN:
             raise NameNotFoundError(f"{name} does not exist.", host=name) from None
         except dns.exception.Timeout:
-            raise DnsError(f"The DNS lookup for {name} timed out.", host=name) from None
+            raise DnsError(f"The DNS lookup for {name} timed out twice.", host=name) from None
         except dns.exception.DNSException as exc:
             raise DnsError(
                 f"The DNS lookup for {name} failed ({type(exc).__name__}).", host=name
