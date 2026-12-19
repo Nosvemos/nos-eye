@@ -1,5 +1,6 @@
 [build-system]
-requires = ["setuptools>=69"]
+# 77 is the first version that reads the SPDX license expression below.
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,6 +9,24 @@ dynamic = ["version"]
 description = "Evidence-based OSINT tool for domains, IP addresses, usernames, and email addresses."
 readme = "README.md"
 requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_LICENSES.md"]
+authors = [{ name = "Nosvemos" }]
+keywords = ["osint", "reconnaissance", "threat-intelligence", "security", "dns", "subdomains", "username", "evidence"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Environment :: Web Environment",
+    "Intended Audience :: Information Technology",
+    "Intended Audience :: System Administrators",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Security",
+    "Topic :: Internet :: Name Service (DNS)",
+    "Typing :: Typed",
+]
 dependencies = [
     "typer>=0.12",
     "rich>=13",
@@ -29,6 +48,12 @@ dev = [
     "ruff>=0.6",
     "mypy>=1.11",
 ]
+
+[project.urls]
+Homepage = "https://github.com/Nosvemos/nos-eye"
+Documentation = "https://github.com/Nosvemos/nos-eye#readme"
+Changelog = "https://github.com/Nosvemos/nos-eye/blob/main/CHANGELOG.md"
+Issues = "https://github.com/Nosvemos/nos-eye/issues"
 
 [project.scripts]
 nos-eye = "nos_eye.cli:main"

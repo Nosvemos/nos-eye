@@ -1,5 +1,9 @@
 # nos-eye
 
+[![CI](https://github.com/Nosvemos/nos-eye/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Nosvemos/nos-eye/actions/workflows/ci.yml)
+[![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue)](pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
 **Evidence-based OSINT.** Give nos-eye a domain, an IP address, a username, an email address, or an organization name. It asks open sources and official APIs, keeps every finding with its source, time, link, and confidence, and tells you plainly which sources it could *not* check.
 
 ![The nos-eye web UI: a case with its findings, each with a confidence and its evidence](docs/images/web-ui-case.png)
@@ -284,7 +288,7 @@ How the code is laid out:
 | `src/nos_eye/dorks/`, `src/nos_eye/username/`, `src/nos_eye/profile/` | The dork library, the username site list, and profile readers. |
 | `frontend/` | The web UI source (React, Tailwind CSS, shadcn/ui). |
 
-[docs/PLAN.md](docs/PLAN.md) has the design and the reasons behind it, [AGENTS.md](AGENTS.md) the working rules for contributors, human or AI, and [CHANGELOG.md](CHANGELOG.md) the history. To add a source, follow "Adding a source" in AGENTS.md: read the source's terms first and record them in `docs/sources.md`.
+[docs/PLAN.md](docs/PLAN.md) has the design and the reasons behind it, [AGENTS.md](AGENTS.md) the working rules for contributors, human or AI, and [CHANGELOG.md](CHANGELOG.md) the history. [docs/RELEASING.md](docs/RELEASING.md) describes how a release is made. To add a source, follow "Adding a source" in AGENTS.md: read the source's terms first and record them in `docs/sources.md`.
 
 Report security problems as described in [SECURITY.md](SECURITY.md).
 
@@ -292,4 +296,4 @@ Report security problems as described in [SECURITY.md](SECURITY.md).
 
 nos-eye is at `0.1.0.dev0`: it works and is tested, but it has no release yet, and commands and the database schema may still change.
 
-No license has been chosen yet, so for now all rights are reserved. The licenses of the bundled third-party code and data are listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+nos-eye is released under the [MIT License](LICENSE). The licenses of the bundled third-party code and data are listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). The license covers the code; what you may do with a source's answers is set by that source's terms, which [docs/sources.md](docs/sources.md) records.

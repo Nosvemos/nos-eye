@@ -11,6 +11,9 @@ below is part of the unreleased `0.1.0.dev0`. Sections follow the order the work
 - API keys can be kept in a `.env` file. nos-eye reads `.env` in the current directory, or the file `NOS_EYE_ENV_FILE` names, and takes only the key variables its sources use; a variable already set in the environment wins. Before this, `.env.example` told you to copy it to `.env`, but nothing read that file.
 - `.env.example` lists `LEAKIX_API_KEY`, and says which checks `HIBP_API_KEY` turns on.
 - New `SECURITY.md` (how to report a vulnerability) and `RESPONSIBLE_USE.md` (who and what the tool may be used on).
+- nos-eye is released under the MIT License (`LICENSE`).
+- The package carries its license, keywords, classifiers, and project links, and builds with setuptools 77 or newer. CI builds the wheel, installs it in a clean environment, and runs it.
+- New release workflow: publishing a GitHub release builds the package and uploads it to PyPI through trusted publishing. `docs/RELEASING.md` has the one-time setup and the steps.
 
 ### Fixes from a full review
 
