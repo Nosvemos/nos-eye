@@ -8,6 +8,12 @@ from collections import deque
 from dataclasses import dataclass, field
 
 from nos_eye.net.clock import Clock
+from nos_eye.net.errors import RateLimitedError
+
+# The longest a scan waits for room in a source's rate. A longer wait, such as for a
+# source that allows a few requests an hour, ends the request instead of the scan
+# standing still.
+MAX_WAIT = 180.0
 
 
 @dataclass(frozen=True)
@@ -25,11 +31,16 @@ class Rate:
 
 
 class RateLimiter:
-    """A sliding-window limiter: waits until another request fits the rate."""
+    """A sliding-window limiter: waits until another request fits the rate.
 
-    def __init__(self, rate: Rate, clock: Clock) -> None:
+    With `max_wait`, a request that would have to wait longer is refused with
+    `RateLimitedError` and does not count against the rate.
+    """
+
+    def __init__(self, rate: Rate, clock: Clock, *, max_wait: float | None = None) -> None:
         self._rate = rate
         self._clock = clock
+        self._max_wait = max_wait
         self._starts: deque[float] = deque()
         self._lock = asyncio.Lock()
 
@@ -43,4 +54,11 @@ class RateLimiter:
                 if len(self._starts) < self._rate.requests:
                     self._starts.append(now)
                     return
-                await self._clock.sleep(self._starts[0] + self._rate.per_seconds - now)
+                wait = self._starts[0] + self._rate.per_seconds - now
+                if self._max_wait is not None and wait > self._max_wait:
+                    raise RateLimitedError(
+                        f"This source allows {self._rate.requests} requests in"
+                        f" {self._rate.per_seconds:g} seconds. The next one fits in about"
+                        f" {math.ceil(wait / 60)} minutes, so it was not sent."
+                    )
+                await self._clock.sleep(wait)

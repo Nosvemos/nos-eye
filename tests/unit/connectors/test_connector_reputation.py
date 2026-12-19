@@ -8,13 +8,17 @@ Every answer here is invented.
 
 from __future__ import annotations
 
+import asyncio
+
 import httpx
 import pytest
 import respx
 from scanning import ConnectorHarness, FakeLookup, make_entity, pinned
 
+from nos_eye.connectors.base import Context
 from nos_eye.connectors.reputation import (
     DnsFilterConnector,
+    DropEntry,
     SpamCopConnector,
     SpamhausDblConnector,
     SpamhausDropConnector,
@@ -24,6 +28,7 @@ from nos_eye.connectors.reputation import (
 from nos_eye.models import Confidence, EntityType, Outcome
 from nos_eye.net.dns import DnsError
 from nos_eye.net.errors import BlockedError, MalformedResponseError, RequestTimeoutError
+from nos_eye.net.gateway import Gateway
 
 DOMAIN = make_entity(EntityType.DOMAIN, "example.com")
 IP = "93.184.216.34"
@@ -283,6 +288,42 @@ def test_drop_file_is_fetched_once_an_hour() -> None:
         harness.clock.advance(3601)
         run_drop(IP, harness, connector)
         assert sent.call_count == 2
+
+
+def test_drop_rate_limit_does_not_stop_the_scan_for_an_hour() -> None:
+    # Two requests an hour are allowed. A refusal must end as blocked at once, not
+    # after waiting out the hour for a third try.
+    harness = ConnectorHarness()
+    with respx.mock(assert_all_called=False) as mock:
+        sent = drop_route(mock).respond(429)
+        with pytest.raises(BlockedError):
+            run_drop(IP, harness)
+        assert sent.call_count == 2
+        assert harness.clock.monotonic() < 600
+        # A second address right after gets the same answer without a new request.
+        with pytest.raises(BlockedError):
+            run_drop("93.184.220.1", harness)
+        assert sent.call_count == 2
+
+
+def test_drop_file_is_fetched_once_for_addresses_checked_together() -> None:
+    connector = SpamhausDropConnector()
+    harness = ConnectorHarness()
+
+    async def scenario() -> list[list[DropEntry]]:
+        async with Gateway(resolver=harness.resolver, clock=harness.clock) as gateway:
+            policy = connector.meta.policy()
+            assert policy is not None
+            http = gateway.for_source(policy, audit=harness.audit)
+            ctx = Context(http=http, dns=None, clock=harness.clock)  # type: ignore[arg-type]
+            return await asyncio.gather(*(connector._entries(ctx, 4) for _ in range(3)))
+
+    with respx.mock(assert_all_called=False) as mock:
+        sent = drop_route(mock).respond(content=DROP_V4)
+        lists = asyncio.run(scenario())
+    assert sent.call_count == 1
+    assert lists[0] and lists[0] == lists[1] == lists[2]
+    assert harness.clock.monotonic() < 600
 
 
 def test_drop_ipv6_uses_the_v6_file() -> None:
