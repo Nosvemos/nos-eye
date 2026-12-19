@@ -212,6 +212,25 @@ def test_unknown_site_id_is_a_usage_error(db_path: Path) -> None:
     assert result.exit_code == 2
 
 
+@pytest.mark.parametrize(
+    ("named", "reason"),
+    [("broken", "failed their last check"), ("social,broken", "failed their last check")],
+)
+def test_a_failed_site_named_with_sites_is_refused_by_name(
+    db_path: Path, named: str, reason: str
+) -> None:
+    result, report, called = scan(db_path, "sample", "--sites", named)
+    assert result.exit_code == 2
+    assert reason in result.output and "broken" in result.output
+    assert not report and not any(route.called for route in called.values())
+
+
+def test_a_username_made_of_dots_is_an_input_error(db_path: Path) -> None:
+    result, report, called = scan(db_path, "..")
+    assert result.exit_code == 2
+    assert not report and not any(route.called for route in called.values())
+
+
 def test_invalid_username_is_an_input_error(db_path: Path) -> None:
     result, _, called = scan(db_path, "a/b c")
     assert result.exit_code in (1, 2)

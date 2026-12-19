@@ -224,7 +224,10 @@ def _print_email(
                     lines.append(
                         f"  verified by Gravatar: {account.get('service')} {account.get('url')}"
                     )
-    console.print(_text("Email\n  " + "\n  ".join(lines)))
+    # One call a line: the text is cleaned of line breaks before it is printed.
+    console.print(_text("Email"))
+    for line in lines:
+        console.print(_text("  " + line))
 
     breaches = by_kind.get("breach", [])
     if breaches:

@@ -21,7 +21,7 @@ from jinja2 import Environment, PackageLoader, StrictUndefined, select_autoescap
 from markupsafe import Markup, escape
 from pydantic import JsonValue
 
-from nos_eye.normalize import strip_control_characters
+from nos_eye.normalize import is_control_character, strip_control_characters
 from nos_eye.report.graph import Graph, legend, render_svg
 
 CSP = (
@@ -55,7 +55,8 @@ def link(url: object, text: object = None) -> Markup:
         # Shown in full, so the reader sees what the address really is.
         return escape(strip_control_characters(str(url)))
     shown = strip_control_characters(str(url if text is None else text))
-    href = strip_control_characters(str(url).strip())
+    # Removed, not replaced by spaces: an address has no room for a space.
+    href = "".join(char for char in str(url).strip() if not is_control_character(char))
     return Markup('<a href="{}" rel="noopener noreferrer nofollow">{}</a>').format(href, shown)
 
 

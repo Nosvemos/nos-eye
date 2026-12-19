@@ -240,3 +240,11 @@ def test_random_username_refuses_an_impossible_rule() -> None:
     site = make_site(username_regex=r"^x$")
     with pytest.raises(ValueError, match="No random username"):
         random_username(site)
+
+
+def test_a_site_rule_must_fit_the_whole_name_and_dots_are_never_a_name() -> None:
+    site = SITE.model_copy(update={"username_regex": "[a-z0-9]{4,8}"})
+    assert site.accepts("sample1")
+    # A longer name only contains a piece that fits.
+    assert not site.accepts("sample-name-too-long")
+    assert not SITE.accepts(".") and not SITE.accepts("..")

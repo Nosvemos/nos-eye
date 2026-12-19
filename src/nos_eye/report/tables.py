@@ -17,7 +17,7 @@ from pydantic import JsonValue
 
 from nos_eye.normalize import strip_control_characters
 
-FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
+FORMULA_STARTS = ("=", "+", "-", "@")
 
 
 class CsvTable(StrEnum):
@@ -38,7 +38,8 @@ def neutralize(value: object) -> str:
         text = str(value)
     # Strip first, so a hidden control character cannot hide a formula behind it.
     text = "\n".join(strip_control_characters(line) for line in text.split("\n"))
-    if text.startswith(FORMULA_STARTS):
+    # Spreadsheets skip leading spaces before they decide a cell is a formula.
+    if text.lstrip().startswith(FORMULA_STARTS):
         text = "'" + text
     return text
 
