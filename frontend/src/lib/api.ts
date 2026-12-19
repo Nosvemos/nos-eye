@@ -276,7 +276,8 @@ export interface Pivot {
 export interface EntityDetail {
   entity: Entity;
   case_name: string;
-  findings: Finding[];
+  /** Each finding once: the newest copy, with how many scans saw it and when the first did. */
+  findings: (Finding & { times_seen: number; first_fetched_at: string })[];
   links: { direction: "out" | "in"; type: string; other: Entity; finding: number }[];
   pivots: Pivot[];
   sources: string[];

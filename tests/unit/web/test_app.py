@@ -733,6 +733,31 @@ def test_the_entity_page_lists_the_checks_that_got_no_answer(
     assert [p["source"] for p in detail["problems"]].count("invented") == 1
 
 
+def test_a_rescan_does_not_change_the_finding_counts_of_any_page(
+    client: TestClient, mocked: Any
+) -> None:
+    case_id = new_case(client)
+    first = scan_email(client, case_id)
+    once = client.get(f"/api/cases/{case_id}").json()["summary"]["findings"]
+    assert once > 0
+    second = scan_email(client, case_id)
+
+    assert client.get(f"/api/cases/{case_id}").json()["summary"]["findings"] == once
+    board = client.get("/api/dashboard").json()
+    assert board["cases"][0]["findings"] == once
+    assert board["totals"]["findings"] == once
+    listed = client.get(f"/api/cases/{case_id}/entities").json()["entities"]
+    assert sum(entity["findings"] for entity in listed) == once
+
+    email = next(entity for entity in listed if entity["normalized"] == "someone@example.com")
+    page = client.get(f"/api/cases/{case_id}/entities/{email['id']}").json()
+    assert len(page["findings"]) == email["findings"]
+    assert {finding["times_seen"] for finding in page["findings"]} == {2}
+    assert {finding["run_id"] for finding in page["findings"]} == {second}
+    assert all(f["first_fetched_at"] <= f["fetched_at"] for f in page["findings"])
+    assert first != second
+
+
 def test_an_entity_of_another_case_is_not_shown(client: TestClient, mocked: Any) -> None:
     first = new_case(client, "One")
     second = new_case(client, "Two")

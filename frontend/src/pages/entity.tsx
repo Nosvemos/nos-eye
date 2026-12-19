@@ -198,6 +198,12 @@ function FindingRow({ finding, caseId, open }: { finding: FindingItem; caseId: n
             <span className="text-sm [overflow-wrap:anywhere]">{findingSummary(finding.kind, finding.data)}</span>
             <span className="text-xs text-muted-foreground">
               from {finding.source}, <span title={when(finding.fetched_at)}>{ago(finding.fetched_at)}</span>
+              {finding.times_seen > 1 ? (
+                <>
+                  ; seen by {finding.times_seen} scans, first{" "}
+                  <span title={when(finding.first_fetched_at)}>{ago(finding.first_fetched_at)}</span>
+                </>
+              ) : null}
             </span>
           </span>
           <span className="flex shrink-0 items-center gap-2 pt-0.5">

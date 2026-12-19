@@ -65,6 +65,7 @@ Web UI
 - An entity page names the checks that got no answer even when the entity has findings; before this, one finding hid them and the entity read as fully checked. Only a source's newest run counts, not a source that has given a finding since, and each line links to its run.
 - On the Pivot links page, Back and Forward set the type along with the value; before this the type stayed, so the next lookup asked for the wrong kind. A page that stops asking for data no longer keeps the previous answer or error on screen.
 - A request that declares a body over the 64 KiB limit is refused before the body is read, and a body with no declared length is read only up to the limit.
+- The dashboard, the entity list, and the entity page count a finding that several scans saw once, as the case page and the report do; before this, a second scan of the same target doubled their numbers. The entity page shows such a finding once, with how many scans saw it and when the first did.
 
 ### Live-tested fixes
 

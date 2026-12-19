@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass, field
+from datetime import datetime
 
 from nos_eye.models import Case, Entity, Finding
 from nos_eye.pivots import Pivot, pivot_links
+from nos_eye.rescans import merge_rescans
 from nos_eye.store import db
 
 SEARCH_LIMIT = 200
@@ -39,6 +41,9 @@ class EntityView:
     links: list[Link]
     pivots: list[Pivot]
     sources: list[str] = field(default_factory=list)
+    # By finding id: how many scans saw the finding, and when the first one did.
+    seen: dict[int, int] = field(default_factory=dict)
+    first_fetched: dict[int, datetime] = field(default_factory=dict)
 
 
 def entity_view(connection: sqlite3.Connection, case_id: int, entity_id: int) -> EntityView | None:
@@ -46,8 +51,13 @@ def entity_view(connection: sqlite3.Connection, case_id: int, entity_id: int) ->
     entity = db.get_entity(connection, case_id, entity_id)
     if entity is None:
         return None
-    findings = db.list_entity_findings(connection, entity.id)
-    relations = db.list_entity_relations(connection, entity.id)
+    # A rescan stores what it sees again; the page shows each finding once, as
+    # the case report does.
+    merged = merge_rescans(
+        db.list_entity_findings(connection, entity.id),
+        db.list_entity_relations(connection, entity.id),
+    )
+    findings, relations = merged.findings, merged.relations
     others = {
         e.id: e
         for e in db.get_entities(
@@ -79,6 +89,8 @@ def entity_view(connection: sqlite3.Connection, case_id: int, entity_id: int) ->
         links=links,
         pivots=pivots,
         sources=sorted({finding.source for finding in findings}),
+        seen=dict(merged.seen),
+        first_fetched=dict(merged.first_fetched),
     )
 
 

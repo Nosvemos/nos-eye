@@ -668,9 +668,7 @@ def create_app(
         now = _now()
         with connection() as conn:
             cases = service.list_cases(conn)
-            counts = dict(
-                conn.execute("SELECT case_id, COUNT(*) FROM findings GROUP BY case_id").fetchall()
-            )
+            counts = db.count_findings_by_case(conn)
             totals = db.count_rows(conn)
             recent_runs = db.list_recent_runs(conn, RECENT_RUNS)
             last_runs = db.last_run_per_case(conn)
@@ -783,12 +781,7 @@ def create_app(
         with connection() as conn:
             service.require_case(conn, case_id)
             entities = db.list_case_entities(conn, case_id)
-            counts = dict(
-                conn.execute(
-                    "SELECT entity_id, COUNT(*) FROM findings WHERE case_id = ? GROUP BY entity_id",
-                    (case_id,),
-                ).fetchall()
-            )
+            counts = db.count_findings_by_entity(conn, case_id)
         entities.sort(key=lambda e: (e.type.value, e.normalized))
         return _json(
             {
@@ -837,7 +830,14 @@ def create_app(
             {
                 "entity": _record(view.entity),
                 "case_name": case.name,
-                "findings": [_record(f) for f in view.findings],
+                "findings": [
+                    {
+                        **_record(f),
+                        "times_seen": view.seen.get(f.id, 1),
+                        "first_fetched_at": view.first_fetched.get(f.id, f.fetched_at).isoformat(),
+                    }
+                    for f in view.findings
+                ],
                 "links": [
                     {
                         "direction": link.direction,
