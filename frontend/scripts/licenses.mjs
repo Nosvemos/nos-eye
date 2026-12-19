@@ -2,8 +2,10 @@
 // fonts end up in the built web UI. Vite copies it into the build output.
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const root = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+// fileURLToPath, not .pathname: a folder name with a space stays readable.
+const root = fileURLToPath(new URL("..", import.meta.url));
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 // Runtime packages, plus the two whose CSS is compiled into the stylesheet.
 const bundled = [...Object.keys(pkg.dependencies), "tailwindcss", "tw-animate-css"].sort();

@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router";
 
 import { Layout } from "@/components/layout";
+import { RouteError } from "@/components/route-error";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { pageNonce } from "@/lib/api";
 import { SessionProvider } from "@/lib/session";
@@ -20,6 +21,8 @@ applyTheme();
 const router = createBrowserRouter([
   {
     element: <Layout />,
+    // A page that fails to load or to draw, for example when the server stopped.
+    errorElement: <RouteError />,
     // Shown for the moment the first page's chunk is loading.
     hydrateFallbackElement: <div className="min-h-screen bg-background" />,
     children: [

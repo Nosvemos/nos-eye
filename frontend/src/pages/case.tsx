@@ -367,6 +367,7 @@ function FindingsTab({ report }: { report: CaseDetail }) {
       columns={columns}
       data={rows}
       filterLabel="Filter findings"
+      narrowed={level !== "all" || kind !== "all"}
       empty={
         report.runs.length === 0
           ? "No findings yet. Start a scan to collect some."
