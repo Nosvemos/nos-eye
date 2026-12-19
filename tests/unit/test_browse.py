@@ -124,6 +124,15 @@ def test_search_stops_at_the_limit(conn: sqlite3.Connection) -> None:
     assert hits.truncated
 
 
+def test_search_that_shows_every_match_is_not_cut_short(conn: sqlite3.Connection) -> None:
+    case = _case(conn, "Few")
+    for number in range(3):
+        _entity(conn, case, EntityType.HOST, f"h{number}.example.com")
+    hits = browse.search(conn, "example", limit=3)
+    assert len(hits.entities) == 3
+    assert not hits.truncated
+
+
 @pytest.mark.parametrize("text", ["", " ", "a", "x" * 201])
 def test_search_rejects_too_short_or_too_long_text(conn: sqlite3.Connection, text: str) -> None:
     with pytest.raises(browse.QueryError):

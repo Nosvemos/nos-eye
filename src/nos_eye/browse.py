@@ -90,10 +90,8 @@ class SearchHits:
     finding_entities: dict[int, Entity]
     cases: dict[int, Case]
     limit: int
-
-    @property
-    def truncated(self) -> bool:
-        return len(self.entities) >= self.limit or len(self.findings) >= self.limit
+    # True when more entities or findings match than `limit` allows to show.
+    truncated: bool
 
 
 def clean_query(text: str) -> str:
@@ -114,8 +112,12 @@ def search(
 ) -> SearchHits:
     """Entities and findings, in every case or one, whose stored text contains `text`."""
     query = clean_query(text)
-    entities = db.search_entities(connection, query, case_id=case_id, limit=limit)
-    findings = db.search_findings(connection, query, case_id=case_id, limit=limit)
+    # One row more than is shown tells a full page apart from a cut one.
+    entities = db.search_entities(connection, query, case_id=case_id, limit=limit + 1)
+    findings = db.search_findings(connection, query, case_id=case_id, limit=limit + 1)
+    truncated = len(entities) > limit or len(findings) > limit
+    entities = entities[:limit]
+    findings = findings[:limit]
     finding_entities = {
         e.id: e for e in db.get_entities(connection, {f.entity_id for f in findings})
     }
@@ -128,4 +130,5 @@ def search(
         finding_entities=finding_entities,
         cases=cases,
         limit=limit,
+        truncated=truncated,
     )

@@ -47,6 +47,8 @@ Command line and reports
 - An unknown `--category` lists the valid ones. Help texts state the default depth, entity, and request limits and what the request limit counts.
 - `nos-eye changes` without `--from` and `--to` compares the newest run that has an earlier run of the same target; before, a first scan of a new target made it compare nothing.
 - A run whose process ended without finishing is closed as `failed` the next time nos-eye starts, instead of staying `running` for ever.
+- `nos-eye search` and the search page say "only the first N are shown" only when more matches exist than were shown. Before this, a search with exactly N matches said so too.
+- `nos-eye purge --expired` says "1 expired finding", not "1 expired findings".
 
 Web UI
 

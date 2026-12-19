@@ -1565,7 +1565,8 @@ def purge(
     for case in deleted:
         typer.echo(f"  {case.id}: {_clean(case.name)}")
     if findings:
-        typer.echo(f"Deleted {findings} expired findings from cases that are kept.")
+        finding_noun = "finding" if findings == 1 else "findings"
+        typer.echo(f"Deleted {findings} expired {finding_noun} from cases that are kept.")
 
 
 def main() -> None:
