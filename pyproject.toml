@@ -43,6 +43,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest>=8",
+    "pytest-cov>=5",
     "respx>=0.22",
     "types-PyYAML>=6.0",
     "ruff>=0.6",
@@ -81,6 +82,23 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 python_version = "3.12"
 strict = true
 mypy_path = "src"
+
+[tool.coverage.run]
+source = ["nos_eye"]
+branch = true
+
+[tool.coverage.report]
+# The suite covers 97% on Windows. The floor leaves room for the lines that
+# only run on one operating system.
+fail_under = 95
+show_missing = true
+skip_covered = true
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+    "@overload",
+    "if __name__ == .__main__.:",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

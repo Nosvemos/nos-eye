@@ -14,6 +14,7 @@ below is part of the unreleased `0.1.0.dev0`. Sections follow the order the work
 - nos-eye is released under the MIT License (`LICENSE`).
 - The package carries its license, keywords, classifiers, and project links, and builds with setuptools 77 or newer. CI builds the wheel, installs it in a clean environment, and runs it.
 - New release workflow: publishing a GitHub release builds the package and uploads it to PyPI through trusted publishing. `docs/RELEASING.md` has the one-time setup and the steps.
+- CI measures test coverage and fails below the floor in `pyproject.toml`. `pytest-cov` joins the development tools.
 
 ### Fixes from a full review
 

@@ -40,8 +40,9 @@ jobs:
       - name: Language check
         run: python tools/check_language.py
 
-      - name: Tests
-        run: pytest
+      # Fails below the floor set in pyproject.toml ([tool.coverage.report]).
+      - name: Tests and coverage
+        run: pytest --cov
 
   package:
     name: Package

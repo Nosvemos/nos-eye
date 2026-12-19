@@ -1,6 +1,7 @@
 # nos-eye
 
 [![CI](https://github.com/Nosvemos/nos-eye/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Nosvemos/nos-eye/actions/workflows/ci.yml)
+[![Coverage: at least 95%](https://img.shields.io/badge/coverage-%E2%89%A595%25-brightgreen)](#development)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
@@ -261,6 +262,8 @@ mypy --strict src
 python tools/check_language.py
 pytest
 ```
+
+`pytest --cov` also measures how much of the code the tests run, and fails below the floor set in `pyproject.toml`. CI runs it that way.
 
 Unit tests never touch the network; a test that tries fails. `pytest -m live` runs the tests that send real requests.
 
