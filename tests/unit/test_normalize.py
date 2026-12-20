@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 
 from nos_eye.models import EntityType
-from nos_eye.normalize import NormalizationError, normalize
+from nos_eye.normalize import NormalizationError, normalize, strip_control_characters
 
 U_UMLAUT = chr(0x00FC)
 CAPITAL_U_UMLAUT = chr(0x00DC)
@@ -199,3 +199,23 @@ def test_invalid_values_are_rejected(entity_type: EntityType, value: str) -> Non
 def test_control_characters_are_rejected() -> None:
     with pytest.raises(NormalizationError):
         normalize(EntityType.ORGANIZATION, "Example\x1b[31m Corp")
+
+
+@pytest.mark.parametrize("value", [".", "..", "...", "@.."])
+def test_a_username_of_dots_only_is_rejected(value: str) -> None:
+    # In a profile URL "." and ".." lead to the site itself, which answers 200.
+    with pytest.raises(NormalizationError):
+        normalize(EntityType.USERNAME, value)
+    assert normalize(EntityType.USERNAME, "a.b") == "a.b"
+
+
+@pytest.mark.parametrize("mark", ["\u200e", "\u200f", "\u061c", "\u2028", "\u2029", "\u202e"])
+def test_direction_marks_and_line_separators_are_rejected(mark: str) -> None:
+    with pytest.raises(NormalizationError):
+        normalize(EntityType.ORGANIZATION, f"Example{mark} Corp")
+
+
+def test_shown_text_keeps_words_apart_and_loses_control_characters() -> None:
+    assert strip_control_characters("a\nb\tc\r\nd") == "a b c  d"
+    assert strip_control_characters("v=spf1\u2028-all") == "v=spf1 -all"
+    assert strip_control_characters("red\x1b[31m\u200f\u202e!") == "red[31m!"

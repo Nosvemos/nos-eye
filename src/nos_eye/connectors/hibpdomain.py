@@ -350,7 +350,10 @@ class HibpStealerCustomersConnector(Connector):
             return
         # The addresses belong to the site's customers: count them by email domain only.
         domains: Counter[str] = Counter(
-            str(address).rpartition("@")[2].lower()[:200] or "unknown" for address in body
+            # A value that is not an address is counted, never kept as it is.
+            (str(address).rpartition("@")[2].lower()[:200] if "@" in str(address) else "")
+            or "unknown"
+            for address in body
         )
         finding = NewFinding(
             subject=ref(entity),

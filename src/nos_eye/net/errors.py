@@ -55,6 +55,12 @@ class UnexpectedStatusError(GatewayError):
     """The source answered with a status code the connector cannot interpret."""
 
 
+class RateLimitedError(GatewayError):
+    """The source's rate limit leaves no room for the request soon, so it was not sent."""
+
+    outcome: ClassVar[Outcome] = Outcome.SKIPPED
+
+
 class BudgetExhaustedError(GatewayError):
     """The scan's request budget is used up, so the request was not sent."""
 

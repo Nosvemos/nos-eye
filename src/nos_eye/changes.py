@@ -39,8 +39,12 @@ def pick_runs(
     from_run: int | None = None,
     to_run: int | None = None,
 ) -> tuple[Run, Run]:
-    """The two runs to compare. By default: the newest finished run, and the run
-    of the same target before it."""
+    """The two runs to compare.
+
+    By default: the newest finished run that has an earlier run of the same
+    target, and that earlier run. So a later scan of another target does not
+    hide a pair that can be compared.
+    """
     service.require_case(connection, case_id)
     runs = db.list_case_runs(connection, case_id)
     by_id = {run.id: run for run in runs}
@@ -59,6 +63,15 @@ def pick_runs(
         if from_run >= new.id:
             raise service.InputError("The earlier run must come before the later one.")
         return by_id[from_run], new
+    if to_run is None:
+        for candidate in reversed(finished):
+            before = [
+                run
+                for run in finished
+                if run.id < candidate.id and _target(run) == _target(candidate)
+            ]
+            if before:
+                return before[-1], candidate
     earlier = [run for run in finished if run.id < new.id and _target(run) == _target(new)]
     if not earlier:
         kind, target = _target(new)

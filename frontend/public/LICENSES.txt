@@ -1,6 +1,36 @@
 nos-eye web UI: third-party licenses
 
-These packages are bundled into the built files in this folder.
+The built files in this folder contain code or fonts from these packages:
+the packages the web UI uses and the packages those depend on. Packages
+that ship the same license text are listed together above one copy of it.
+
+========================================================================
+@floating-ui/core 1.8.0 (MIT)
+@floating-ui/dom 1.8.0 (MIT)
+@floating-ui/react-dom 2.1.9 (MIT)
+@floating-ui/utils 0.2.12 (MIT)
+========================================================================
+
+MIT License
+
+Copyright (c) 2021-present Floating UI contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ========================================================================
 @fontsource/atkinson-hyperlegible-mono 5.3.1 (OFL-1.1)
@@ -199,7 +229,91 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ========================================================================
+@radix-ui/react-accessible-icon 1.2.5 (MIT)
+@radix-ui/react-accordion 1.3.6 (MIT)
+@radix-ui/react-alert-dialog 1.2.6 (MIT)
+@radix-ui/react-arrow 1.1.21 (MIT)
+@radix-ui/react-aspect-ratio 1.2.4 (MIT)
+@radix-ui/react-avatar 1.3.5 (MIT)
+@radix-ui/react-checkbox 1.4.6 (MIT)
+@radix-ui/react-collapsible 1.2.6 (MIT)
+@radix-ui/react-collection 1.2.4 (MIT)
+@radix-ui/react-compose-refs 1.1.7 (MIT)
+@radix-ui/react-context 1.3.2 (MIT)
+@radix-ui/react-context-menu 2.5.1 (MIT)
+@radix-ui/react-dialog 1.3.6 (MIT)
+@radix-ui/react-direction 1.2.2 (MIT)
+@radix-ui/react-dismissable-layer 1.2.5 (MIT)
+@radix-ui/react-dropdown-menu 2.3.1 (MIT)
+@radix-ui/react-focus-guards 1.2.2 (MIT)
+@radix-ui/react-focus-scope 1.3.5 (MIT)
+@radix-ui/react-form 0.3.5 (MIT)
+@radix-ui/react-hover-card 1.3.1 (MIT)
+@radix-ui/react-id 1.1.7 (MIT)
+@radix-ui/react-label 2.1.21 (MIT)
+@radix-ui/react-menu 2.3.1 (MIT)
+@radix-ui/react-menubar 1.3.1 (MIT)
+@radix-ui/react-navigation-menu 1.4.6 (MIT)
+@radix-ui/react-one-time-password-field 0.2.6 (MIT)
+@radix-ui/react-password-toggle-field 0.2.6 (MIT)
+@radix-ui/react-popover 1.4.1 (MIT)
+@radix-ui/react-popper 1.5.1 (MIT)
+@radix-ui/react-portal 1.3.1 (MIT)
+@radix-ui/react-presence 1.1.15 (MIT)
+@radix-ui/react-primitive 2.2.4 (MIT)
+@radix-ui/react-progress 1.2.5 (MIT)
+@radix-ui/react-radio-group 1.5.6 (MIT)
+@radix-ui/react-roving-focus 1.2.6 (MIT)
+@radix-ui/react-scroll-area 1.4.5 (MIT)
+@radix-ui/react-select 2.5.1 (MIT)
+@radix-ui/react-separator 1.2.4 (MIT)
+@radix-ui/react-slider 1.7.1 (MIT)
+@radix-ui/react-slot 1.5.4 (MIT)
+@radix-ui/react-switch 1.4.6 (MIT)
+@radix-ui/react-tabs 1.2.6 (MIT)
+@radix-ui/react-toast 1.3.6 (MIT)
+@radix-ui/react-toggle 1.2.5 (MIT)
+@radix-ui/react-toggle-group 1.2.6 (MIT)
+@radix-ui/react-toolbar 1.2.6 (MIT)
+@radix-ui/react-tooltip 1.5.1 (MIT)
+@radix-ui/react-use-callback-ref 1.1.7 (MIT)
+@radix-ui/react-use-controllable-state 1.3.4 (MIT)
+@radix-ui/react-use-effect-event 0.0.7 (MIT)
+@radix-ui/react-use-escape-keydown 1.1.8 (MIT)
+@radix-ui/react-use-is-hydrated 0.1.5 (MIT)
+@radix-ui/react-use-layout-effect 1.1.6 (MIT)
+@radix-ui/react-use-previous 1.1.6 (MIT)
+@radix-ui/react-use-size 1.1.8 (MIT)
+@radix-ui/react-visually-hidden 1.2.17 (MIT)
+@radix-ui/utils 0.0.6 (MIT)
+radix-ui 1.9.1 (MIT)
+========================================================================
+
+MIT License
+
+Copyright (c) 2022 WorkOS
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+========================================================================
 @tanstack/react-table 8.21.3 (MIT)
+@tanstack/table-core 8.21.3 (MIT)
 ========================================================================
 
 MIT License
@@ -434,6 +548,60 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ========================================================================
+cookie 1.1.1 (MIT)
+========================================================================
+
+(The MIT License)
+
+Copyright (c) 2012-2014 Roman Shtylman <shtylman@gmail.com>
+Copyright (c) 2015 Douglas Christopher Wilson <doug@somethingdoug.com>
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+'Software'), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+========================================================================
+detect-node-es 1.1.0 (MIT)
+========================================================================
+
+MIT License
+
+Copyright (c) 2017 Ilya Kantor
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+========================================================================
 get-nonce 1.0.1 (MIT)
 ========================================================================
 
@@ -508,33 +676,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ========================================================================
-radix-ui 1.9.1 (MIT)
-========================================================================
-
-MIT License
-
-Copyright (c) 2022 WorkOS
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-========================================================================
 react 19.3.1 (MIT)
+react-dom 19.3.1 (MIT)
+scheduler 0.28.0 (MIT)
 ========================================================================
 
 MIT License
@@ -560,12 +704,41 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ========================================================================
-react-dom 19.3.1 (MIT)
+react-remove-scroll 2.7.2 (MIT)
+react-style-singleton 2.2.3 (MIT)
+use-callback-ref 1.3.3 (MIT)
+use-sidecar 1.1.3 (MIT)
 ========================================================================
 
 MIT License
 
-Copyright (c) Meta Platforms, Inc. and affiliates.
+Copyright (c) 2017 Anton Korzunov
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+========================================================================
+react-remove-scroll-bar 2.3.9 (MIT)
+========================================================================
+
+MIT License
+
+Copyright (c) 2025 Anton Korzunov <thekashey@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -612,6 +785,32 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+========================================================================
+set-cookie-parser 2.7.3 (MIT)
+========================================================================
+
+The MIT License (MIT)
+
+Copyright (c) 2015 Nathan Friedly <nathan@nfriedly.com> (http://nfriedly.com/)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
 
 ========================================================================
 tailwind-merge 3.7.3 (MIT)
@@ -664,6 +863,23 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+========================================================================
+tslib 2.9.1 (0BSD)
+========================================================================
+
+Copyright (c) Microsoft Corporation.
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY
+AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
+OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THIS SOFTWARE.
 
 ========================================================================
 tw-animate-css 1.5.0 (MIT)

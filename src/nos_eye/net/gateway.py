@@ -39,13 +39,14 @@ from nos_eye.net.errors import (
     ConnectionFailedError,
     GatewayError,
     MalformedResponseError,
+    RateLimitedError,
     RequestTimeoutError,
     ResponseTooLargeError,
     TargetRejectedError,
     TooManyRedirectsError,
 )
 from nos_eye.net.guard import Target, normalize_host, parse_target, require_public
-from nos_eye.net.limiter import Rate, RateLimiter
+from nos_eye.net.limiter import MAX_WAIT, Rate, RateLimiter
 from nos_eye.net.redact import redact, register_secret
 
 logger = logging.getLogger(__name__)
@@ -272,7 +273,7 @@ class Gateway:
         key = (source, host)
         limiter = self._limiters.get(key)
         if limiter is None:
-            limiter = RateLimiter(rate, self.clock)
+            limiter = RateLimiter(rate, self.clock, max_wait=MAX_WAIT)
             self._limiters[key] = limiter
         return limiter
 
@@ -413,8 +414,22 @@ class SourceHttp:
     async def _exchange(
         self, target: Target, headers: dict[str, str], body: _Body | None = None
     ) -> _Exchange:
+        refused: int | None = None
         for attempt in range(MAX_RETRIES + 1):
-            exchange, duration_ms = await self._attempt(target, headers, body)
+            try:
+                exchange, duration_ms = await self._attempt(target, headers, body)
+            except RateLimitedError:
+                if refused is None:
+                    raise
+                # The source refused the request and its rate leaves no room for
+                # another try: that is the source blocking, not a skipped request.
+                raise BlockedError(
+                    f"{target.host} answered {refused} and its rate limit leaves no room"
+                    " for another try.",
+                    host=target.host,
+                    status=refused,
+                ) from None
+            refused = exchange.status
             if exchange.status not in RETRY_STATUSES:
                 self._record(target.host, exchange.status, None, duration_ms)
                 return exchange

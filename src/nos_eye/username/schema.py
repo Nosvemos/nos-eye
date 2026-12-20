@@ -132,7 +132,12 @@ class Site(_Model):
 
     def accepts(self, username: str) -> bool:
         """Whether the site could have this username, so a request makes sense."""
-        if self.username_regex is not None and not re.search(self.username_regex, username):
+        if not username.strip("."):
+            # "." and ".." in a URL path lead to the site itself, not to an account.
+            return False
+        # The whole name must fit: a rule such as [a-z0-9]{4,16} is not met by a
+        # longer name that merely contains a matching piece.
+        if self.username_regex is not None and not re.fullmatch(self.username_regex, username):
             return False
         if self._in_host(self.profile_url) or self._in_host(self.probe_url):
             return _LABEL.match(username.lower()) is not None

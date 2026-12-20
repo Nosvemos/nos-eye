@@ -423,14 +423,23 @@ def insert_run(
     started_at: datetime,
     options: Mapping[str, JsonValue],
     status: str = "running",
+    summary: Mapping[str, JsonValue] | None = None,
 ) -> Run:
     row = _one(
         connection,
-        "INSERT INTO runs (case_id, started_at, options_json, status)"
-        " VALUES (?, ?, ?, ?) RETURNING *",
-        (case_id, to_db_time(started_at), _json(options), status),
+        "INSERT INTO runs (case_id, started_at, options_json, status, summary_json)"
+        " VALUES (?, ?, ?, ?, ?) RETURNING *",
+        (case_id, to_db_time(started_at), _json(options), status, _json(summary or {})),
     )
     return _run(row)
+
+
+def runs_with_status(connection: sqlite3.Connection, status: str) -> list[Run]:
+    """Every run in that state, in any case, oldest first."""
+    rows = connection.execute(
+        "SELECT * FROM runs WHERE status = ? ORDER BY id", (status,)
+    ).fetchall()
+    return [_run(row) for row in rows]
 
 
 def insert_finding(
@@ -662,12 +671,42 @@ def last_run_per_case(connection: sqlite3.Connection) -> dict[int, Run]:
     return {int(row["case_id"]): _run(row) for row in rows}
 
 
+# A rescan stores what it sees again. One finding is one (entity, source, kind,
+# data), the rule `rescans.merge_rescans` applies to the rows themselves.
+_DISTINCT_FINDINGS = "SELECT DISTINCT case_id, entity_id, source, kind, data_json FROM findings"
+
+
 def count_rows(connection: sqlite3.Connection) -> dict[str, int]:
-    """How many cases, runs, entities, and findings the database holds."""
-    return {
+    """How many cases, runs, entities, and findings the database holds.
+
+    A finding that several scans saw counts once.
+    """
+    counts = {
         table: int(connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])
-        for table in ("cases", "runs", "entities", "findings")
+        for table in ("cases", "runs", "entities")
     }
+    counts["findings"] = int(
+        connection.execute(f"SELECT COUNT(*) FROM ({_DISTINCT_FINDINGS})").fetchone()[0]
+    )
+    return counts
+
+
+def count_findings_by_case(connection: sqlite3.Connection) -> dict[int, int]:
+    """The findings of each case, a finding that several scans saw counted once."""
+    rows = connection.execute(
+        f"SELECT case_id, COUNT(*) FROM ({_DISTINCT_FINDINGS}) GROUP BY case_id"
+    )
+    return {int(case_id): int(count) for case_id, count in rows}
+
+
+def count_findings_by_entity(connection: sqlite3.Connection, case_id: int) -> dict[int, int]:
+    """The findings of each entity of a case, counted as `count_findings_by_case` does."""
+    rows = connection.execute(
+        f"SELECT entity_id, COUNT(*) FROM ({_DISTINCT_FINDINGS} WHERE case_id = ?)"
+        " GROUP BY entity_id",
+        (case_id,),
+    )
+    return {int(entity_id): int(count) for entity_id, count in rows}
 
 
 def _like(text: str) -> str:

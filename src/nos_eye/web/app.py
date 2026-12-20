@@ -38,6 +38,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 from pydantic import JsonValue
 
@@ -195,14 +196,29 @@ async def read_json(request: Request, state: WebState) -> dict[str, Any]:
     """A JSON object from the app, after the CSRF checks."""
     if not _same_origin(request, state):
         raise CsrfError("The request came from another site.")
-    if not hmac.compare_digest(request.headers.get(CSRF_HEADER, ""), state.token):
+    # Compared as bytes: a header may hold characters a text comparison refuses.
+    sent = request.headers.get(CSRF_HEADER, "").encode("utf-8")
+    if not hmac.compare_digest(sent, state.token.encode("utf-8")):
         raise CsrfError("The session token is missing or wrong. Reload the page and try again.")
     media = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if media != "application/json":
         raise CsrfError("Requests that change something must be JSON.")
-    body = await request.body()
-    if len(body) > MAX_BODY_BYTES:
+    declared = request.headers.get("content-length", "")
+    # More digits than the limit has cannot be a smaller number.
+    if (
+        declared.isascii()
+        and declared.isdigit()
+        and (len(declared) > len(str(MAX_BODY_BYTES)) or int(declared) > MAX_BODY_BYTES)
+    ):
         raise service.InputError("The request is too large.")
+    # Read piece by piece, so a missing or wrong length cannot make the server
+    # hold more than the limit.
+    received = bytearray()
+    async for piece in request.stream():
+        received += piece
+        if len(received) > MAX_BODY_BYTES:
+            raise service.InputError("The request is too large.")
+    body = bytes(received)
     try:
         data = json.loads(body.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
@@ -233,7 +249,7 @@ def _int(data: Mapping[str, Any], name: str, default: int, low: int, high: int) 
         raise service.InputError(f"{name} must be a whole number.")
     try:
         value = int(raw)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise service.InputError(f"{name} must be a whole number.") from None
     if not low <= value <= high:
         raise service.InputError(f"{name} must be between {low} and {high}.")
@@ -261,7 +277,7 @@ def plan_scan(
     """
     entity_type = SCAN_KINDS.get(kind)
     if entity_type is None:
-        raise service.InputError("Choose domain, IP address, username, or email.")
+        raise service.InputError(f"Choose one of: {', '.join(SCAN_KINDS)}.")
     if not value.strip():
         raise service.InputError("Enter a value to scan.")
     options: dict[str, JsonValue] = {"started_from": "web"}
@@ -526,8 +542,13 @@ def create_app(
     environment: Callable[[], ScanEnvironment],
     dork_environment: Callable[[], DorkEnvironment] | None = None,
 ) -> FastAPI:
-    # Create or migrate the database once, before the first request.
-    db.open_database(db_path).close()
+    # Create or migrate the database once, before the first request, and close the
+    # runs a killed process left behind, so no page waits on a scan that is gone.
+    opened = db.open_database(db_path)
+    try:
+        service.close_abandoned_runs(opened, _now())
+    finally:
+        opened.close()
     if dork_environment is None:
 
         def dork_environment() -> DorkEnvironment:
@@ -587,6 +608,9 @@ def create_app(
                 response = problem(404, "No such case", str(exc))
             except (service.InputError, NormalizationError, ValueError) as exc:
                 response = problem(400, "Check the input", str(exc))
+            except OverflowError:
+                # A number no row can have, such as an ID beyond what SQLite stores.
+                response = problem(404, "Not found", "There is no such record.")
             except ScanBusyError as exc:
                 response = problem(
                     409,
@@ -604,6 +628,15 @@ def create_app(
         for name, value in SECURITY_HEADERS.items():
             response.headers.setdefault(name, value)
         return response
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(_: Request, exc: RequestValidationError) -> JSONResponse:
+        """A path or query value of the wrong type, in the shape the app shows."""
+        errors = exc.errors()
+        if any(error.get("loc", ("",))[0] == "path" for error in errors):
+            return problem(404, "Not found", "There is no such page or record.")
+        names = sorted({str(error.get("loc", ("", "value"))[-1]) for error in errors})
+        return problem(400, "Check the input", f"Not a valid value: {', '.join(names)}.")
 
     # --- Reading -----------------------------------------------------------------------
 
@@ -635,9 +668,7 @@ def create_app(
         now = _now()
         with connection() as conn:
             cases = service.list_cases(conn)
-            counts = dict(
-                conn.execute("SELECT case_id, COUNT(*) FROM findings GROUP BY case_id").fetchall()
-            )
+            counts = db.count_findings_by_case(conn)
             totals = db.count_rows(conn)
             recent_runs = db.list_recent_runs(conn, RECENT_RUNS)
             last_runs = db.last_run_per_case(conn)
@@ -750,12 +781,7 @@ def create_app(
         with connection() as conn:
             service.require_case(conn, case_id)
             entities = db.list_case_entities(conn, case_id)
-            counts = dict(
-                conn.execute(
-                    "SELECT entity_id, COUNT(*) FROM findings WHERE case_id = ? GROUP BY entity_id",
-                    (case_id,),
-                ).fetchall()
-            )
+            counts = db.count_findings_by_entity(conn, case_id)
         entities.sort(key=lambda e: (e.type.value, e.normalized))
         return _json(
             {
@@ -773,21 +799,45 @@ def create_app(
             messages = db.list_case_source_messages(conn, case_id)
         if view is None:
             return problem(404, "No such entity", f"Case {case_id} has no entity {entity_id}.")
-        # Checks of this entity that got no usable answer: without them an empty
-        # finding list would read as a negative result.
+        # Checks of this entity that got no usable answer: without them the page
+        # would read as fully checked. Only a source's newest run counts, and not
+        # when the source has given a finding about the entity since.
+        unanswered = [
+            message
+            for message in messages
+            if message.entity == view.entity.normalized and message.outcome in NOT_ANSWERED
+        ]
+        newest: dict[str, int] = {}
+        for message in unanswered:
+            newest[message.source] = max(newest.get(message.source, 0), message.run_id)
+        answered: dict[str, int] = {}
+        for finding in view.findings:
+            if finding.run_id is not None:
+                answered[finding.source] = max(answered.get(finding.source, 0), finding.run_id)
         problems: dict[tuple[str, str], dict[str, JsonValue]] = {}
-        for message in messages:
-            if message.entity == view.entity.normalized and message.outcome in NOT_ANSWERED:
-                problems[(message.source, message.message)] = {
-                    "source": message.source,
-                    "outcome": message.outcome.value,
-                    "message": message.message,
-                }
+        for message in unanswered:
+            if message.run_id != newest[message.source]:
+                continue
+            if answered.get(message.source, 0) > message.run_id:
+                continue
+            problems[(message.source, message.message)] = {
+                "source": message.source,
+                "outcome": message.outcome.value,
+                "message": message.message,
+                "run": message.run_id,
+            }
         return _json(
             {
                 "entity": _record(view.entity),
                 "case_name": case.name,
-                "findings": [_record(f) for f in view.findings],
+                "findings": [
+                    {
+                        **_record(f),
+                        "times_seen": view.seen.get(f.id, 1),
+                        "first_fetched_at": view.first_fetched.get(f.id, f.fetched_at).isoformat(),
+                    }
+                    for f in view.findings
+                ],
                 "links": [
                     {
                         "direction": link.direction,
@@ -1084,6 +1134,10 @@ def create_app(
             raise ScanBusyError(*busy)
         env = provider.meta.api_key_env
 
+        def on_start(run: Any) -> None:
+            # The run the other pages link to while the searches are being sent.
+            state.running = (case_id, run.id)
+
         async def job() -> service.DorkRun:
             conn = db.connect(state.db_path)
             try:
@@ -1100,6 +1154,7 @@ def create_app(
                     max_requests=max_requests,
                     categories=categories,
                     save=save,
+                    on_start=on_start,
                 )
             finally:
                 conn.close()

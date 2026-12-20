@@ -19,8 +19,10 @@ came through a public resolver). nos-eye reports that as `blocked`, never as
 
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import json
+import weakref
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from datetime import date
@@ -39,7 +41,7 @@ from nos_eye.connectors.base import (
 )
 from nos_eye.models import Confidence, Entity, EntityType, Outcome
 from nos_eye.net.dns import DnsError, NameNotFoundError
-from nos_eye.net.errors import BlockedError, MalformedResponseError
+from nos_eye.net.errors import BlockedError, GatewayError, MalformedResponseError
 from nos_eye.net.guard import is_public_ip
 from nos_eye.net.limiter import Rate
 
@@ -309,6 +311,9 @@ DROP_FILES = {
     6: f"https://{DROP_HOST}/drop/drop_v6.json",
 }
 DROP_MAX_AGE = 3600.0
+# After a failed fetch the file is not asked for again this long: the source allows
+# two requests an hour, and a retry storm would use them up for nothing.
+DROP_RETRY_AFTER = 600.0
 
 type Network = ipaddress.IPv4Network | ipaddress.IPv6Network
 
@@ -342,22 +347,43 @@ class SpamhausDropConnector(Connector):
     # Shared by every scan in the process, so a web server running many scans still
     # fetches each file at most once an hour. Only the public list is kept, in memory.
     _lists: ClassVar[dict[int, tuple[float, list[DropEntry]]]] = {}
+    _failures: ClassVar[dict[int, tuple[float, GatewayError]]] = {}
+    # One lock a file and event loop, so addresses checked at the same time wait
+    # for one fetch instead of each sending its own.
+    _locks: ClassVar[
+        weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, dict[int, asyncio.Lock]]
+    ] = weakref.WeakKeyDictionary()
 
     @classmethod
     def forget(cls) -> None:
         """Drop the files kept in memory."""
         cls._lists.clear()
+        cls._failures.clear()
+
+    @classmethod
+    def _lock(cls, version: int) -> asyncio.Lock:
+        locks = cls._locks.setdefault(asyncio.get_running_loop(), {})
+        return locks.setdefault(version, asyncio.Lock())
 
     async def _entries(self, ctx: Context, version: int) -> list[DropEntry]:
-        cached = self._lists.get(version)
-        now = ctx.clock.monotonic()
-        if cached is not None and now - cached[0] < DROP_MAX_AGE:
-            return cached[1]
-        response = await ctx.require_http().get(DROP_FILES[version])
-        check_status(response)
-        entries = parse_drop(response.text())
-        self._lists[version] = (now, entries)
-        return entries
+        async with self._lock(version):
+            cached = self._lists.get(version)
+            now = ctx.clock.monotonic()
+            if cached is not None and now - cached[0] < DROP_MAX_AGE:
+                return cached[1]
+            failure = self._failures.get(version)
+            if failure is not None and now - failure[0] < DROP_RETRY_AFTER:
+                raise failure[1]
+            try:
+                response = await ctx.require_http().get(DROP_FILES[version])
+                check_status(response)
+                entries = parse_drop(response.text())
+            except GatewayError as error:
+                self._failures[version] = (ctx.clock.monotonic(), error)
+                raise
+            self._failures.pop(version, None)
+            self._lists[version] = (ctx.clock.monotonic(), entries)
+            return entries
 
     async def run(self, entity: Entity, ctx: Context) -> AsyncIterator[Result]:
         address = ipaddress.ip_address(entity.normalized)

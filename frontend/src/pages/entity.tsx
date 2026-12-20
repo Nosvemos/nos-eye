@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, ChevronRight, ChevronsDownUp, ChevronsUpDown } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRight, ChevronRight, ChevronsDownUp, ChevronsUpDown } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 
@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/layout";
 import { ConfidenceMark, SeverityMark, TypeSwatch } from "@/components/marks";
 import { PivotList } from "@/components/pivot-list";
 import { Empty, ErrorState, Loading } from "@/components/states";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { EntityDetail } from "@/lib/api";
@@ -197,6 +198,12 @@ function FindingRow({ finding, caseId, open }: { finding: FindingItem; caseId: n
             <span className="text-sm [overflow-wrap:anywhere]">{findingSummary(finding.kind, finding.data)}</span>
             <span className="text-xs text-muted-foreground">
               from {finding.source}, <span title={when(finding.fetched_at)}>{ago(finding.fetched_at)}</span>
+              {finding.times_seen > 1 ? (
+                <>
+                  ; seen by {finding.times_seen} scans, first{" "}
+                  <span title={when(finding.first_fetched_at)}>{ago(finding.first_fetched_at)}</span>
+                </>
+              ) : null}
             </span>
           </span>
           <span className="flex shrink-0 items-center gap-2 pt-0.5">
@@ -249,6 +256,28 @@ function groupLinks(links: LinkItem[]) {
     groups.set(key, group);
   }
   return [...groups.values()];
+}
+
+/** The checks of this entity that got no usable answer, each with the run that tried it. */
+function Unanswered({ problems, caseId }: { problems: EntityDetail["problems"]; caseId: number }) {
+  const shown = problems.slice(0, 6);
+  return (
+    <span className="grid gap-1 text-left">
+      <span>Missing answers are not negative results.</span>
+      {shown.map((problem) => (
+        <span key={`${problem.source}:${problem.message}`} className="text-xs">
+          <span className="font-medium text-foreground">{problem.source}</span> ({problem.outcome},{" "}
+          <Link to={`/cases/${caseId}/runs/${problem.run}`} className="underline">
+            run {problem.run}
+          </Link>
+          ): {problem.message}
+        </span>
+      ))}
+      {problems.length > shown.length ? (
+        <span className="text-xs">And {problems.length - shown.length} more; each run page lists its own.</span>
+      ) : null}
+    </span>
+  );
 }
 
 export function EntityPage() {
@@ -310,15 +339,7 @@ export function EntityPage() {
           {data.findings.length === 0 ? (
             data.problems.length ? (
               <Empty title="No findings, but some checks got no answer">
-                <span className="grid gap-1 text-left">
-                  <span>Missing answers are not negative results.</span>
-                  {data.problems.slice(0, 6).map((problem) => (
-                    <span key={`${problem.source}:${problem.message}`} className="text-xs">
-                      <span className="font-medium text-foreground">{problem.source}</span> ({problem.outcome}):{" "}
-                      {problem.message}
-                    </span>
-                  ))}
-                </span>
+                <Unanswered problems={data.problems} caseId={id} />
               </Empty>
             ) : (
               <Empty title="No findings about this entity">
@@ -327,7 +348,18 @@ export function EntityPage() {
               </Empty>
             )
           ) : (
-            <FindingGroups key={`${entityId}:${kind}`} findings={findings} caseId={id} />
+            <>
+              {data.problems.length ? (
+                <Alert variant="note">
+                  <AlertTriangle />
+                  <AlertTitle>{count(data.problems.length, "check")} got no answer</AlertTitle>
+                  <AlertDescription>
+                    <Unanswered problems={data.problems} caseId={id} />
+                  </AlertDescription>
+                </Alert>
+              ) : null}
+              <FindingGroups key={`${entityId}:${kind}`} findings={findings} caseId={id} />
+            </>
           )}
         </section>
         <div className="grid content-start gap-4">

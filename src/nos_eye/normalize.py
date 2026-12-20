@@ -38,9 +38,23 @@ MAX_DOMAIN_LENGTH = 253
 MAX_EMAIL_LOCAL_LENGTH = 64
 MAX_USERNAME_LENGTH = 256
 
-# Bidirectional overrides and isolates can make terminal text look different
-# from what it is, so they are treated like control characters.
-_BIDI_CONTROLS = frozenset(chr(code) for code in (*range(0x202A, 0x202F), *range(0x2066, 0x206A)))
+# Bidirectional marks, overrides and isolates, and the Unicode line and paragraph
+# separators, can make terminal text look different from what it is, so they are
+# treated like control characters.
+_BIDI_CONTROLS = frozenset(
+    chr(code)
+    for code in (
+        0x061C,
+        0x200E,
+        0x200F,
+        0x2028,
+        0x2029,
+        *range(0x202A, 0x202F),
+        *range(0x2066, 0x206A),
+    )
+)
+# Control characters that separate words or lines.
+_BREAKS = frozenset("\t\n\r\v\f\x85\u2028\u2029")
 
 _ASCII_LABEL = re.compile(r"^[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?$")
 _FINGERPRINT = re.compile(r"^[0-9a-f]{64}$")
@@ -60,7 +74,13 @@ def has_control_characters(text: str) -> bool:
 
 
 def strip_control_characters(text: str) -> str:
-    return "".join(char for char in text if not is_control_character(char))
+    """Text that is safe to show. A tab or line break becomes a space, so the words
+    on either side of it do not run together; other control characters are removed."""
+    return "".join(
+        " " if char in _BREAKS else char
+        for char in text
+        if char in _BREAKS or not is_control_character(char)
+    )
 
 
 def _reject_control_characters(text: str) -> None:
@@ -164,6 +184,9 @@ def normalize_username(value: str) -> str:
         raise NormalizationError("username contains whitespace")
     if len(text) > MAX_USERNAME_LENGTH:
         raise NormalizationError("username is too long")
+    if not text.strip("."):
+        # "." and ".." in a profile URL point at the site itself, not at an account.
+        raise NormalizationError("username cannot be made of dots only")
     return text.lower()
 
 

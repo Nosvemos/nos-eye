@@ -79,6 +79,29 @@ def test_entity_view_lists_findings_relations_and_pivots(conn: sqlite3.Connectio
     assert any(p.url == "https://crt.sh/?q=mail.example.com" for p in view.pivots)
 
 
+def test_entity_view_shows_a_finding_seen_by_two_scans_once(conn: sqlite3.Connection) -> None:
+    case = _case(conn, "Infra")
+    domain = _entity(conn, case, EntityType.DOMAIN, "example.com")
+    host = _entity(conn, case, EntityType.HOST, "mail.example.com")
+    old = _finding(conn, case, domain, "mx", {"host": "mail.example.com"})
+    new = _finding(conn, case, domain, "mx", {"host": "mail.example.com"})
+    other = _finding(conn, case, domain, "mx", {"host": "mx2.example.com"})
+    for finding_id in (old, new):
+        db.insert_relation(
+            conn, case_id=case, src_id=domain.id, dst_id=host.id, type="mx", finding_id=finding_id
+        )
+
+    view = browse.entity_view(conn, case, domain.id)
+    assert view is not None
+    assert [f.id for f in view.findings] == [new, other]
+    assert view.seen == {new: 2, other: 1}
+    assert set(view.first_fetched) == {new, other}
+    assert [(link.type, link.finding_id) for link in view.links] == [("mx", new)]
+    assert db.count_rows(conn)["findings"] == 2
+    assert db.count_findings_by_case(conn) == {case: 2}
+    assert db.count_findings_by_entity(conn, case) == {domain.id: 2}
+
+
 def test_entity_view_is_limited_to_its_case(conn: sqlite3.Connection) -> None:
     first = _case(conn, "One")
     second = _case(conn, "Two")
@@ -122,6 +145,15 @@ def test_search_stops_at_the_limit(conn: sqlite3.Connection) -> None:
     hits = browse.search(conn, "example", limit=3)
     assert len(hits.entities) == 3
     assert hits.truncated
+
+
+def test_search_that_shows_every_match_is_not_cut_short(conn: sqlite3.Connection) -> None:
+    case = _case(conn, "Few")
+    for number in range(3):
+        _entity(conn, case, EntityType.HOST, f"h{number}.example.com")
+    hits = browse.search(conn, "example", limit=3)
+    assert len(hits.entities) == 3
+    assert not hits.truncated
 
 
 @pytest.mark.parametrize("text", ["", " ", "a", "x" * 201])

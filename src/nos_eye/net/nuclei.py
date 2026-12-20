@@ -126,10 +126,12 @@ class ProcessNucleiRunner:
         try:
             async with asyncio.timeout(timeout):
                 stdout, stderr = await process.communicate()
-        except TimeoutError:
-            process.kill()
-            await process.wait()
-            raise
+        finally:
+            # On a timeout, and also when the scan is cancelled or another check
+            # fails: nuclei must never keep sending requests after its scan ended.
+            if process.returncode is None:
+                process.kill()
+                await process.wait()
         text = stdout[:MAX_OUTPUT_BYTES].decode("utf-8", errors="replace")
         return NucleiRun(
             returncode=process.returncode or 0,

@@ -34,6 +34,7 @@ from nos_eye.connectors.base import (
 )
 from nos_eye.models import Confidence, Entity, EntityType, Outcome
 from nos_eye.net.dns import DnsError, NameNotFoundError
+from nos_eye.net.errors import GatewayError
 from nos_eye.net.limiter import Rate
 
 # The most names one domain is checked against; each costs one DNS query.
@@ -219,14 +220,23 @@ class LookalikeConnector(Connector):
         checked = candidates[:MAX_CANDIDATES]
         findings: list[NewFinding] = []
         failed: list[str] = []
+        stopped: GatewayError | None = None
+        tried = 0
         for name, technique in checked:
             try:
                 servers = await ctx.dns.query(name, "NS", audit_host=name)
             except NameNotFoundError:
+                tried += 1
                 continue
             except DnsError:
+                tried += 1
                 failed.append(name)
                 continue
+            except GatewayError as error:
+                # The scan's request budget ran out: keep what was found so far.
+                stopped = error
+                break
+            tried += 1
             if not servers:
                 continue
             data: dict[str, JsonValue] = {
@@ -238,6 +248,9 @@ class LookalikeConnector(Connector):
                 try:
                     records = await ctx.dns.query(name, rdtype, audit_host=name)
                 except DnsError:
+                    records = []
+                except GatewayError as error:
+                    stopped = stopped or error
                     records = []
                 if rdtype == "MX":
                     records = _names(record.split()[-1] for record in records if record.strip())
@@ -257,11 +270,18 @@ class LookalikeConnector(Connector):
                     links=_link(name),
                 )
             )
+            if stopped is not None:
+                break
         skipped = len(candidates) - len(checked)
         note = f" {skipped} less likely names were not checked." if skipped else ""
         if findings:
             yield Result(Outcome.FOUND, tuple(findings), message=note.strip() or None)
-        if failed:
+        if stopped is not None:
+            yield Result(
+                stopped.outcome,
+                message=f"Only {tried} of {len(checked)} lookalike names were checked. {stopped}",
+            )
+        elif failed:
             yield Result(
                 Outcome.ERROR,
                 message=f"The NS lookup failed for {len(failed)} of {len(checked)} names.",

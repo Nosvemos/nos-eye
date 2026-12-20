@@ -96,7 +96,7 @@ def test_normal_response_keeps_account_facts_and_profile() -> None:
     assert all(link.data["verified"] is False for link in links)
 
 
-def test_failed_social_accounts_call_keeps_the_account() -> None:
+def test_failed_social_accounts_call_keeps_the_account_and_the_profile() -> None:
     results: list = []
     with respx.mock(assert_all_called=False) as mock:
         mock.get(
@@ -109,8 +109,10 @@ def test_failed_social_accounts_call_keeps_the_account() -> None:
         )
         with pytest.raises(RequestTimeoutError):
             ConnectorHarness().run(GitHubConnector(), USER, into=results)
-    [account] = results
+    # The profile from the first answer is not lost with the second call.
+    account, profile = results
     assert account.findings[0].kind == "github_account"
+    assert profile.outcome is Outcome.FOUND and profile.findings
 
 
 def test_missing_account_is_not_found() -> None:

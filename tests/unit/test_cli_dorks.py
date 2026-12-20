@@ -414,3 +414,17 @@ def test_list_shows_every_dork() -> None:
     result = runner.invoke(cli.app, ["dorks", "list"])
     assert result.exit_code == 0
     assert "directory-listings" in result.output
+
+
+def test_out_is_checked_before_anything_is_planned(db_path: Path, tmp_path: Path) -> None:
+    create_case(db_path)
+    wrong = tmp_path / "links.csv"
+    result = invoke(db_path, ["dorks", "domain", "example.com", "--case", "1", "--out", str(wrong)])
+    assert result.exit_code == 2
+    assert ".html" in result.output and not wrong.exists()
+    # A folder that does not exist yet is made, as `report --out` does.
+    nested = tmp_path / "new" / "folder" / "links.html"
+    result = invoke(
+        db_path, ["dorks", "domain", "example.com", "--case", "1", "--out", str(nested)]
+    )
+    assert result.exit_code == 0 and nested.exists()

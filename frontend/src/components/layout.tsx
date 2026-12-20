@@ -1,8 +1,19 @@
-import { ChevronRight, FolderSearch, Link2, Menu, Radar, Search, ServerCog, TextSearch } from "lucide-react";
+import {
+  AlertTriangle,
+  ChevronRight,
+  FolderSearch,
+  Link2,
+  Menu,
+  Radar,
+  Search,
+  ServerCog,
+  TextSearch,
+} from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from "react-router";
 
 import { Logo } from "@/components/logo";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -79,9 +90,18 @@ function SearchBox({ onDone }: { onDone?: () => void }) {
   );
 }
 
-function ScanStatus() {
-  const { session } = useSession();
+function ScanStatus({ onNavigate }: { onNavigate?: () => void }) {
+  const { session, error } = useSession();
   const busy = session?.busy;
+  if (error) {
+    // The last known state may be stale, so neither "running" nor "not running" is said.
+    return (
+      <p className="flex items-center gap-2 text-xs text-muted-foreground">
+        <span aria-hidden className="size-1.5 rounded-full bg-destructive" />
+        Server not answering
+      </p>
+    );
+  }
   if (!busy) {
     return (
       <p className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -93,12 +113,31 @@ function ScanStatus() {
   return (
     <Link
       to={`/cases/${busy.case}/runs/${busy.run}`}
+      onClick={onNavigate}
       className="relative flex items-center gap-2 overflow-hidden rounded-md border border-foreground/15 bg-foreground/5 px-2 py-1.5 text-xs font-medium hover:bg-foreground/10"
     >
       <span aria-hidden className="animate-sweep pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-foreground/10 to-transparent" />
       <Radar aria-hidden className="size-3.5 animate-spin [animation-duration:3s]" />
       Run {busy.run} is scanning
     </Link>
+  );
+}
+
+/** Shown on every page while the server does not answer: what is on screen may be old. */
+function ServerDown() {
+  const { error } = useSession();
+  if (!error) return null;
+  return (
+    <Alert variant="destructive" className="mb-4">
+      <AlertTriangle />
+      <AlertTitle>The nos-eye server is not answering</AlertTitle>
+      <AlertDescription>
+        <p>
+          What this page shows may be out of date. Check that <code>nos-eye web</code> is still running, then
+          reload the page.
+        </p>
+      </AlertDescription>
+    </Alert>
   );
 }
 
@@ -129,10 +168,10 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-function Brand() {
+function Brand({ onNavigate }: { onNavigate?: () => void }) {
   const { session } = useSession();
   return (
-    <Link to="/" className="flex items-center gap-2.5 rounded-md">
+    <Link to="/" onClick={onNavigate} className="flex items-center gap-2.5 rounded-md">
       <Logo className="size-7" />
       <span className="grid leading-tight">
         <span className="text-[0.9375rem] font-bold tracking-tight">nos-eye</span>
@@ -147,11 +186,11 @@ function Brand() {
 function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <div className="flex h-full flex-col gap-5 p-4">
-      <Brand />
+      <Brand onNavigate={onNavigate} />
       <SearchBox onDone={onNavigate} />
       <NavList onNavigate={onNavigate} />
       <div className="mt-auto grid gap-3">
-        <ScanStatus />
+        <ScanStatus onNavigate={onNavigate} />
         <p className="text-[0.6875rem] leading-4 text-muted-foreground">
           Findings are evidence, not identity. The same name on two sites is not the same person.
         </p>
@@ -197,6 +236,7 @@ export function Layout() {
       </Dialog>
       <main id="main" ref={main} tabIndex={-1} className="min-w-0 outline-none">
         <div key={location.pathname} className="animate-page-in mx-auto w-full max-w-[82rem] px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
+          <ServerDown />
           <Outlet />
         </div>
       </main>

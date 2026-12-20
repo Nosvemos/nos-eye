@@ -27,7 +27,6 @@ export interface Run {
 
 export interface RunSummary {
   requests_used?: number;
-  request_limit?: number;
   request_limit_reached?: boolean;
   limits_reached?: string[];
   entities_seen?: number;
@@ -277,12 +276,13 @@ export interface Pivot {
 export interface EntityDetail {
   entity: Entity;
   case_name: string;
-  findings: Finding[];
+  /** Each finding once: the newest copy, with how many scans saw it and when the first did. */
+  findings: (Finding & { times_seen: number; first_fetched_at: string })[];
   links: { direction: "out" | "in"; type: string; other: Entity; finding: number }[];
   pivots: Pivot[];
   sources: string[];
   /** Checks of this entity that got no usable answer. */
-  problems: { source: string; outcome: Outcome; message: string }[];
+  problems: { source: string; outcome: Outcome; message: string; run: number }[];
   sharing_note: string;
 }
 

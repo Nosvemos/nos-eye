@@ -184,6 +184,15 @@ def test_default_runs_are_the_last_two_of_the_same_target(built: Builder) -> Non
     assert old.id == first.id
 
 
+def test_a_later_scan_of_another_target_does_not_hide_the_pair(built: Builder) -> None:
+    first = built.run()
+    second = built.run()
+    built.run(target="other.example")
+    built.run(target="example.com", kind="dorks")
+    old, new = pick_runs(built.c, built.case.id)
+    assert (old.id, new.id) == (first.id, second.id)
+
+
 def test_explicit_runs_and_errors(built: Builder) -> None:
     a = built.run()
     b = built.run(target="other.example")

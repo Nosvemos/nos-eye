@@ -49,6 +49,23 @@ export function ErrorState({ error, retry }: { error: Error; retry?: () => void 
   );
 }
 
+/**
+ * Above data that could not be refreshed, for example a case deleted in another tab.
+ * A server that does not answer at all has its own notice in the layout.
+ */
+export function Stale({ error }: { error: Error | undefined }) {
+  if (!(error instanceof ApiError)) return null;
+  return (
+    <Alert variant="destructive" className="mb-4">
+      <AlertTriangle />
+      <AlertTitle>This page could not be refreshed</AlertTitle>
+      <AlertDescription>
+        <p>{error.message} What is shown below is the last answer and may be out of date.</p>
+      </AlertDescription>
+    </Alert>
+  );
+}
+
 export function FormError({ error }: { error: Error | undefined }) {
   if (!error) return null;
   return (
@@ -79,16 +96,6 @@ export function Empty({
       <p className="font-bold">{title}</p>
       {children ? <div className="max-w-[65ch] text-sm text-muted-foreground">{children}</div> : null}
       {action ? <div className="mt-1">{action}</div> : null}
-    </div>
-  );
-}
-
-export function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode }) {
-  return (
-    <div className="grid gap-0.5">
-      <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="text-lg font-bold tabular-nums">{value}</dd>
-      {hint ? <dd className="text-xs text-muted-foreground">{hint}</dd> : null}
     </div>
   );
 }

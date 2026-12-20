@@ -179,7 +179,7 @@ CASES = [
     Case(
         DevToConnector,
         "dev.to",
-        "/api/users/sample_dev",
+        "/api/users/by_username",
         "sample_dev",
         {
             "id": 42,
@@ -477,3 +477,12 @@ def test_disabled_lichess_account_is_not_found() -> None:
         )
         [result] = run(case)
     assert result.outcome is Outcome.NOT_FOUND
+
+
+def test_dev_looks_the_name_up_by_username_not_by_id() -> None:
+    # The Forem API reads /api/users/<value> as a numeric id, so a name sent there
+    # is answered 404 although the account exists.
+    assert DevToConnector().request("sample_dev") == (
+        "https://dev.to/api/users/by_username",
+        {"url": "sample_dev"},
+    )

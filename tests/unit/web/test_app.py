@@ -28,7 +28,7 @@ from typer.testing import CliRunner
 
 from nos_eye import cli, service
 from nos_eye.connectors.registry import builtin_connectors
-from nos_eye.models import EntityType
+from nos_eye.models import EntityType, Outcome
 from nos_eye.store import db
 from nos_eye.web import app as web
 
@@ -416,6 +416,59 @@ def test_a_large_change_is_refused(client: TestClient) -> None:
     assert "too large" in response.json()["message"]
 
 
+def test_a_change_that_declares_a_large_body_is_refused_before_it_is_read(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def not_read(self: Any) -> Any:
+        raise AssertionError("the body was read")
+        yield b""
+
+    monkeypatch.setattr("starlette.requests.Request.stream", not_read)
+    response = send(
+        client,
+        "/api/cases",
+        {"name": "X", "purpose": "p"},
+        **{"Content-Length": str(web.MAX_BODY_BYTES + 1)},
+    )
+    assert response.status_code == 400
+    assert "too large" in response.json()["message"]
+
+
+@pytest.mark.parametrize("declared", ["9" * 5000, "\u00b2", "-1", "many"])
+def test_an_unreadable_declared_length_is_not_a_server_error(
+    client: TestClient, declared: str
+) -> None:
+    response = client.post(
+        "/api/cases",
+        content=json.dumps({"name": "X", "purpose": "p"}).encode(),
+        headers={
+            "Origin": BASE,
+            "Content-Type": "application/json",
+            "X-CSRF-Token": token(client),
+            "Content-Length": declared.encode("utf-8"),
+        },
+    )
+    assert response.status_code in (201, 400)
+
+
+def test_a_large_body_without_a_declared_length_is_refused(client: TestClient) -> None:
+    def pieces() -> Any:
+        for _ in range(8):
+            yield b"x" * (web.MAX_BODY_BYTES // 4)
+
+    response = client.post(
+        "/api/cases",
+        content=pieces(),
+        headers={
+            "Origin": BASE,
+            "Content-Type": "application/json",
+            "X-CSRF-Token": token(client),
+        },
+    )
+    assert response.status_code == 400
+    assert "too large" in response.json()["message"]
+
+
 @pytest.mark.parametrize(
     "headers",
     [
@@ -633,6 +686,76 @@ def test_the_entity_list_and_entity_page(client: TestClient, mocked: Any) -> Non
     assert all(p["url"].startswith("https://") for p in detail["pivots"])
     assert detail["sharing_note"]
     assert detail["case_name"] == "Web"
+
+
+def test_the_entity_page_lists_the_checks_that_got_no_answer(
+    client: TestClient, mocked: Any, db_path: Path
+) -> None:
+    case_id = new_case(client)
+    first = scan_email(client, case_id)
+    second = scan_email(client, case_id)
+    at = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
+    with closing(db.open_database(db_path)) as conn:
+        for run_id, source, outcome, message in [
+            # Blocked in the first run and again, for another reason, in the second.
+            (first, "invented", "blocked", "The invented source refused the request."),
+            (second, "invented", "error", "The invented source did not answer."),
+            # Failed once, but the second run got its findings.
+            (first, "hibp", "error", "The breach service did not answer."),
+            # About another entity of the same case.
+            (second, "invented-dns", "error", "No answer for example.com."),
+        ]:
+            db.insert_source_message(
+                conn,
+                run_id=run_id,
+                source=source,
+                entity="example.com" if source == "invented-dns" else "someone@example.com",
+                outcome=Outcome(outcome),
+                message=message,
+                at=at,
+            )
+    entities = client.get(f"/api/cases/{case_id}/entities").json()["entities"]
+    email = next(e for e in entities if e["type"] == "email")
+    detail = client.get(f"/api/cases/{case_id}/entities/{email['id']}").json()
+
+    # The entity has findings, and the check that failed is still named: only its
+    # newest answer, and not a source that has answered since.
+    assert {f["source"] for f in detail["findings"]} >= {"hibp"}
+    problems = {problem["source"]: problem for problem in detail["problems"]}
+    assert problems["invented"] == {
+        "source": "invented",
+        "outcome": "error",
+        "message": "The invented source did not answer.",
+        "run": second,
+    }
+    assert "hibp" not in problems
+    assert "invented-dns" not in problems
+    assert [p["source"] for p in detail["problems"]].count("invented") == 1
+
+
+def test_a_rescan_does_not_change_the_finding_counts_of_any_page(
+    client: TestClient, mocked: Any
+) -> None:
+    case_id = new_case(client)
+    first = scan_email(client, case_id)
+    once = client.get(f"/api/cases/{case_id}").json()["summary"]["findings"]
+    assert once > 0
+    second = scan_email(client, case_id)
+
+    assert client.get(f"/api/cases/{case_id}").json()["summary"]["findings"] == once
+    board = client.get("/api/dashboard").json()
+    assert board["cases"][0]["findings"] == once
+    assert board["totals"]["findings"] == once
+    listed = client.get(f"/api/cases/{case_id}/entities").json()["entities"]
+    assert sum(entity["findings"] for entity in listed) == once
+
+    email = next(entity for entity in listed if entity["normalized"] == "someone@example.com")
+    page = client.get(f"/api/cases/{case_id}/entities/{email['id']}").json()
+    assert len(page["findings"]) == email["findings"]
+    assert {finding["times_seen"] for finding in page["findings"]} == {2}
+    assert {finding["run_id"] for finding in page["findings"]} == {second}
+    assert all(f["first_fetched_at"] <= f["fetched_at"] for f in page["findings"])
+    assert first != second
 
 
 def test_an_entity_of_another_case_is_not_shown(client: TestClient, mocked: Any) -> None:
@@ -874,3 +997,84 @@ def test_expired_cases_are_purged_only_when_confirmed(client: TestClient, db_pat
     assert purged.json() == {"deleted": [{"id": old, "name": "Old"}], "expired_findings": 0}
     ids = [item["id"] for item in client.get("/api/dashboard").json()["cases"]]
     assert ids == [kept]
+
+
+# --- Requests that must fail cleanly --------------------------------------------------
+
+
+def test_a_run_left_running_by_a_dead_process_is_closed_at_start(db_path: Path) -> None:
+    with closing(db.open_database(db_path)) as connection, db.transaction(connection):
+        case = service.create_case(connection, name="Killed", purpose="test", now=datetime.now(UTC))
+        run = db.insert_run(
+            connection,
+            case.id,
+            started_at=datetime.now(UTC),
+            options={"kind": "domain", "target": "example.com"},
+        )
+    application = web.create_app(db_path, port=PORT, environment=environment)
+    with TestClient(application, base_url=BASE) as test_client:
+        progress = test_client.get(f"/api/cases/{case.id}/runs/{run.id}").json()
+    assert progress["running"] is False
+    assert progress["run"]["status"] == "interrupted"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/cases/99999999999999999999",
+        "/api/cases/1/runs/99999999999999999999",
+        "/api/cases/1/entities/99999999999999999999",
+        "/api/cases/abc",
+        "/api/cases/1/runs/NaN",
+    ],
+)
+def test_an_id_that_cannot_exist_is_not_found(client: TestClient, path: str) -> None:
+    new_case(client)
+    response = client.get(path)
+    assert response.status_code == 404, response.text
+    assert set(response.json()) >= {"error", "message"}
+
+
+def test_a_bad_query_number_is_an_input_error_the_app_can_show(client: TestClient) -> None:
+    response = client.get("/api/sources?days=abc")
+    assert response.status_code == 400, response.text
+    assert set(response.json()) >= {"error", "message"}
+    huge = client.get("/api/search?q=abc&case=99999999999999999999")
+    assert huge.status_code in (400, 404), huge.text
+    assert set(huge.json()) >= {"error", "message"}
+
+
+def test_a_number_too_large_to_be_a_limit_is_an_input_error(client: TestClient) -> None:
+    case_id = new_case(client)
+    body = '{"kind": "domain", "value": "example.com", "depth": 1e999}'
+    response = client.post(
+        f"/api/cases/{case_id}/scans",
+        content=body,
+        headers={
+            "Origin": BASE,
+            "Content-Type": "application/json",
+            "X-CSRF-Token": token(client),
+        },
+    )
+    assert response.status_code == 400, response.text
+    assert "whole number" in response.json()["message"]
+
+
+def test_a_token_with_other_characters_is_refused_not_an_error(client: TestClient) -> None:
+    response = client.post(
+        "/api/cases",
+        content="{}",
+        headers={
+            "Origin": BASE,
+            "Content-Type": "application/json",
+            "X-CSRF-Token": b"caf\xe9",
+        },
+    )
+    assert response.status_code == 403, response.text
+
+
+def test_an_unknown_scan_kind_names_every_kind(client: TestClient) -> None:
+    case_id = new_case(client)
+    response = send(client, f"/api/cases/{case_id}/scans", {"kind": "phone", "value": "x"})
+    assert response.status_code == 400
+    assert "organization" in response.json()["message"]

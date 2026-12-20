@@ -9,6 +9,7 @@ import asyncio
 import json
 import os
 import sqlite3
+import sys
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -24,7 +25,13 @@ from rich.table import Table
 from rich.text import Text
 
 from nos_eye import __version__, browse, changes, service, sources
-from nos_eye.config import DB_ENV_VAR, default_db_path
+from nos_eye.config import (
+    DB_ENV_VAR,
+    DEFAULT_ENV_FILE,
+    ENV_FILE_VAR,
+    default_db_path,
+    load_env_file,
+)
 from nos_eye.connectors.base import Connector
 from nos_eye.connectors.email import syntax_problems
 from nos_eye.connectors.registry import builtin_connectors
@@ -68,7 +75,7 @@ app = typer.Typer(
     no_args_is_help=True,
     add_completion=False,
 )
-case_app = typer.Typer(help="Create, list, and delete cases.", no_args_is_help=True)
+case_app = typer.Typer(help="Create, list, extend, and delete cases.", no_args_is_help=True)
 scope_app = typer.Typer(help="Manage what a case may scan.", no_args_is_help=True)
 scan_app = typer.Typer(help="Scan a target within a case.", no_args_is_help=True)
 dorks_app = typer.Typer(help="Search dorks: links or a search API.", no_args_is_help=True)
@@ -115,6 +122,58 @@ def _database(ctx: typer.Context) -> Iterator[sqlite3.Connection]:
         raise typer.BadParameter(str(exc)) from exc
     except service.CaseNotFoundError as exc:
         _fail(str(exc))
+    except sqlite3.Error as exc:
+        # A damaged, locked, or read-only file: say so instead of a traceback.
+        _fail(f"database error in {path}: {exc}")
+    finally:
+        connection.close()
+
+
+def _use_utf8(*streams: object) -> None:
+    """Write redirected output as UTF-8.
+
+    A pipe or file gets the system code page by default, which cannot hold every
+    character a report may contain, so `report --format json > file` would fail.
+    A terminal is left as it is.
+    """
+    for stream in streams:
+        reconfigure = getattr(stream, "reconfigure", None)
+        encoding = str(getattr(stream, "encoding", None) or "").lower().replace("-", "")
+        isatty = getattr(stream, "isatty", None)
+        if reconfigure is None or encoding == "utf8" or (isatty is not None and isatty()):
+            continue
+        try:
+            reconfigure(encoding="utf-8", errors="backslashreplace")
+        except (OSError, ValueError):
+            continue
+
+
+def _prepare_out(out: Path | None, *, suffixes: tuple[str, ...] | None = None) -> None:
+    """Check an output file before the work starts, and make its folder."""
+    if out is None:
+        return
+    if suffixes is not None and out.suffix.lower() not in suffixes:
+        raise typer.BadParameter(
+            f"the file name must end in {' or '.join(suffixes)}", param_hint="--out"
+        )
+    try:
+        out.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise typer.BadParameter(f"cannot create {out.parent}: {exc}", param_hint="--out") from exc
+
+
+def _close_abandoned_runs(path: Path) -> None:
+    """Close runs whose process died. Does nothing if the database does not exist yet."""
+    if not path.exists():
+        return
+    try:
+        connection = db.open_database(path)
+    except (sqlite3.Error, db.SchemaError, OSError):
+        return  # The command itself reports the problem.
+    try:
+        service.close_abandoned_runs(connection, _now())
+    except sqlite3.Error:
+        pass  # Another process holds the database; the next start tries again.
     finally:
         connection.close()
 
@@ -129,6 +188,8 @@ def _report_expired_cases(path: Path) -> None:
         return  # The command itself reports the problem.
     try:
         count = len(service.expired_cases(connection, _now()))
+    except sqlite3.Error:
+        return  # The command itself reports the problem.
     finally:
         connection.close()
     if count:
@@ -137,6 +198,32 @@ def _report_expired_cases(path: Path) -> None:
             f"Warning: {count} expired {noun}. Delete with: nos-eye purge --expired",
             err=True,
         )
+
+
+def key_names() -> frozenset[str]:
+    """Every environment variable a source or search API reads its key from."""
+    metas = [c.meta for c in builtin_connectors().values()]
+    names = {meta.api_key_env for meta in metas}
+    names |= {p.meta.api_key_env for p in builtin_providers().values()}
+    return frozenset(name for name in names if name)
+
+
+def _load_api_keys() -> None:
+    """Read API keys from the env file, for the keys the environment does not set.
+
+    The file is `.env` in the current directory, or the one NOS_EYE_ENV_FILE
+    names. An empty NOS_EYE_ENV_FILE means no file is read.
+    """
+    named = os.environ.get(ENV_FILE_VAR)
+    if named is not None and not named.strip():
+        return
+    path = Path(named) if named is not None else Path(DEFAULT_ENV_FILE)
+    if named is None and not path.is_file():
+        return
+    try:
+        load_env_file(path, key_names(), os.environ)
+    except OSError as exc:
+        _fail(f"cannot read the env file {path}: {exc}")
 
 
 def _print_version(value: bool) -> None:
@@ -170,6 +257,9 @@ def root(
     """Evidence-based OSINT tool."""
     path = db_path if db_path is not None else default_db_path()
     ctx.obj = State(db_path=path)
+    _use_utf8(sys.stdout, sys.stderr)
+    _load_api_keys()
+    _close_abandoned_runs(path)
     if ctx.invoked_subcommand != "purge":
         _report_expired_cases(path)
 
@@ -339,7 +429,12 @@ def scan_environment() -> ScanEnvironment:
     )
 
 
-MaxRequests = Annotated[int, typer.Option(help="Send at most this many HTTP requests.", min=0)]
+MaxRequests = Annotated[
+    int,
+    typer.Option(
+        help="Send at most this many requests: HTTP requests, DNS lookups, and probes.", min=0
+    ),
+]
 ReportOut = Annotated[
     Path | None,
     typer.Option("--out", help="Write the JSON report to this file.", dir_okay=False),
@@ -361,6 +456,7 @@ def _run_scan(
     options: Mapping[str, JsonValue] | None = None,
     sources: SourcePlan | None = None,
 ) -> None:
+    _prepare_out(out)
     with _database(ctx) as connection:
         case = service.require_case(connection, case_id)
         try:
@@ -409,8 +505,8 @@ DeepOption = Annotated[
 DepthOption = Annotated[
     int | None,
     typer.Option(
-        help=f"How many steps to follow from the target. [default: {DEFAULT_DEPTH}, "
-        f"{DEEP_DEPTH} with --deep]",
+        help=f"How many steps to follow from the target. Default: {DEFAULT_DEPTH}, "
+        f"or {DEEP_DEPTH} with --deep.",
         min=0,
         max=MAX_DEPTH,
         show_default=False,
@@ -419,8 +515,8 @@ DepthOption = Annotated[
 MaxEntitiesOption = Annotated[
     int | None,
     typer.Option(
-        help=f"Stop recording new entities after this many. [default: {DEFAULT_MAX_ENTITIES}, "
-        f"{DEEP_MAX_ENTITIES} with --deep]",
+        help=f"Stop recording new entities after this many. Default: {DEFAULT_MAX_ENTITIES}, "
+        f"or {DEEP_MAX_ENTITIES} with --deep.",
         min=1,
         show_default=False,
     ),
@@ -428,8 +524,8 @@ MaxEntitiesOption = Annotated[
 NetworkMaxRequests = Annotated[
     int | None,
     typer.Option(
-        help=f"Send at most this many HTTP requests. [default: {DEFAULT_MAX_REQUESTS}, "
-        f"{DEEP_MAX_REQUESTS} with --deep]",
+        help="Send at most this many requests: HTTP requests, DNS lookups, and probes. "
+        f"Default: {DEFAULT_MAX_REQUESTS}, or {DEEP_MAX_REQUESTS} with --deep.",
         min=0,
         show_default=False,
     ),
@@ -549,8 +645,9 @@ def scan_username(
 ) -> None:
     """Check which sites have an account with this name.
 
-    Only public profile pages and the GitHub API are used. A found account
-    means the name is taken there, not that it belongs to the same person.
+    Only public profile pages and the sites' official public APIs are used. A
+    found account means the name is taken there, not that it belongs to the
+    same person.
     Exit code 3 means some sites could not be checked.
     """
     environment = scan_environment()
@@ -569,6 +666,28 @@ def scan_username(
         if unknown:
             raise typer.BadParameter(
                 f"unknown site ids: {', '.join(unknown)}", param_hint="--sites"
+            )
+        by_id = {site.id: site for site in site_list.sites}
+        usable = {
+            name
+            for name, connector in environment.connectors.items()
+            if EntityType.USERNAME in connector.meta.accepts
+        }
+        failed = sorted(
+            name
+            for name in wanted - usable
+            if name in by_id and by_id[name].health.state == "failed"
+        )
+        if failed:
+            raise typer.BadParameter(
+                f"these sites failed their last check and are not used: {', '.join(failed)}."
+                " Check them again with tools/check_sites.py",
+                param_hint="--sites",
+            )
+        other = sorted(name for name in wanted - usable if name not in by_id)
+        if other:
+            raise typer.BadParameter(
+                f"not username sources: {', '.join(other)}", param_hint="--sites"
             )
         states = {"verified", "unverified"}
     chosen = {
@@ -606,7 +725,7 @@ def scan_email(
     max_requests: MaxRequests = DEFAULT_MAX_REQUESTS,
     out: ReportOut = None,
 ) -> None:
-    """Check an email address: syntax, the domain's MX, SPF, and DMARC, Gravatar, and HIBP.
+    """Check an email address: syntax, MX, SPF, DMARC, Gravatar, OpenPGP keys, and HIBP.
 
     No mail is sent and no site's login, sign-up, or password-reset page is
     contacted. HIBP needs HIBP_API_KEY; without it the check is skipped.
@@ -748,10 +867,13 @@ def _run_dorks(
         unknown = sorted(set(categories) - set(dork_set.categories()))
         if unknown:
             raise typer.BadParameter(
-                f"unknown categories: {', '.join(unknown)}", param_hint="--category"
+                f"unknown categories: {', '.join(unknown)}."
+                f" Choose from: {', '.join(sorted(dork_set.categories()))}",
+                param_hint="--category",
             )
     if mode is DorkMode.links and (provider_name or save):
         raise typer.BadParameter("--provider and --save need --mode api", param_hint="--mode")
+    _prepare_out(out, suffixes=(".html", ".htm", ".json"))
     with _database(ctx) as connection:
         if mode is DorkMode.links:
             results = service.plan_dorks(
@@ -1200,7 +1322,8 @@ def sites_command(
     """List the username sites by id, for `scan username --sites`.
 
     Verified sites are checked in every username scan. Unverified sites are
-    checked only when named with --sites. Failed sites are never checked.
+    checked only when named with --sites, or with --all-sites or --deep.
+    Failed sites are never checked.
     Nothing is sent to any site.
     """
     state_db = ctx.find_object(State)
@@ -1442,7 +1565,8 @@ def purge(
     for case in deleted:
         typer.echo(f"  {case.id}: {_clean(case.name)}")
     if findings:
-        typer.echo(f"Deleted {findings} expired findings from cases that are kept.")
+        finding_noun = "finding" if findings == 1 else "findings"
+        typer.echo(f"Deleted {findings} expired {finding_noun} from cases that are kept.")
 
 
 def main() -> None:

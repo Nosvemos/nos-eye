@@ -83,8 +83,13 @@ def web_url(value: object) -> str | None:
         return None
     if "://" not in text and re.match(r"^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(/|$)", text):
         text = "https://" + text
-    parts = urlsplit(text)
-    if parts.scheme not in ("http", "https") or not parts.hostname:
+    try:
+        parts = urlsplit(text)
+        host = parts.hostname
+    except ValueError:
+        # Free text such as "https://[my-site]" is not a URL.
+        return None
+    if parts.scheme not in ("http", "https") or not host:
         return None
     return text
 
@@ -285,13 +290,27 @@ _SERVICES: dict[str, tuple[str, ...]] = {
     "bsky.app": ("profile/",),
 }
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$")
-_RESERVED = frozenset({"about", "login", "signup", "settings", "home", "search", "explore"})
+# First path segments that are pages of the service, not accounts.
+_RESERVED = frozenset(
+    {
+        "about", "login", "signup", "settings", "home", "search", "explore",
+        "orgs", "organizations", "sponsors", "features", "topics", "marketplace",
+        "apps", "pricing", "groups", "users", "help", "intent", "i", "share",
+        "hashtag", "joinchat", "addstickers", "s", "p", "reel", "reels", "stories",
+        "tv", "profile.php", "pages", "events", "watch", "people", "sharer.php",
+        "t", "tags", "team", "datasets", "spaces", "models", "docs", "blog",
+        "join", "privacy", "terms", "contact",
+    }
+)  # fmt: skip
 
 
 def username_in_url(url: str) -> str | None:
     """The username in a profile URL on a known service, or None."""
-    parts = urlsplit(url)
-    host = (parts.hostname or "").lower()
+    try:
+        parts = urlsplit(url)
+        host = (parts.hostname or "").lower()
+    except ValueError:
+        return None
     prefixes = _SERVICES.get(host)
     path = parts.path.lstrip("/")
     if not prefixes:
@@ -302,7 +321,12 @@ def username_in_url(url: str) -> str | None:
         return None
     for prefix in prefixes:
         if path.lower().startswith(prefix.lower()):
-            rest = path[len(prefix) :].strip("/").split("/")[0]
+            segments = path[len(prefix) :].strip("/").split("/")
+            rest = segments[0]
+            if not prefix and len(segments) > 1:
+                # With no prefix to mark a profile, a deeper path is a page of the
+                # service or of the account (a repository, a post), not proof of a name.
+                continue
             if _NAME.match(rest) and rest.lower() not in _RESERVED:
                 return rest
     return None

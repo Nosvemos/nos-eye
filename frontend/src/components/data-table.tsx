@@ -10,7 +10,7 @@ import {
   type SortingState,
 } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -43,6 +43,7 @@ export function DataTable<T>({
   empty = "Nothing to show.",
   initialSort,
   rowClassName,
+  narrowed = false,
 }: {
   columns: ColumnDef<T, unknown>[];
   data: T[];
@@ -52,6 +53,8 @@ export function DataTable<T>({
   empty?: string;
   initialSort?: SortingState;
   rowClassName?: (row: T) => string | undefined;
+  /** A filter in the toolbar is on, so an empty table means "no match". */
+  narrowed?: boolean;
 }) {
   const [sorting, setSorting] = useState<SortingState>(initialSort ?? []);
   const [filter, setFilter] = useState("");
@@ -67,10 +70,17 @@ export function DataTable<T>({
     getFilteredRowModel: getFilteredRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
     initialState: { pagination: { pageSize } },
+    // The data is fetched again every few seconds during a scan; the reader
+    // stays on the page they were reading.
+    autoResetPageIndex: false,
   });
   const shown = table.getFilteredRowModel().rows.length;
   const page = table.getState().pagination.pageIndex;
   const pages = table.getPageCount();
+  useEffect(() => {
+    // Fewer rows than before: step back to the last page that still exists.
+    if (page > 0 && page >= pages) table.setPageIndex(Math.max(0, pages - 1));
+  }, [page, pages, table]);
 
   return (
     <div className="grid min-w-0 grid-cols-1 gap-3">
@@ -143,7 +153,7 @@ export function DataTable<T>({
             ) : (
               <TableRow className="hover:bg-transparent">
                 <TableCell colSpan={columns.length} className="py-8 text-center text-muted-foreground">
-                  {filter ? "No rows match the filter." : empty}
+                  {filter || narrowed ? "No rows match the filter." : empty}
                 </TableCell>
               </TableRow>
             )}

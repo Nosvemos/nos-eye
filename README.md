@@ -1,117 +1,259 @@
 # nos-eye
 
-nos-eye is an evidence-based OSINT tool. You give it a domain, IP address, username, or email address. It queries open sources and official APIs, stores every finding with its source, time, URL, and confidence, and shows how the findings relate.
+[![CI](https://github.com/Nosvemos/nos-eye/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Nosvemos/nos-eye/actions/workflows/ci.yml)
+[![Coverage: at least 95%](https://img.shields.io/badge/coverage-%E2%89%A595%25-brightgreen)](#development)
+[![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue)](pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-- Every finding has evidence.
-- "Not found" and "could not check" are kept apart. A source that blocks the tool or fails is never shown as "no result".
-- Each source declares its rate limit, storage permission, and commercial-use rule, and the tool enforces them.
+**Evidence-based OSINT.** Give nos-eye a domain, an IP address, a username, an email address, or an organization name. It asks open sources and official APIs, keeps every finding with its source, time, link, and confidence, and tells you plainly which sources it could *not* check.
 
-See [docs/PLAN.md](docs/PLAN.md) for scope, design, and the phase plan, and [AGENTS.md](AGENTS.md) for the working rules.
+![The nos-eye web UI: a case with its findings, each with a confidence and its evidence](docs/images/web-ui-case.png)
 
-## Status
+Most OSINT tools print a list of hits. What they leave out matters as much as what they show: a site that blocked the request looks the same as a site with no account, and a source that timed out looks the same as a source with no record. nos-eye is built around that difference.
 
-Live-tested fixes. A deep scan of `example.com`, scans of an IP, an organization, an email address, and a username, and an authorized deep scan of the ProjectDiscovery test host `scanme.sh` with a real nuclei 3.11 install were run against the live sources; what they showed is fixed. Robtex now reads its new single-object JSON answer as well as the old line format. A name that does not exist (NXDOMAIN) is audited as `not_found`, not `error`. A DNS lookup that times out is asked once more before it is an error, and subdomain guessing asks names that timed out during the burst again, one at a time. Kongregate is marked failed in the username site list: every profile URL returns the same page. The web UI loads each page on demand and splits its libraries into separate files, so no file is larger than 300 KB. CI also builds the web UI and fails if the committed build is out of date. New username sources: RubyGems (`rubygems`, the gems a handle owns) and Codeberg (`codeberg`, its public profile). Neither stores an email address.
+- **Every finding has evidence.** Source, time, link, a confidence (`confirmed`, `likely`, or `weak`), and the reason for that confidence.
+- **"Not found" is never a guess.** Each source call ends in one of six outcomes: `found`, `not_found`, `blocked`, `unknown`, `error`, or `skipped`. A source that blocked the tool or failed is never shown as "no result", and the exit code says when the picture is incomplete.
+- **Sources are used on their own terms.** Each source declares its rate limit, whether its answers may be stored, and its commercial-use rule. The tool enforces the first two and shows the third. See [docs/sources.md](docs/sources.md).
+- **Active checks need your word.** Anything that touches the target itself runs only on a domain you mark as authorized.
+- **Local and single-user.** One SQLite file on your machine, a command line, and a web UI that listens on `127.0.0.1` only. No account, no telemetry, no cloud.
 
-More sources from a review of other OSINT tools. An IP scan now reads the address's reverse DNS (`ptr`), looks each name up forward again, and marks only names that point back as confirmed; it also checks the SpamCop Blocking List (`spamcop`). A username scan asks the npm registry which packages the name maintains (`npm`), keeping package names and dates but never the maintainers' email addresses. A deep domain scan looks for registered lookalike domains (`lookalike`): up to 250 typo, homoglyph, hyphen, and top-level-domain variants of the name, checked through the local resolver only. A registered lookalike may belong to the brand owner; it is recorded, never scanned. Sources reviewed and left out, such as Subdomain Center and Docker Hub, are listed with the reason in `docs/sources.md`.
+nos-eye is for auditing your own footprint and for assessments you are permitted to do. Read [RESPONSIBLE_USE.md](RESPONSIBLE_USE.md) before pointing it at anything that is not yours.
 
-Active checks for authorized domains. Once a domain is marked authorized in the case scope, a scan also guesses about 150 common subdomains in DNS (`subdomain-guess`, with wildcard detection) and checks whether cloud storage named after the domain exists on Amazon S3, Google Cloud Storage, or Azure, and whether it lists its contents to anyone (`bucket-guess`). A deep scan adds `portscan`: a TCP connect check of 27 common ports on the public addresses of the domain and its hosts, flagging services such as databases or RDP that should rarely face the internet. Nothing is sent over an open connection, no banner is read, and no object is downloaded. On any domain that is not marked authorized these checks are `skipped` with the reason.
+## Contents
 
-Vulnerability checks for authorized domains. On the same authorized domains a scan checks TLS on port 443 (`tls-check`: accepted versions from TLS 1.0 to 1.3, certificate trust, and expiry) and names the WAF or CDN in front of the home page from one request's headers and cookie names (`waf`). With `LEAKIX_API_KEY` set, `leakix` adds what LeakIX indexed for the domain: exposed services and leak events, without their contents or credentials. A deep scan also runs the nuclei scanner when it is installed (`nuclei`), with detection templates only: exposures, misconfigurations, technologies, takeovers, TLS, and DNS. Intrusive, fuzzing, denial-of-service, brute-force, default-login, and exploit templates are excluded, and so are out-of-band callbacks. No check stores a response body, an extracted value, or a credential.
+- [Quick start](#quick-start)
+- [What you can scan](#what-you-can-scan)
+- [Outcomes and confidence](#outcomes-and-confidence)
+- [Passive sources and authorized checks](#passive-sources-and-authorized-checks)
+- [Commands](#commands)
+- [Web UI](#web-ui)
+- [Reports](#reports)
+- [Sources and API keys](#sources-and-api-keys)
+- [Limits](#limits)
+- [Data and retention](#data-and-retention)
+- [What nos-eye does not do](#what-nos-eye-does-not-do)
+- [Development](#development)
+- [Project status and license](#project-status-and-license)
 
-Opt-in threat intelligence. Seven keyed sources join a scan only when their key is set: VirusTotal (`VT_API_KEY`), AlienVault OTX (`OTX_API_KEY`), AbuseIPDB (`ABUSEIPDB_API_KEY`), GreyNoise (`GREYNOISE_API_KEY`), URLhaus and ThreatFox (`ABUSECH_AUTH_KEY`), and Google Safe Browsing (`SAFE_BROWSING_API_KEY`). Without keys a scan looks exactly as before. Domains get engine verdicts, community pulses, malware URLs, indicators of compromise, and Safe Browsing listings; addresses get abuse reports and scores; a deep scan adds VirusTotal and GreyNoise for addresses and the name checks for hosts. urlscan.io also takes an optional `URLSCAN_API_KEY`. A lookup tells the service which indicator you asked about, and VirusTotal adds it to its dataset, so leave the keys unset for a case that must stay confidential. All of these free tiers are for non-commercial use. SecurityTrails, CrowdSec, and Shodan host lookups are left out for now; `docs/sources.md` says why.
+## Quick start
 
-Keyless infrastructure and reputation sources. A domain scan now also asks AnubisDB and ip.thc.org for subdomains, Microsoft's public discovery document for the domain's Entra tenant, Tranco for its rank, Spamhaus DBL for a listing, and three filtering resolvers (Quad9, Cloudflare for Families, AdGuard) whether they block the name while their unfiltered twins resolve it. An IP scan adds RIPEstat (the announced prefix, its origin AS, and the abuse contact), Tor relays from Onionoo, and Spamhaus ZEN. Deep scans add passive DNS from Robtex and mnemonic, public urlscan.io scans, SANS ISC (DShield) reports, and the Spamhaus DROP list. `nos-eye scan organization "<legal name>"` (and Organization in the scan dialog) looks the name up in the Global LEI Index (GLEIF); a match is likely, not proof, since names repeat across countries. A Spamhaus refusal, such as a query that came through a public resolver, is `blocked`, never `not listed`. Sources whose terms forbid this use, such as HackerTarget and CleanBrowsing, are left out; `docs/sources.md` lists them with the reason.
-
-Profile data. A username scan now reads the public profile behind each account, not only whether the name is taken. Nine profile APIs run on every username: Keybase, Bluesky, Mastodon (mastodon.social), DEV, Wikipedia, Hugging Face, Chess.com, Lichess, and Codeforces (Codeberg was added later). GitHub adds its profile and the social accounts the owner listed. When a username site's page holds profile data in a known shape, the same page is read for it (104 extraction schemes, adapted from socid-extractor under MIT); no extra request is sent. Each profile becomes a `profile` finding with the name, bio, location, website, counts, and creation date the owner made public. Links the platform has verified (Keybase proofs, Mastodon fields with a verification date) are `linked_account` findings with confirmed confidence and `proven_identity` findings that tie the name to other usernames and domains; a deep scan follows those to the next profile. Any other link is a lead with weak confidence. Phone-number-like text is removed from free text before it is stored. The gateway can now send POST requests, and the DNS client can ask a named public resolver and read PTR records.
-
-More detail in the breach exposure checks. Every HIBP breach finding now keeps its title, domain, dates, size, flags, and whether it exposed passwords or other sign-in data. `hibp-domain` joins the domain search with HIBP's public catalog: each breach becomes its own finding with the addresses in it, and the summary counts the addresses whose sign-in data was exposed and names the latest breach. New sources: `hibp-pastes` (public pastes an address was seen in, without the paste's id or link), `hibp-stealer-email` (websites an infostealer captured an address's credentials for; only for an address on an authorized domain), and, in deep domain scans, `hibp-stealer-customers` (how many customer accounts of the domain's website are in stealer logs, counted by email domain; the addresses are not kept).
-
-Breach exposure checks for early defense, through Have I Been Pwned's official API only. A domain scan now asks HIBP's public breach catalog (`hibp-catalog`, no key) whether the domain's own service was breached. With `HIBP_API_KEY` and the domain marked authorized in the case scope (and verified in your HIBP dashboard), `hibp-domain` lists the addresses on the domain that appear in breaches, and a deep scan adds `hibp-stealer` for addresses in infostealer logs (Pro subscription). Only the part before the @ and the breach or website names are kept; no password, cookie, or other credential is ever stored, and raw leaked data stays out of scope. Without authorization or a key these sources are `skipped` with the reason, never `not_found`. The username sites are now listed by id: `nos-eye sites` (with `--state`, `--search`, and `--json`) and a filterable table on the Sources page, so the ids for `--sites` and the scan dialog's site field are easy to find.
-
-Dorks in the web UI. The new Dorks page (in the sidebar, or the Dorks button on a case) does what `nos-eye dorks` does: it lists the dorks for a domain, username, email address, or organization, builds the search links without sending anything, or runs the queries through Brave or Mojeek with your own key. Brave results are shown once and never kept; Mojeek results are saved to the case only when you tick Save. The HTML and JSON downloads follow the same rule as `--out`. Where exposure dorks are skipped because the domain is not authorized, the page can mark it authorized after you confirm. The scan dialog now also takes the entity limit for domain and IP scans, and the site ids and sites at once for username scans, like `--max-entities`, `--sites`, and `--concurrency`. Hudson Rock was removed from the username site list: it looks names up in infostealer data, which nos-eye never searches, and the importer now refuses it.
-
-A new web UI, built with React, Tailwind CSS, and shadcn/ui components on Radix. It has one dark, monochrome theme: entity types are told apart by icon and outcomes by filled or hollow marks, never by color alone, and red is kept for errors and deleting. The evidence graph draws itself in, nodes show their type icon, and a selected node pulses; every animation turns off under the system's reduced-motion setting. Tables scroll inside their card on a phone. The username site list was rechecked live: 350 sites verified, 345 failed, none unverified.
-
-A new web UI and search. The web UI has a sidebar, an outcome bar that keeps blocked, unknown, and error apart from not found, and confidence marks on every finding. The start page shows totals, recent scans, and the outcomes of the last 7 days. Each case has an Entities tab, and each entity has its own page with its findings, its relations in both directions, and pivot links. Search (in the sidebar, or `nos-eye search <text>` with `--case` and `--json`) looks through every stored entity and finding; it reads only the local database and sends nothing anywhere. The Pivot links page builds the same links as `nos-eye pivots`.
-
-More dorks and pivot links. The dork library now has 108 dorks in 13 categories, including cloud hosting, collaboration tools, code and package registries, security programs, and infrastructure. Exposure dorks still run only for domains marked authorized. Search links also open in Brave, Startpage, Mojeek, and Yandex. `nos-eye pivots <kind> <value>` prints links that open a domain, host, IP address, AS number, certificate, email address, username, organization, or URL in public indexes such as crt.sh, Censys, Shodan, VirusTotal, urlscan.io, Hurricane Electric BGP, RIPEstat, PeeringDB, and the Wayback Machine. nos-eye never opens these links; opening one sends the value to that site.
-
-Deep scans and new sources. `nos-eye scan ip 93.184.216.34 --case <id>` scans an IP address: RDAP, Shodan InternetDB, and the announcing network from Team Cymru's IP-to-ASN DNS service (now also part of every domain scan). `--deep` on `scan domain` and `scan ip` adds CAA, SOA, DNSSEC, MTA-STS, TLS-RPT, BIMI, DKIM, SRV, and CNAME records and the Common Crawl index, and raises the defaults to depth 3, 2,000 entities, and 3,000 requests (values given on the command line still win). `scan username --deep` checks every site, like `--all-sites`. Username scans now also check GitLab.com and Hacker News, and email scans check keys.openpgp.org for keys the owner published. The web UI offers IP and deep scans too. Source rules are in [docs/sources.md](docs/sources.md).
-
-Phase 8 (web UI). `nos-eye web` opens a local web UI on http://127.0.0.1:8000 (`--port` to change it): the case list, a case page to start a scan and follow its progress, a findings table with filters, the relation graph, and report downloads (HTML, CSV, JSON). It listens only on 127.0.0.1, refuses any other `Host` header, and every form carries a CSRF token. The UI works offline and with the keyboard alone. One scan runs at a time; stopping the server marks a running scan interrupted and keeps what it found.
-
-Phase 7 (reports). `nos-eye report <case> --format html --out report.html` writes one HTML file that opens offline: a summary, every finding with its evidence, stored and inferred relations, a relation graph, the sources that could not be checked and why, and the method. `--format csv` (with `--table findings|relations|not-checked`) and `--format json` export the same data. Correlation rules link hosts that share an IP, domains named on one certificate, and domains with the same name server, and flag hosts seen only in old records; CDN, shared-hosting, and large DNS-provider infrastructure is never counted as evidence, and the rejected candidates are listed with the reason.
-
-Phase 6 (email). `nos-eye scan email someone@example.com --case <id>` checks the address syntax, the domain's MX, SPF, and DMARC records, the public Gravatar profile, and, with `HIBP_API_KEY`, the names of known breaches from Have I Been Pwned. No mail is sent and no login, sign-up, or password-reset page is contacted.
-
-Phase 5 (dorks). `nos-eye dorks domain example.com --case <id>` prints search links for 37 dorks and sends nothing; `--out links.html` writes them as a page. `--mode api --provider brave|mojeek` runs them through a search API with your own key. Exposure dorks (open directories, config files, admin pages) run only for a domain marked authorized in the case scope. `nos-eye dorks list` shows every dork.
-
-Phase 4 (username scan). `nos-eye scan username sample --case <id>` checks GitHub and the verified sites in the username site list, and lists the accounts that use the name. Sites that blocked the check are listed separately and are never reported as "not found".
-
-Phase 3 (domain scan). `nos-eye scan domain example.com --case <id>` queries DNS, crt.sh, RDAP, the Wayback Machine, and Shodan InternetDB (Cert Spotter only when crt.sh fails), stores every finding with its source and time, and prints a summary. `--out report.json` writes the full JSON report. Exit code 3 means some sources failed or a budget limit was reached. Source rules are in [docs/sources.md](docs/sources.md).
-
-## Requirements
-
-- Python 3.12 or newer
-- git (used by the language check)
-
-## Install for development
-
-Windows (PowerShell):
-
-```powershell
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -e ".[dev]"
-```
-
-Linux or macOS:
+You need Python 3.12 or newer and git. nos-eye is not on PyPI yet; install it from the repository:
 
 ```sh
-python3 -m venv .venv
-. .venv/bin/activate
-pip install -e ".[dev]"
+pipx install git+https://github.com/Nosvemos/nos-eye.git
 ```
 
-## Usage
+Without pipx, use `pip install git+https://github.com/Nosvemos/nos-eye.git` in a virtual environment of your own.
+
+Every scan belongs to a case, and every case needs a purpose:
 
 ```sh
-nos-eye --version
-nos-eye case create "My own domain" --purpose self-audit --expires 90d
-nos-eye case list
+nos-eye case create "Own domain audit" --purpose "self-audit of example.com"
+nos-eye scan domain example.com --case 1
+nos-eye report 1 --format html --out report.html
+nos-eye web
+```
+
+`case create` prints the case ID to use with `--case`. The scan prints which sources answered, what was found, and which sources could not be checked and why. `report` writes one HTML file that opens offline. `web` serves the same case in the browser at http://127.0.0.1:8000/.
+
+No API key is needed for any of this. Keys only add sources; see [Sources and API keys](#sources-and-api-keys).
+
+## What you can scan
+
+| Target | Command | What it looks at |
+|---|---|---|
+| Domain | `nos-eye scan domain example.com --case 1` | DNS records, SPF and DMARC, certificate transparency (crt.sh, with Cert Spotter as the fallback), registration data (RDAP), archived URLs (Wayback), passive subdomain lists, the Microsoft Entra tenant, the Tranco rank, Spamhaus DBL, filtering resolvers, and the HIBP breach catalog. Hosts and addresses it finds are followed up to the depth limit. |
+| IP address | `nos-eye scan ip 93.184.216.34 --case 1` | Registration data (RDAP), the announcing network (Team Cymru and RIPEstat), Shodan InternetDB, reverse DNS, the Tor relay list, Spamhaus ZEN, and SpamCop. Nothing is sent to the address itself. |
+| Username | `nos-eye scan username sample --case 1` | GitHub, GitLab, and thirteen other public profile APIs, plus the verified sites of a 671-site list. A found account means the name is taken there, not that it belongs to the same person. |
+| Email address | `nos-eye scan email me@example.com --case 1` | Syntax, the domain's MX, SPF, and DMARC, Gravatar, keys.openpgp.org, and, with a key, Have I Been Pwned. No mail is sent, and no login, sign-up, or password-reset form is touched. |
+| Organization | `nos-eye scan organization "Example Holdings Ltd" --case 1` | The Global LEI Index (GLEIF), by legal name. |
+
+`--deep` on a domain or IP scan adds more sources (extra DNS records, Common Crawl, Robtex, mnemonic passive DNS, urlscan.io, lookalike domains, SANS ISC, Spamhaus DROP), follows one step further, and raises the limits. On a username scan it also checks the sites that are not verified.
+
+Two more tools build on the same data and send nothing by themselves:
+
+- `nos-eye dorks domain example.com --case 1` builds search links from a library of 108 dorks in 13 categories. You open the links yourself. `--mode api --provider brave|mojeek` runs them through a search API with your own key instead. nos-eye never scrapes a search engine's result pages.
+- `nos-eye pivots domain example.com` prints links that open a value in public indexes such as crt.sh, Shodan, and VirusTotal.
+
+## Outcomes and confidence
+
+Every call to a source ends in exactly one outcome:
+
+| Outcome | Meaning |
+|---|---|
+| `found` | The source answered and had something. |
+| `not_found` | The source answered and had nothing. |
+| `blocked` | The source refused: a rate limit, bot protection, or a 401 or 403. |
+| `unknown` | The source answered, but the answer could not be read as a yes or a no. |
+| `error` | The call failed: a timeout, a network error, or an unexpected status. |
+| `skipped` | The call was not made, and the report says why: no key, not authorized, out of budget, or not applicable. |
+
+Only `not_found` means "no". Reports list everything else under "not checked", with the reason, so an empty result can be told apart from a missing one.
+
+Every finding carries a confidence and the reason for it:
+
+| Confidence | Meaning |
+|---|---|
+| `confirmed` | Read from an authoritative source, such as a DNS answer or a registry. |
+| `likely` | One strong signal, such as a name on a current certificate. |
+| `weak` | Indirect or old data, such as an expired certificate or an archived page. Check it before relying on it. |
+
+Relations the tool infers itself (two hosts on one address, two domains on one certificate, a shared name server) are shown separately from what sources reported, with the rule that produced them. Candidates behind a CDN, shared hosting, or a large DNS provider are excluded and listed with the reason.
+
+Exit codes: `0` success, `1` error, `2` incorrect usage, `3` partial result (the scan finished, but some sources failed or a limit cut it short).
+
+## Passive sources and authorized checks
+
+By default nos-eye only reads what third parties already publish about a target. It does not contact the target's own servers, apart from ordinary DNS lookups.
+
+Some checks do touch the target. They run only on a domain you have marked as authorized in the case scope:
+
+```sh
 nos-eye scope add 1 domain example.com --authorized
-nos-eye scope list 1
-nos-eye case delete 1
-nos-eye purge --expired
 ```
 
-`nos-eye sources` lists every source with its status, whether its API key is set (never the key itself), its rate limit, storage rule, commercial-use rule, and the outcomes of the last 7 days (`--days`, `--json`). The web UI has the same list under Sources.
+`--authorized` is your statement that you own the target or have permission to assess it. With it, a domain scan adds:
 
-`nos-eye changes <case>` compares the newest run with the previous run of the same target (`--from` and `--to` choose runs, `--json` prints JSON): findings added, gone, not rechecked, and with a new confidence. A finding counts as gone only if its source answered in the newer run; if the source was blocked or skipped, or the entity was not reached, it is listed as not rechecked with the reason. Each run page in the web UI links to the same comparison.
+| Check | What it does |
+|---|---|
+| `subdomain-guess` | Looks up 158 common subdomain names in DNS, with wildcard detection. |
+| `bucket-guess` | Checks whether cloud storage named after the domain exists. It does not list or read contents. |
+| `tls-check` | TLS versions accepted on port 443, certificate trust, and expiry. |
+| `waf` | Names the WAF or CDN in front of the home page from the response headers of one request. |
+| `portscan` (deep) | A TCP connect check of common ports. |
+| `nuclei` (deep) | A [nuclei](https://github.com/projectdiscovery/nuclei) scan with detection templates only. nuclei must be installed separately; `NOS_EYE_NUCLEI` names the program if it is not on `PATH`. |
+| `leakix` (key) | Looks the domain up in LeakIX. |
+| `hibp-domain` (key) | Have I Been Pwned's domain search, for a domain you have verified in your HIBP dashboard. |
+| `hibp-stealer`, `hibp-stealer-customers` (key, deep) | Have I Been Pwned's stealer-log searches for the domain: only counts, email domains, and site names are kept. |
+| `hibp-stealer-email` (key) | On an email scan: the sites whose sign-in for the address appears in stealer logs. The address's domain must be authorized. |
 
-The web UI shows the same cases as the command line:
+Without `--authorized` each of these is reported as `skipped`, with the reason. Exposure dorks follow the same rule. There are no exploit payloads, no fuzzing, no login attempts, and no denial-of-service checks anywhere in the tool.
+
+## Commands
+
+| Command | Purpose |
+|---|---|
+| `nos-eye case create NAME --purpose TEXT [--expires 90d] [--authorization-note TEXT]` | Create a case. |
+| `nos-eye case list` | List cases. |
+| `nos-eye case extend CASE [--expires 90d]` | Keep a case for longer. |
+| `nos-eye case delete CASE [--yes]` | Delete a case and everything collected for it. |
+| `nos-eye scope add CASE KIND VALUE [--authorized]` | Add a value to the case scope. |
+| `nos-eye scope list CASE` | Show the scope of a case. |
+| `nos-eye scan domain\|ip\|username\|email\|organization VALUE --case CASE` | Scan a target. `--out FILE` also writes the run as JSON. |
+| `nos-eye dorks domain\|username\|email\|organization VALUE --case CASE` | Build search links, or run them through a search API. |
+| `nos-eye dorks list` | List every dork. |
+| `nos-eye report CASE [--format html\|csv\|json] [--out FILE]` | Report everything a case holds. |
+| `nos-eye changes CASE [--from RUN] [--to RUN]` | Show what changed between two runs of the same target. |
+| `nos-eye search TEXT [--case CASE]` | Search what earlier scans stored. Sends nothing. |
+| `nos-eye pivots KIND VALUE` | Print links that open a value in public indexes. Sends nothing. |
+| `nos-eye sources` | List every source: status, whether its key is set, rate limit, and terms. |
+| `nos-eye sites [--state verified\|unverified\|failed] [--search TEXT]` | List the username sites, for `scan username --sites`. |
+| `nos-eye web [--port 8000]` | Open the local web UI. |
+| `nos-eye purge --expired` | Delete expired cases and findings past their source's storage period. |
+
+`--db FILE` before the command, or the `NOS_EYE_DB` variable, chooses the database file. Every command has `--help`. `changes`, `search`, `sources`, `sites`, and `pivots` take `--json`; `report` takes `--format json`.
+
+`nos-eye changes` compares the newest run that has an earlier run of the same target with that earlier run; `--from` and `--to` choose other runs. A finding counts as gone only if its source answered in the newer run. If the source was blocked or skipped, the finding is listed as not rechecked, with the reason.
+
+## Web UI
 
 ```sh
-nos-eye web --port 8000
+nos-eye web
 ```
 
-The built UI is part of the package, in `src/nos_eye/web/static/app`, so running it needs no Node.js. To change the UI, edit `frontend/` and rebuild with Node.js 20.19 or newer, then restart `nos-eye web` or reload the page:
+The web UI shows the same cases as the command line: start and follow scans, filter findings, open an entity to see its evidence, browse the relation graph, see which sources were not fully checked, compare runs, build dorks and pivot links, and download reports.
+
+It listens on `127.0.0.1` only, and there is no option to change that. It checks the `Host` header and uses CSRF protection, so another site open in your browser cannot drive it. It has no login because it is not meant to be reachable by anyone else: do not put it behind a reverse proxy.
+
+## Reports
 
 ```sh
-cd frontend
-npm ci
-npm run build
+nos-eye report 1 --format html --out report.html
+nos-eye report 1 --format json --out report.json
+nos-eye report 1 --format csv --table findings --out findings.csv
 ```
 
-The build also writes `LICENSES.txt`, the licenses of every bundled package, which the UI serves at `/LICENSES.txt`.
+The HTML report is one self-contained file: a summary, every finding with its evidence, recorded and inferred relations, a relation graph, the sources that could not be checked and why, and the method. CSV has one table per file: `findings`, `relations`, or `not-checked`.
 
-Every case needs a purpose and expires after 90 days unless `--expires` says otherwise. Each time it starts, nos-eye warns about expired cases; `purge --expired` deletes them. Deleting a case deletes everything collected for it.
+Text from outside sources is treated as untrusted everywhere: it is escaped in HTML, only `http` and `https` links are clickable, CSV cells that a spreadsheet would run as a formula are neutralized, and control characters and text-direction marks are removed from terminal output.
 
-Data is stored in a SQLite file. By default it is `nos-eye.db` in the per-user app folder (`%LOCALAPPDATA%\nos-eye` on Windows, `~/.config/nos-eye` on Linux). Use `--db PATH` or the `NOS_EYE_DB` environment variable to choose another file.
+## Sources and API keys
 
-## Checks
+```sh
+nos-eye sources
+```
 
-All of these must pass before a phase is finished. CI runs them on Windows and Linux.
+lists every source with its status, whether its key is set (never the key itself), its rate limit, storage rule, commercial-use rule, and recent outcomes. [docs/sources.md](docs/sources.md) records the rules of each source, with links to the pages they were taken from. Many free tiers forbid commercial use; check that file before using nos-eye for paid work.
+
+Most sources need no key. Keys add sources or raise limits:
+
+| Variable | What it does |
+|---|---|
+| `GITHUB_TOKEN` | Optional. Raises the GitHub API limit. A token with no scopes is enough. |
+| `GRAVATAR_API_KEY` | Optional. Raises the Gravatar profile limit. |
+| `URLSCAN_API_KEY` | Optional. Uses your own urlscan.io quota. |
+| `HIBP_API_KEY` | Turns on the Have I Been Pwned checks for email addresses and authorized domains. |
+| `VT_API_KEY`, `OTX_API_KEY`, `ABUSEIPDB_API_KEY`, `GREYNOISE_API_KEY`, `ABUSECH_AUTH_KEY`, `SAFE_BROWSING_API_KEY` | Opt-in threat intelligence: VirusTotal, AlienVault OTX, AbuseIPDB, GreyNoise, URLhaus and ThreatFox, and Google Safe Browsing. Each joins a scan only when its key is set. On an IP address, VirusTotal and GreyNoise also need `--deep`. |
+| `LEAKIX_API_KEY` | Turns on the LeakIX lookup for authorized domains. |
+| `BRAVE_API_KEY`, `MOJEEK_API_KEY` | Needed only for `dorks --mode api`. |
+
+Looking an indicator up tells that service about it. Leave the threat-intelligence keys unset for a case that must stay quiet.
+
+Set keys as environment variables, or put them in a `.env` file:
+
+```sh
+cp .env.example .env
+```
+
+nos-eye reads `.env` from the directory you run it in, or the file named by `NOS_EYE_ENV_FILE`. It takes only the key variables above from that file, and a variable that is already set in the environment wins. Keys are never written to the database, logs, or reports, and are redacted from error messages. Never commit a real key.
+
+## Limits
+
+A scan is bounded in three ways, so a large target cannot run away:
+
+| Limit | Default | With `--deep` | Option |
+|---|---|---|---|
+| Depth: steps followed from the target | 2 | 3 | `--depth` |
+| Entities recorded | 500 | 2,000 | `--max-entities` |
+| Requests: HTTP requests, DNS lookups, and probes | 1,000 | 3,000 | `--max-requests` |
+
+When a limit is reached the scan stops asking, keeps what it found, says which limit it was, and exits with code 3. A domain with many subdomains reaches the default limits; raise them or use `--deep` for a fuller picture. Hosts and addresses outside the case scope are recorded but not scanned.
+
+Every request goes through one gateway. It resolves names itself and refuses private, loopback, and other non-public addresses, allows each source only its own hosts, applies the source's rate limit, honors `Retry-After`, caps response size and time, and records the host of every call in the run's audit log.
+
+## Data and retention
+
+Everything is stored in one SQLite file: `%LOCALAPPDATA%\nos-eye\nos-eye.db` on Windows, `~/.config/nos-eye/nos-eye.db` on Linux, `~/Library/Application Support/nos-eye/nos-eye.db` on macOS. Use `--db` or `NOS_EYE_DB` for another file.
+
+- Every case needs a purpose and expires, after 90 days unless `--expires` says otherwise.
+- nos-eye warns about expired cases each time it starts. `nos-eye purge --expired` deletes them, and deletes findings whose source allows keeping them only for a time.
+- Deleting a case deletes everything collected for it.
+- Raw responses are not kept. There is no response cache; every scan asks again.
+
+If you use nos-eye on other people's data, data protection law such as GDPR and KVKK applies to you, including for data that is publicly available. See [RESPONSIBLE_USE.md](RESPONSIBLE_USE.md).
+
+## What nos-eye does not do
+
+These are design limits, not missing features:
+
+- No bypassing of CAPTCHAs, logins, paywalls, or bot protection; no browser impersonation; no proxy rotation.
+- No scraping of search engine result pages.
+- No probing of accounts through login, sign-up, or password-reset forms.
+- No breach dumps, combo lists, or infostealer logs. Breach exposure is checked only through the official Have I Been Pwned API, and only breach names, dates, and data types are kept: never passwords or other credentials.
+- No home addresses, phone numbers, national IDs, or information about relatives.
+- No exploitation, fuzzing, denial of service, or login attempts.
+
+## Development
+
+```sh
+git clone https://github.com/Nosvemos/nos-eye.git
+cd nos-eye
+python -m venv .venv
+. .venv/bin/activate        # Windows: .venv\Scripts\Activate.ps1
+pip install -e ".[dev]"
+```
+
+All of these must pass. CI runs them on Windows and Linux:
 
 ```sh
 ruff check .
@@ -121,12 +263,40 @@ python tools/check_language.py
 pytest
 ```
 
-`pytest` skips tests marked `live`, which send real network requests. Run them manually with `pytest -m live`.
+`pytest --cov` also measures how much of the code the tests run, and fails below the floor set in `pyproject.toml`. CI runs it that way.
 
-## Configuration
+Unit tests never touch the network; a test that tries fails. `pytest -m live` runs the tests that send real requests.
 
-API keys are read from environment variables. `.env.example` lists them; never commit a real key.
+The built web UI is committed in `src/nos_eye/web/static/app`, so running nos-eye needs no Node.js. To change the UI, edit `frontend/` and rebuild with Node.js 22.12 or newer (CI uses Node.js 24):
 
-## License
+```sh
+cd frontend
+npm ci
+npm run build
+```
 
-No license has been chosen yet.
+Commit the rebuilt files with your change; CI fails when the committed build is out of date. The build also writes `LICENSES.txt`, the licenses of every bundled package, which the UI serves at `/LICENSES.txt`.
+
+How the code is laid out:
+
+| Path | What is there |
+|---|---|
+| `src/nos_eye/cli.py`, `src/nos_eye/web/` | The two front ends. Both call the service layer. |
+| `src/nos_eye/service.py`, `src/nos_eye/engine.py` | Cases, scope, and the scan loop. |
+| `src/nos_eye/connectors/` | One connector per source. A connector reaches the network only through the gateway and returns results; it never writes to the database. |
+| `src/nos_eye/net/` | The gateway: address checks, rate limits, DNS, TLS and TCP probes, redaction. |
+| `src/nos_eye/store/` | The SQLite schema and queries. |
+| `src/nos_eye/correlate.py` | The rules that infer relations. |
+| `src/nos_eye/report/` | HTML, CSV, JSON, and terminal reports. |
+| `src/nos_eye/dorks/`, `src/nos_eye/username/`, `src/nos_eye/profile/` | The dork library, the username site list, and profile readers. |
+| `frontend/` | The web UI source (React, Tailwind CSS, shadcn/ui). |
+
+[docs/PLAN.md](docs/PLAN.md) has the design and the reasons behind it, [AGENTS.md](AGENTS.md) the working rules for contributors, human or AI, and [CHANGELOG.md](CHANGELOG.md) the history. [docs/RELEASING.md](docs/RELEASING.md) describes how a release is made. To add a source, follow "Adding a source" in AGENTS.md: read the source's terms first and record them in `docs/sources.md`.
+
+Report security problems as described in [SECURITY.md](SECURITY.md).
+
+## Project status and license
+
+nos-eye is at `0.1.0.dev0`: it works and is tested, but it has no release yet, and commands and the database schema may still change.
+
+nos-eye is released under the [MIT License](LICENSE). The licenses of the bundled third-party code and data are listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). The license covers the code; what you may do with a source's answers is set by that source's terms, which [docs/sources.md](docs/sources.md) records.

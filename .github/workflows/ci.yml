@@ -40,8 +40,35 @@ jobs:
       - name: Language check
         run: python tools/check_language.py
 
-      - name: Tests
-        run: pytest
+      # Fails below the floor set in pyproject.toml ([tool.coverage.report]).
+      - name: Tests and coverage
+        run: pytest --cov
+
+  package:
+    name: Package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Build
+        run: |
+          python -m pip install --upgrade pip build twine
+          python -m build
+          python -m twine check --strict dist/*
+
+      # The data files and the web UI must be in the wheel, not only in the checkout.
+      - name: The wheel installs and runs
+        run: |
+          python -m venv "$RUNNER_TEMP/check"
+          "$RUNNER_TEMP/check/bin/pip" install dist/*.whl
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/check/bin/nos-eye" --version
+          "$RUNNER_TEMP/check/bin/nos-eye" sites --json > sites.json
+          "$RUNNER_TEMP/check/bin/python" -c "import nos_eye, pathlib; root = pathlib.Path(nos_eye.__file__).parent; assert (root / 'web/static/app/index.html').is_file(); assert 'site-packages' in str(root)"
 
   frontend:
     name: Web UI build
