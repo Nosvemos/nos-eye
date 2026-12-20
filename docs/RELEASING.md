@@ -1,6 +1,6 @@
 # Releasing nos-eye
 
-A release is a version number, a tag, and a GitHub release. Publishing the GitHub release runs [`.github/workflows/release.yml`](../.github/workflows/release.yml), which builds the package and uploads it to PyPI.
+A release is a version number, a tag, and a GitHub release. Publishing the GitHub release runs [`.github/workflows/release.yml`](../.github/workflows/release.yml), which builds the package and uploads it to PyPI. It also attaches the wheel and the sdist to the GitHub release, so the package can be installed from there too.
 
 ## One-time setup on PyPI
 
