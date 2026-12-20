@@ -1,9 +1,12 @@
 # Changelog
 
-What changed in nos-eye, newest first. The project has no tagged release yet: everything
-below is part of the unreleased `0.1.0.dev0`. Sections follow the order the work was merged.
+What changed in nos-eye, newest first. Sections follow the order the work was merged.
 
 ## Unreleased
+
+## [0.1.0] - 2026-12-20
+
+The first release. Everything below is part of it.
 
 ### Documentation and setup
 

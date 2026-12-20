@@ -297,6 +297,6 @@ Report security problems as described in [SECURITY.md](SECURITY.md).
 
 ## Project status and license
 
-nos-eye is at `0.1.0.dev0`: it works and is tested, but it has no release yet, and commands and the database schema may still change.
+nos-eye is at `0.1.0`, its first release: it works and is tested, but commands and the database schema may still change before 1.0.
 
 nos-eye is released under the [MIT License](LICENSE). The licenses of the bundled third-party code and data are listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). The license covers the code; what you may do with a source's answers is set by that source's terms, which [docs/sources.md](docs/sources.md) records.
