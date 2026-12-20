@@ -37,13 +37,13 @@ nos-eye is for auditing your own footprint and for assessments you are permitted
 
 ## Quick start
 
-You need Python 3.12 or newer and git. nos-eye is not on PyPI yet; install it from the repository:
+You need Python 3.12 or newer. Install nos-eye from PyPI:
 
 ```sh
-pipx install git+https://github.com/Nosvemos/nos-eye.git
+pipx install nos-eye
 ```
 
-Without pipx, use `pip install git+https://github.com/Nosvemos/nos-eye.git` in a virtual environment of your own.
+Without pipx, use `pip install nos-eye` in a virtual environment of your own.
 
 Every scan belongs to a case, and every case needs a purpose:
 
