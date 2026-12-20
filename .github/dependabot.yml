@@ -1,0 +1,21 @@
+# Monthly version updates for the Python dependencies and the workflow actions,
+# one pull request per ecosystem. npm is left out: the built web UI is committed
+# and CI checks it, so a lockfile bump needs a rebuild that Dependabot cannot do.
+# Security updates for every ecosystem, npm included, still arrive on their own.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      python:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
